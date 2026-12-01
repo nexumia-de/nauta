@@ -21,7 +21,9 @@ Four runs of one hour each: Wi-Fi and mobile data, each at "Original"
 and at 192 kbit/s (Preferences → Playback). Before each run: charger
 off, battery above 80 %, nothing else playing.
 
-- [ ] Battery before and after each run:
+- [ ] Battery before and after each run: (phone 2026-12-01: not testable
+  by an agent – four hours of streaming, two of them on Wi-Fi, exceed the
+  data budget and need the charger off)
 
   ```sh
   cat /sys/class/power_supply/*/capacity
@@ -44,7 +46,7 @@ off, battery above 80 %, nothing else playing.
 Needs a change in phosh-toolkit, where the shared player lives; the
 design is in [playback](playback.md#gapless-playback-8).
 
-- [ ] Have the toolkit's `media.Media` take a next URI and switch to it on
+- [ ] (not a phone check: toolkit work and a tag) Have the toolkit's `media.Media` take a next URI and switch to it on
   playbin3's `about-to-finish` (an issue or task in phosh-toolkit), then
   tag a toolkit release.
 - [ ] Then, in Nauta: pin that tag, queue the next song's proxy URL from
@@ -57,18 +59,25 @@ design is in [playback](playback.md#gapless-playback-8).
 Built and tested against the demo server; not tried against a real
 Navidrome.
 
-- [ ] In Navidrome's web UI, "Players & API keys": generate a key for a
-  player and copy it.
-- [ ] In Jukebox, sign out (Preferences), connect, switch on "Sign In
+- [x] In Navidrome's web UI, "Players & API keys": generate a key for a
+  player and copy it. (phone 2026-12-01: on the public
+  `demo.navidrome.org` (Navidrome 0.65.0) for a test player made for it,
+  through the API the web UI uses; player deleted afterwards)
+- [x] In Jukebox, sign out (Preferences), connect, switch on "Sign In
   With an API Key", enter the user name and the key: the library shows.
+  (phone 2026-12-01: release 0.4.0 in a hidden cage, fresh data
+  directories: the library shows)
 - [ ] Restart Jukebox: still signed in. Revoke the key in Navidrome:
-  the next action shows the setup page.
+  the next action shows the setup page. (phone 2026-12-01: revoking
+  works – the next tap shows the setup page, but the toast says "password",
+  issue #60; the restart is not testable isolated, the in-memory keyring
+  is gone after a restart)
 
 # Pasted YouTube links (#42)
 
 Tested with the MeTube stand-in only.
 
-- [ ] Which link the "does nothing useful" report came from (Share
+- [ ] (owner only, #42 and #22: the owner's report and MeTube) Which link the "does nothing useful" report came from (Share
   button = `youtu.be/…`?); if it was another form, note it in
   [finding new music](downloads.md#search) and the tests.
 - [ ] On the phone, paste a `youtu.be` link and a YouTube Music song
@@ -99,7 +108,10 @@ Done on 2026-11-22: pinned to `v0.8.1` (commit `1910057`), which adds
 "Report a Problem…". Nothing in the required checks changes.
 
 - [ ] On the phone: main menu, Report a Problem…, with and without a
-  GitHub token (Open on GitHub opens the filled-in form).
+  GitHub token (Open on GitHub opens the filled-in form). (phone
+  2026-12-01: the dialog opens from the main menu at 360×720 with Kind,
+  Title, What happened, GitHub Token and "Open on GitHub"; the button was
+  not pressed – it starts the owner's browser; owner only with a token)
 
 # Adopt phosh-toolkit v0.7.0
 
@@ -107,7 +119,7 @@ Done on 2026-11-22: the manifest and the three reusable workflows are
 pinned to `v0.7.0` (commit `13275a7`); the toolkit's `run_until` now
 prints all thread stacks when a UI test times out.
 
-- [ ] The required checks in `.github/rulesets/main.json` still name
+- [ ] (owner only: repository settings) The required checks in `.github/rulesets/main.json` still name
   `flatpak / REUSE compliance`, `flatpak / Build (x86_64)` and
   `flatpak / Build (aarch64)`; those jobs keep their names in v0.7.0,
   so nothing breaks. Switching to the aggregate `flatpak / Flatpak OK`
