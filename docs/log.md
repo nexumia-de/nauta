@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-01
+* **Update**: [Owner checks](owner-checks.md) run on the phone by an agent (release 0.4.0 in a hidden headless cage, fresh data directories, public `demo.navidrome.org`): API key sign-in works against a real Navidrome 0.65.0 and a revoked key signs out, with a toast that says "password" (issue #60, [connection](connection.md)); Report a Problem… opens at 360×720. Battery runs, gapless playback, MeTube and YouTube Music checks, the restart with a persistent keyring, the token path and the ruleset stay with the owner.
+
 ## 2026-11-22
 * **Update**: phosh-toolkit pinned to `v0.8.1` (commit `1910057`) in the manifest and the three reusable workflows (nothing else in this repository names the version: no submodule, no pre-commit config). Adopts [Report a problem](../../phosh-toolkit/docs/feedback.md): `feedback.install()` in `nauta/main.py` adds `app.report-problem`, the main menu has "Report a Problem…" next to About, and the About dialog's issue link is the filled-in bug form. The toolkit's own HTTP client is used for GitHub, not the connection's, so the music server's certificate and proxy login never go to api.github.com. Tests in `tests/test_feedback.py`.
 * **Update**: phosh-toolkit pinned to `v0.7.0` (commit `13275a7`) in the manifest and, by commit with `# v0.7.0`, in the three reusable workflows instead of `@main` ([dependencies](dependencies.md)). It brings the thread dump of `testing.run_until` on a timeout (diagnostics for hanging UI tests) and the Precheck and Flatpak OK jobs; no API Nauta uses changed. Required check names stay valid ([owner checks](owner-checks.md#adopt-phosh-toolkit-v070)).

@@ -183,3 +183,14 @@ API key against the demo server, which checks keys as Navidrome's
 settings file, a wrong key, a key of another user, a server without the
 extension, switching back to the password. Not yet against the owner's
 Navidrome ([owner checks](owner-checks.md#api-key-sign-in-12)).
+
+2026-12-01, on the phone: release 0.4.0 in a hidden headless cage
+(360×720, fresh data directories, in-memory keyring) against the
+public `demo.navidrome.org` (Navidrome 0.65.0, lists
+`apiKeyAuthentication`). A key made for a test player of the `demo`
+user signed in with the user name `demo`, and the library showed.
+After the key was revoked on the server, the next tap showed the setup
+page with the toast "The server didn't accept the password. Sign in
+again." – right behaviour, wrong word for a key (issue #60). Staying
+signed in after a restart needs a persistent keyring and is left to
+the owner.
