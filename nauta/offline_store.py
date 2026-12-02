@@ -53,6 +53,8 @@ class Store:
         self.index_file = self.root / "offline.json"
         self.collections = {}     # key -> {kind, id, name, songs, changed}
         self.songs = {}           # song id -> {suffix, size, cover, done}
+        # False when the index was there but could not be read.
+        self.readable = True
         self.load()
 
     # --- disk ---------------------------------------------------------
@@ -70,6 +72,7 @@ class Store:
             # Keep the broken index for a look; the next sync downloads
             # again what is missing (files that are complete are found).
             log.warning("offline index: %s", e)
+            self.readable = False
             try:
                 os.replace(self.index_file, self.index_file.with_suffix(".bad"))
             except OSError:

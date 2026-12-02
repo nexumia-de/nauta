@@ -121,14 +121,21 @@ with the last one.
   mistaken deletion on the server does not empty the phone. A network
   error ends the sync; the next one catches up.
 - On start, files in `songs/` that the index does not hold (a removal
-  whose toast was never dismissed, a crash) are deleted.
+  whose toast was never dismissed, a crash) are deleted, but not after
+  an index that could not be read (kept as `offline.bad`): its songs
+  may be downloaded again in that run and are then found on disk.
+- Signing out (also from the preferences) closes `Offline`; the next
+  sign-in opens the downloads of the account signed in.
 
 # Network
 
 `download_network.allowed(policy, available, metered, route)`:
 `Offline.update_network()` runs it whenever the route changes, the
 network watcher or the metered flag changes, and tells the engine
-(`set_allowed`). Not allowed: running downloads stop at the next chunk
+(`set_allowed`). The network monitor is asked only for the `wifi`
+policy: in the Flatpak its first use goes through the network portal,
+which kept the demo (policy `any`, screenshots in CI) from showing a
+window where no portal answers. Not allowed: running downloads stop at the next chunk
 and keep their parts; the button says "Waiting for Wi-Fi". Streaming is
 not affected.
 

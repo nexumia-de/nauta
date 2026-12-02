@@ -67,6 +67,7 @@ def test_the_index_survives_a_restart_and_a_broken_one_is_kept_aside(tmp_path):
     (tmp_path / "offline.json").write_text("{not json")
     broken = Store(tmp_path)
     assert broken.collections == {} and (tmp_path / "offline.bad").exists()
+    assert again.readable and not broken.readable
 
 
 def test_files_are_named_from_a_hash_of_the_id(tmp_path):

@@ -119,6 +119,9 @@ class Window(Adw.ApplicationWindow):
     # --- pages ---------------------------------------------------------
 
     def show_setup(self):
+        # Signed out (also from the preferences): the next sign-in may
+        # be another account with its own downloads.
+        self._stop_offline()
         self.main = None
         self.nav.replace([SetupPage(self)])
 

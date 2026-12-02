@@ -82,3 +82,12 @@ def test_liked_songs_and_playlists_have_the_switch(window):
     assert isinstance(page, PlaylistPage)
     run_until(lambda: page.stack.get_visible_child_name() == "content")
     assert page.download.get_tooltip_text() == "Download to This Phone"
+
+
+def test_signing_out_closes_the_downloads(window):
+    """Sign Out in the preferences shows the setup page without the
+    "signed-out" signal; the next account must not get these downloads."""
+    assert window.offline is not None
+    window.connection.sign_out()
+    window.show_setup()
+    assert window.offline is None and window.player.offline is None

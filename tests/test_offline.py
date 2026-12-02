@@ -221,3 +221,36 @@ def test_a_refused_request_is_reported_as_an_error(conn, demo):
         assert not list(manager.root.rglob("*.part"))
     finally:
         manager.close()
+
+
+def test_a_broken_index_does_not_delete_the_songs(conn, tmp_path):
+    """Unreadable (damaged, or written by a newer version): the files
+    stay, so downloading the collection again finds them."""
+    first = offline.Offline(conn, root=tmp_path)
+    first.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    run_until(finished(first, ALBUM, ALBUM_ID), 30)
+    first.close()
+    files = sorted((tmp_path / "songs").iterdir())
+    (tmp_path / "offline.json").write_text('{"version": 99}')
+    again = offline.Offline(conn, root=tmp_path)
+    try:
+        assert sorted((tmp_path / "songs").iterdir()) == files
+    finally:
+        again.close()
+
+
+def test_the_network_monitor_is_asked_only_for_wifi(conn, monkeypatch):
+    """In the Flatpak the first look at the monitor goes through the
+    network portal; the demo (any network) must not wait for it."""
+    asked = []
+    monkeypatch.setattr(offline.download_network, "metered",
+                        lambda monitor=None: asked.append(monitor) or False)
+    conn.account.download_on = "any"
+    m = offline.Offline(conn)
+    try:
+        assert m.downloader.allowed and not asked and m._monitor is None
+        conn.account.download_on = "wifi"
+        m.update_network()
+        assert asked and m._monitor is not None
+    finally:
+        m.close()

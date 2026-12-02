@@ -11,7 +11,7 @@ from pathlib import Path
 
 from gi.repository import Gio, GLib, GObject
 from phosh_toolkit import download_network, download_storage, route
-from phosh_toolkit.download_queue import DONE, FAILED, Job
+from phosh_toolkit.download_queue import DONE, FAILED, RUNNING, Job
 from phosh_toolkit.downloads import Downloader
 from phosh_toolkit.http import AUTH, SERVER, HttpError
 
@@ -69,17 +69,17 @@ class Offline(GObject.Object):
         self._extras_busy = False
         self._handlers = []
         self._timer = 0
-        for stray in self.store.stray_files():
-            _unlink(stray)
+        if self.store.readable:
+            # Not after a broken index: the files may still be wanted.
+            for stray in self.store.stray_files():
+                _unlink(stray)
         self._resume_queue()
         self.downloader.start()
         self._connect(connection, "state-changed", lambda *_: self.update_network())
         if connection.watcher is not None:
             self._connect(connection.watcher, "changed",
                           lambda *_: self.update_network())
-        self._monitor = Gio.NetworkMonitor.get_default()
-        self._connect(self._monitor, "notify::network-metered",
-                      lambda *_: self.update_network())
+        self._monitor = None
         if favourites is not None:
             self._connect(favourites, "saved", lambda f, item_id: self._liked_saved())
         self._timer = GLib.timeout_add_seconds(SYNC_EVERY, self._on_timer)
@@ -222,15 +222,27 @@ class Offline(GObject.Object):
         conn = self.connection
         kind = conn.state if conn.state in (route.LOCAL, route.REMOTE) else None
         available = conn.watcher.available if conn.watcher is not None else True
-        allowed = download_network.allowed(
-            conn.account.download_on, available,
-            download_network.metered(self._monitor), kind)
+        policy = conn.account.download_on
+        metered = policy not in (download_network.ANY, download_network.HOME) \
+            and self._metered()
+        allowed = download_network.allowed(policy, available, metered, kind)
         was = self.downloader.allowed
         self.downloader.set_allowed(allowed)
         if kind is not None and (not self._synced_once or allowed and not was):
             self._synced_once = True
             self.sync()
         self.emit("changed")
+
+    def _metered(self):
+        """Whether the network is metered. The monitor is first asked
+        here, only when the user's choice depends on it: in the Flatpak
+        that goes through the network portal, which may keep the start
+        waiting where there is none (the demo, which allows any network)."""
+        if self._monitor is None:
+            self._monitor = Gio.NetworkMonitor.get_default()
+            self._connect(self._monitor, "notify::network-metered",
+                          lambda *_: self.update_network())
+        return download_network.metered(self._monitor)
 
     # --- engine ---------------------------------------------------------
 
@@ -266,6 +278,10 @@ class Offline(GObject.Object):
                 _unlink(self._cover_path(entry["cover"]))
 
     def _on_job(self, job):
+        if job is not None and job.state == RUNNING:
+            # Started or progress: no state shown changes, and every
+            # song row listens to "changed".
+            return GLib.SOURCE_REMOVE
         if job is not None and job.state == DONE:
             if self.store.finish(job.id):
                 self._extras.append(job.id)
