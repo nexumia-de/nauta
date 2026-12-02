@@ -19,33 +19,6 @@ def download_button(window, kind, item_id, fresh):
     button.set_size_request(44, 44)
     button.add_css_class("flat")
     button.add_css_class("circular")
-    spinner = Gtk.Spinner(spinning=True)
-
-    def update(*_):
-        manager = window.offline
-        state, done, total = (manager.status(kind, item_id) if manager is not None
-                              else (offline_module.NONE, 0, 0))
-        button.set_sensitive(manager is not None)
-        button.remove_css_class("accent")
-        icon, label = "folder-download-symbolic", LABEL
-        if state == offline_module.FINISHED:
-            icon, label = "object-select-symbolic", "Downloaded. Remove from This Phone"
-            button.add_css_class("accent")
-        elif state == offline_module.WORKING:
-            label = f"Downloading, {done} of {total} songs. Cancel"
-        elif state == offline_module.WAITING:
-            label = (f"Waiting for Wi-Fi, {done} of {total} songs downloaded. "
-                     "Remove from This Phone")
-        elif state == offline_module.FAILING:
-            icon = "dialog-warning-symbolic"
-            label = (f"Some songs can't be downloaded ({done} of {total}). "
-                     "Remove from This Phone")
-        if state == offline_module.WORKING:
-            button.set_child(spinner)
-        else:
-            button.set_icon_name(icon)
-        button.set_tooltip_text(label)
-        button.update_property([Gtk.AccessibleProperty.LABEL], [label])
 
     def clicked(*_):
         manager = window.offline
@@ -65,13 +38,58 @@ def download_button(window, kind, item_id, fresh):
         toast.connect("dismissed", lambda t: not undone and manager.finish_removal(removal))
         window.toasts.add_toast(toast)
 
-    handler = window.offline.connect("changed", update) \
-        if window.offline is not None else 0
-    owner = window.offline
-    button.connect("destroy", lambda b: handler and owner.disconnect(handler))
     button.connect("clicked", clicked)
-    update()
+    manager = window.offline
+    if manager is None:
+        button.set_sensitive(False)
+        _show(button, offline_module.NONE, 0, 0)
+    else:
+        def update(widget):
+            _show(widget, *manager.status(kind, item_id))
+        _follow(manager, button, update)
+        update(button)
     return button
+
+
+def _show(button, state, done, total):
+    button.remove_css_class("accent")
+    icon, label = "folder-download-symbolic", LABEL
+    if state == offline_module.FINISHED:
+        icon, label = "object-select-symbolic", "Downloaded. Remove from This Phone"
+        button.add_css_class("accent")
+    elif state == offline_module.WORKING:
+        label = f"Downloading, {done} of {total} songs. Cancel"
+    elif state == offline_module.WAITING:
+        label = (f"Waiting for Wi-Fi, {done} of {total} songs downloaded. "
+                 "Remove from This Phone")
+    elif state == offline_module.FAILING:
+        icon = "dialog-warning-symbolic"
+        label = (f"Some songs can't be downloaded ({done} of {total}). "
+                 "Remove from This Phone")
+    if state == offline_module.WORKING:
+        if not isinstance(button.get_child(), Gtk.Spinner):
+            button.set_child(Gtk.Spinner(spinning=True))
+    else:
+        button.set_icon_name(icon)
+    button.set_tooltip_text(label)
+    button.update_property([Gtk.AccessibleProperty.LABEL], [label])
+
+
+def _follow(manager, widget, update):
+    """Run update(widget) on every "changed" of the manager while the
+    widget lives. Through a weak reference: a handler holding the
+    widget would keep it alive, and GTK sends "destroy" only when the
+    last reference goes, so every song row ever shown would stay
+    connected. The handler goes at the first "changed" after."""
+    ref = widget.weak_ref()
+
+    def changed(manager):
+        widget = ref()
+        if widget is None:
+            manager.disconnect(handler)
+        else:
+            update(widget)
+    handler = manager.connect("changed", changed)
 
 
 def album_button(window, album, songs):
@@ -99,9 +117,8 @@ def mark(window, song_id):
     image.add_css_class("dimmed")
     image.update_property([Gtk.AccessibleProperty.LABEL], ["Downloaded"])
 
-    def update(*_):
-        image.set_visible(manager.downloaded(song_id))
-    handler = manager.connect("changed", update)
-    image.connect("destroy", lambda i: manager.disconnect(handler))
-    update()
+    def update(widget):
+        widget.set_visible(manager.downloaded(song_id))
+    _follow(manager, image, update)
+    update(image)
     return image

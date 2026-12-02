@@ -202,10 +202,10 @@ def test_cover_and_lyrics_are_saved_with_the_songs(manager, conn):
     manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
     run_until(finished(manager, ALBUM, ALBUM_ID), 30)
     songs = conn.api.album(ALBUM_ID)["song"]
-    run_until(lambda: all(manager._lyrics_path(s["id"]).exists() for s in songs)
-              and manager._cover_path(songs[0]["coverArt"]).exists(), 30)
-    assert manager._cover_path(songs[0]["coverArt"]).read_bytes()[:4] == b"\x89PNG"
-    lyrics = json.loads(manager._lyrics_path("tr-a4151fee60ea58667850").read_text())
+    run_until(lambda: all(manager.extras.lyrics_path(s["id"]).exists() for s in songs)
+              and manager.extras.cover_path(songs[0]["coverArt"]).exists(), 30)
+    assert manager.extras.cover_path(songs[0]["coverArt"]).read_bytes()[:4] == b"\x89PNG"
+    lyrics = json.loads(manager.extras.lyrics_path("tr-a4151fee60ea58667850").read_text())
     assert lyrics and lyrics[0]["line"]
 
 
@@ -254,3 +254,52 @@ def test_the_network_monitor_is_asked_only_for_wifi(conn, monkeypatch):
         assert asked and m._monitor is not None
     finally:
         m.close()
+
+
+def test_an_error_answer_of_the_stream_fallback_is_not_saved(conn, demo):
+    """Downloads off and the song gone: `stream` answers a Subsonic
+    error, which must not become the song's file."""
+    demo.downloads_enabled = False
+    manager = offline.Offline(conn)
+    try:
+        fresh = offline_sync.Fresh("Ghost", [{"id": "tr-ghost", "suffix": "mp3"}])
+        manager.download(ALBUM, "ghost", fresh)
+        run_until(lambda: manager.status(ALBUM, "ghost")[0] == offline.FAILING, 30)
+        assert not manager.downloaded("tr-ghost")
+        assert not list((manager.root / "songs").glob("*"))
+    finally:
+        manager.close()
+
+
+def test_a_blocked_queue_shows_as_failing(manager, conn, monkeypatch):
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    monkeypatch.setattr(type(manager.downloader), "blocked",
+                        property(lambda d: object()))
+    assert manager.status(ALBUM, ALBUM_ID)[0] == offline.FAILING
+
+
+def test_a_like_syncs_only_liked_songs(conn, demo):
+    from nauta.favourites import Favourites
+    favourites = Favourites(conn)
+    manager = offline.Offline(conn, favourites)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+        manager.download(LIKED, LIKED_ID, fetch(conn, LIKED, LIKED_ID))
+        run_until(lambda: not manager._syncing, 10)
+        demo.requests.clear()
+        liked = manager.store.get(LIKED, LIKED_ID)["songs"]
+        new = next(s for s in demo.songs if s not in liked)
+        favourites.set_liked("song", {"id": new}, True)
+        run_until(lambda: new in manager.store.get(LIKED, LIKED_ID)["songs"], 30)
+        assert [r for r in demo.requests if "/rest/getStarred2" in r[1]]
+        assert not [r for r in demo.requests if "/rest/getAlbum" in r[1]]
+    finally:
+        manager.close()
+
+
+def test_a_closed_manager_syncs_no_more(manager, conn, demo):
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    manager.close()
+    demo.requests.clear()
+    manager.sync()
+    assert not manager._syncing and not demo.requests

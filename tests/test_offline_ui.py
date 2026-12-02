@@ -91,3 +91,33 @@ def test_signing_out_closes_the_downloads(window):
     window.connection.sign_out()
     window.show_setup()
     assert window.offline is None and window.player.offline is None
+
+
+def test_a_row_mark_lets_go_of_the_manager(window):
+    """Rows are only removed, never destroyed: the mark must not keep
+    a handler on the manager for every row ever shown."""
+    import gc
+
+    from gi.repository import GObject
+
+    from nauta import offline_button
+
+    class Manager(GObject.Object):
+        __gsignals__ = {"changed": (GObject.SignalFlags.RUN_FIRST, None, ())}
+
+        def downloaded(self, song_id):
+            return True
+
+    class Owner:
+        offline = Manager()
+
+    manager = Owner.offline
+    box = Gtk.Box()
+    box.append(offline_button.mark(Owner, "tr-1"))
+    manager.emit("changed")
+    signal = GObject.signal_lookup("changed", Manager)
+    assert GObject.signal_has_handler_pending(manager, signal, 0, False)
+    box.remove(box.get_first_child())
+    gc.collect()
+    manager.emit("changed")
+    assert not GObject.signal_has_handler_pending(manager, signal, 0, False)

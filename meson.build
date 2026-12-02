@@ -37,6 +37,7 @@ python.install_sources(
   'nauta/nowplaying.py',
   'nauta/offline.py',
   'nauta/offline_button.py',
+  'nauta/offline_extras.py',
   'nauta/offline_fetch.py',
   'nauta/offline_store.py',
   'nauta/offline_sync.py',

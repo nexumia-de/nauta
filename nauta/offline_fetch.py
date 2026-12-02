@@ -43,20 +43,22 @@ class Source:
             log.info("downloads are disabled on the server, using stream")
             if self.on_streaming:
                 self.on_streaming()
-        status, received, stream = api.http.open(
-            "POST", base + api.stream_path(job.id, fmt="raw"), headers,
-            api.stream_body(), FORM)
-        return status, received, stream
+        answer = self._request(api, base, api.stream_path(job.id, fmt="raw"),
+                               headers)
+        if answer is None:
+            raise HttpError(SERVER, "The server doesn't allow this song to be saved")
+        return answer
 
     def _request(self, api, base, path, headers):
-        """The answer, or None when the server said downloads are off."""
+        """The answer, or None when the server said the call is not
+        allowed (error 50: downloads are off)."""
         status, received, stream = api.http.open(
             "POST", base + path, headers, api.stream_body(), FORM)
         if "json" not in _content_type(received):
             return status, received, stream
         # A Subsonic answer instead of music: an error.
         try:
-            body = stream.read_bytes(64 * 1024, None).get_data()
+            body = _read(stream, 64 * 1024)
         finally:
             stream.close(None)
         try:
@@ -75,3 +77,15 @@ def _content_type(headers):
         if name.lower() == "content-type":
             return value.lower()
     return ""
+
+
+def _read(stream, limit):
+    """Up to `limit` bytes: one read may return only a part."""
+    parts, size = [], 0
+    while size < limit:
+        data = stream.read_bytes(limit - size, None).get_data()
+        if not data:
+            break
+        parts.append(data)
+        size += len(data)
+    return b"".join(parts)

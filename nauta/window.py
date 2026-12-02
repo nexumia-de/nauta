@@ -15,6 +15,7 @@ from nauta.liked import LikedPage
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
 from nauta.offline import Offline
+from nauta.offline_store import PLAYLIST
 from nauta.pages import AlbumPage, PlaylistPage, SearchPage
 from nauta.player import Player
 from nauta.player_bar import PlayerBar
@@ -170,7 +171,7 @@ class Window(Adw.ApplicationWindow):
         if self.main is not None:
             self.main.playlists_changed()
         if self.offline is not None:
-            self.offline.sync()
+            self.offline.sync((PLAYLIST,))
 
     def show_search(self):
         if self.main is None:

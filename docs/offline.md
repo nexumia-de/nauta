@@ -26,6 +26,8 @@ A **Download** button (`folder-download-symbolic`, tooltip "Download to
 This Phone") in the header of every album, playlist and **Liked Songs**
 page keeps all its songs on the phone. Tapping it again takes them off
 at once; a toast offers Undo and the files go when the toast is gone.
+Undo also brings back songs another removal took meanwhile; a song
+whose file is gone by then is downloaded again.
 Song rows show a small download mark wherever the song appears, and a
 downloaded song plays from its file, with no request to the server.
 The Download button is part of the row under Play and Shuffle, next
@@ -69,6 +71,7 @@ carry their own tags, so ReplayGain works as when streaming
 | Module | Job |
 |---|---|
 | `offline_store` | The index: reference counts, snapshots, undo, stray files. Pure |
+| `offline_extras` | Cover and lyrics saved with each finished song, one song at a time |
 | `offline_sync` | What the server says a collection holds now (`Fresh`, `fetch`). Blocking |
 | `offline_fetch` | The request for one song file, handed to the engine: `download`, else `stream` |
 | `offline` | `Offline`: joins engine, index, connection, network and timer; signals `changed`, `problem` |
@@ -92,7 +95,9 @@ makes the request through the account's connection.
   "downloads are disabled" with HTTP 200 and JSON[^nd-stream]. Nauta
   then asks `stream?id=<song>&format=raw` for this and every later
   song, and tells the user once ("The server doesn't allow downloads.
-  Songs are saved through streaming instead.").
+  Songs are saved through streaming instead."). A JSON answer of
+  `stream` is an error too (a song gone, a changed password), never
+  the song's file.
 - Converted formats (`format=opus&bitrate=…`, answered without `Range`
   and with an estimated length) come with the quality setting (#55); the
   engine's `Job.resumable=False` and `estimate` are for them.
@@ -109,11 +114,11 @@ with the last one.
 
 - **Playlists**: `getPlaylist`; the songs are read only when its
   `changed` time or name differs from the stored one (always when the
-  server sends no `changed`). Editing a playlist in Nauta syncs at once.
+  server sends no `changed`). Editing a playlist in Nauta syncs the playlists at once.
 - **Albums**: `getAlbum`; songs added, or replaced on the server (a new
   size or suffix), follow.
 - **Liked Songs**: `getStarred2`; liking or unliking a song in Nauta
-  syncs at once.
+  syncs Liked Songs (only) at once.
 - When: at start, when downloads become allowed, after editing a
   playlist or a like, and every 6 hours while the app runs (it runs in
   the background while music plays).
@@ -136,7 +141,9 @@ network watcher or the metered flag changes, and tells the engine
 policy: in the Flatpak its first use goes through the network portal,
 which kept the demo (policy `any`, screenshots in CI) from showing a
 window where no portal answers. Not allowed: running downloads stop at the next chunk
-and keep their parts; the button says "Waiting for Wi-Fi". Streaming is
+and keep their parts; the button says "Waiting for Wi-Fi". While the
+engine is `blocked` (signed out, certificate, proxy login) the button
+shows the warning state, not the spinner. Streaming is
 not affected.
 
 # Playing
@@ -163,7 +170,9 @@ screenshots (`release.toml` shot `downloaded-album`).
   fallback, a metered network, a restart, cover and lyrics, a missing
   song.
 - `tests/test_offline_ui.py`, `tests/test_player.py`: the button, the
-  marks, playing from the file.
+  marks, playing from the file, signing out, row marks letting go of
+  the manager (rows are removed, never destroyed: the marks follow
+  `changed` through a weak reference).
 
 # Not verified
 

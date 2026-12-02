@@ -30,14 +30,15 @@ def target_for(song_id, suffix):
 
 class Removal:
     """A collection taken out of the index: what undoing it needs
-    (`record`, its `snapshot`) and the songs only it held (`dropped`:
-    id → index entry), whose files are deleted once the user can no
-    longer undo."""
+    (`record`, its `snapshot`, the index `entries` of all its songs)
+    and the songs only it held (`dropped`: id → index entry), whose
+    files are deleted once the user can no longer undo."""
 
-    def __init__(self, record, dropped, snapshot):
+    def __init__(self, record, dropped, snapshot, entries):
         self.record = record
         self.dropped = dropped
         self.snapshot = snapshot
+        self.entries = entries
 
     def targets(self):
         return [target_for(i, e["suffix"]) for i, e in self.dropped.items()]
@@ -146,6 +147,7 @@ class Store:
         if record is None:
             return None
         snapshot = self.snapshot(collection_key)
+        entries = {i: dict(self.songs[i]) for i in record["songs"]}
         del self.collections[collection_key]
         dropped = self._forget_unreferenced(set(record["songs"]))
         try:
@@ -153,15 +155,21 @@ class Store:
         except OSError:
             pass
         self.save()
-        return Removal(record, dropped, snapshot)
+        return Removal(record, dropped, snapshot, entries)
 
     def restore(self, removal):
-        """Undo remove_collection() while the files are still there."""
+        """Undo remove_collection(). A song another removal took away
+        in the meantime comes back too; one whose file is gone by now
+        is downloaded again."""
         record = removal.record
         collection_key = key(record["kind"], record["id"])
         self.collections[collection_key] = record
-        for song_id, entry in removal.dropped.items():
-            self.songs.setdefault(song_id, entry)
+        for song_id in record["songs"]:
+            if song_id not in self.songs:
+                entry = dict(removal.entries[song_id])
+                entry["done"] = entry["done"] and (
+                    self.root / target_for(song_id, entry["suffix"])).is_file()
+                self.songs[song_id] = entry
         if removal.snapshot is not None:
             self._write_snapshot(collection_key, removal.snapshot)
         self.save()

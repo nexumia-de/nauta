@@ -31,6 +31,8 @@ def test_undo_brings_the_collection_and_its_snapshot_back(tmp_path):
     store = Store(tmp_path)
     store.set_collection(ALBUM, "al1", "Album", [song("a")], snapshot={"name": "Album"})
     store.finish("a")
+    (tmp_path / "songs").mkdir()
+    (tmp_path / target_for("a", "flac")).write_bytes(b"x" * 100)
     removal = store.remove_collection(ALBUM, "al1")
     assert store.snapshot("album:al1") is None and not store.is_done("a")
     store.restore(removal)
@@ -85,3 +87,21 @@ def test_stray_files_are_found(tmp_path):
     (folder / "orphan.flac").write_bytes(b"x")
     (folder / (store.target("a").split("/")[1] + ".part")).write_bytes(b"x")
     assert [p.name for p in store.stray_files()] == ["orphan.flac"]
+
+
+def test_undo_brings_back_a_song_another_removal_took(tmp_path):
+    """Album and playlist share b; the album goes (b stays), then the
+    playlist (b goes with it); undoing the album needs b again."""
+    store = Store(tmp_path)
+    store.set_collection(ALBUM, "al1", "Album", [song("a"), song("b")])
+    store.set_collection(PLAYLIST, "pl1", "List", [song("b")])
+    for i in "ab":
+        store.finish(i)
+        (tmp_path / "songs").mkdir(exist_ok=True)
+        (tmp_path / target_for(i, "flac")).write_bytes(b"x" * 100)
+    album = store.remove_collection(ALBUM, "al1")
+    store.remove_collection(PLAYLIST, "pl1")
+    (tmp_path / target_for("b", "flac")).unlink()   # the playlist's toast went
+    store.restore(album)
+    assert store.counts(ALBUM, "al1") == (1, 2)
+    assert store.is_done("a") and store.unfinished() == ["b"]

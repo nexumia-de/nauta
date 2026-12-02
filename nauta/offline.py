@@ -4,7 +4,6 @@ engine, keeps the index (nauta.offline_store), follows changes on the
 server and tells the pages what is there. The engine and the index know
 no GTK widgets; this class joins them to the connection and the main
 loop."""
-import json
 import logging
 import os
 from pathlib import Path
@@ -13,9 +12,10 @@ from gi.repository import Gio, GLib, GObject
 from phosh_toolkit import download_network, download_storage, route
 from phosh_toolkit.download_queue import DONE, FAILED, RUNNING, Job
 from phosh_toolkit.downloads import Downloader
-from phosh_toolkit.http import AUTH, SERVER, HttpError
+from phosh_toolkit.http import AUTH, SERVER
 
 from nauta import offline_sync, settings
+from nauta.offline_extras import Extras
 from nauta.offline_fetch import Source
 from nauta.offline_store import LIKED, LIKED_ID, Store, target_for
 
@@ -28,9 +28,6 @@ NONE, WORKING, WAITING, FAILING, FINISHED = (
 SYNC_EVERY = 6 * 60 * 60
 # Songs are fetched this many at a time.
 WORKERS = 2
-# Pixels of the cover kept for a song: the size of the album page's
-# cover at twice the scale.
-COVER_SIZE = 400
 
 
 def account_root(account):
@@ -65,8 +62,8 @@ class Offline(GObject.Object):
         self._sync_again = False
         self._synced_once = False
         self._block_reported = False
-        self._extras = []
-        self._extras_busy = False
+        self._closed = False
+        self.extras = Extras(connection, self.store)
         self._handlers = []
         self._timer = 0
         if self.store.readable:
@@ -89,6 +86,10 @@ class Offline(GObject.Object):
         self._handlers.append((obj, obj.connect(signal, callback)))
 
     def close(self):
+        # Answers still on their way find a closed manager and stop:
+        # the connection may be another account's by then.
+        self._closed = True
+        self.extras.closed = True
         for obj, handler in self._handlers:
             obj.disconnect(handler)
         self._handlers = []
@@ -118,8 +119,9 @@ class Offline(GObject.Object):
         if done == total:
             return FINISHED, done, total
         mine = set(self.store.get(kind, item_id)["songs"])
-        if any(job.state == FAILED and job.id in mine
-               for job in self.downloader.jobs()):
+        if self.downloader.blocked is not None or any(
+                job.state == FAILED and job.id in mine
+                for job in self.downloader.jobs()):
             return FAILING, done, total
         if not self.downloader.allowed:
             return WAITING, done, total
@@ -157,23 +159,30 @@ class Offline(GObject.Object):
 
     # --- keeping up to date -------------------------------------------
 
-    def sync(self):
-        """Compare every collection with the server and download what is
-        new, delete what no collection holds any more."""
+    def sync(self, kinds=None):
+        """Compare the collections (of these kinds, all without) with
+        the server and download what is new, delete what no collection
+        holds any more."""
+        if self._closed:
+            return
         if self._syncing:
             self._sync_again = True
             return
-        if not self.store.collections or not self.connection.signed_in:
+        records = [r for r in self.store.collections.values()
+                   if kinds is None or r["kind"] in kinds]
+        if not records or not self.connection.signed_in:
             return
         self._syncing = True
-        self._sync_next(list(self.store.collections.values()))
+        self._sync_next(records)
 
     def _sync_next(self, records):
+        if self._closed:
+            return
         if not records:
             self._syncing = False
             self.downloader.resume()
             self._resume_queue()
-            self._queue_extras()
+            self.extras.add_missing()
             if self._sync_again:
                 self._sync_again = False
                 self.sync()
@@ -196,7 +205,7 @@ class Offline(GObject.Object):
                   finished)
 
     def _apply(self, record, fresh):
-        if self.store.get(record["kind"], record["id"]) is None:
+        if self._closed or self.store.get(record["kind"], record["id"]) is None:
             return      # removed while the answer was on its way
         wanted, dropped = self.store.set_collection(
             record["kind"], record["id"], fresh.name, fresh.songs, fresh.changed,
@@ -208,7 +217,7 @@ class Offline(GObject.Object):
     def _liked_saved(self):
         """A song was liked or unliked: Liked Songs follow at once."""
         if self.store.get(LIKED, LIKED_ID) is not None:
-            self.sync()
+            self.sync((LIKED,))
 
     def _on_timer(self):
         self.sync()
@@ -251,10 +260,15 @@ class Offline(GObject.Object):
             entry = self.store.songs.get(song_id)
             if entry is None:
                 continue
-            size = entry["size"] or None
+            job = Job(song_id, self.store.target(song_id),
+                      size=entry["size"] or None)
+            queued = self.downloader.get(song_id)
+            if queued is not None and (queued.target, queued.size) != \
+                    (job.target, job.size):
+                # The server replaced the file while the old one waited.
+                self.downloader.cancel(song_id)
             try:
-                self.downloader.add(Job(song_id, self.store.target(song_id),
-                                        size=size))
+                self.downloader.add(job)
             except ValueError as e:
                 log.warning("download %s: %s", song_id, e)
 
@@ -271,21 +285,18 @@ class Offline(GObject.Object):
         for song_id, entry in dropped.items():
             self.downloader.cancel(song_id)
             _unlink(self.root / target_for(song_id, entry["suffix"]))
-            _unlink(self._lyrics_path(song_id))
-        wanted = {e["cover"] for e in self.store.songs.values()}
-        for entry in dropped.values():
-            if entry["cover"] and entry["cover"] not in wanted:
-                _unlink(self._cover_path(entry["cover"]))
+        self.extras.discard(dropped)
 
     def _on_job(self, job):
+        if self._closed:
+            return GLib.SOURCE_REMOVE
         if job is not None and job.state == RUNNING:
             # Started or progress: no state shown changes, and every
             # song row listens to "changed".
             return GLib.SOURCE_REMOVE
         if job is not None and job.state == DONE:
             if self.store.finish(job.id):
-                self._extras.append(job.id)
-                self._pump_extras()
+                self.extras.add(job.id)
             else:
                 _unlink(self.root / job.target)
         blocked = self.downloader.blocked
@@ -303,68 +314,6 @@ class Offline(GObject.Object):
         GLib.idle_add(self.emit, "problem",
                       "The server doesn't allow downloads. Songs are saved "
                       "through streaming instead.")
-
-    # --- covers and lyrics ----------------------------------------------
-
-    def _cover_path(self, cover_id):
-        return self.root / "covers" / download_storage.file_name(cover_id, "png")
-
-    def _lyrics_path(self, song_id):
-        return self.root / "lyrics" / download_storage.file_name(song_id, "json")
-
-    def _queue_extras(self):
-        for song_id, entry in self.store.songs.items():
-            if not entry["done"] or song_id in self._extras:
-                continue
-            if not self._lyrics_path(song_id).exists() or (
-                    entry["cover"] and not self._cover_path(entry["cover"]).exists()):
-                self._extras.append(song_id)
-        self._pump_extras()
-
-    def _pump_extras(self):
-        """Save the cover and the lyrics of finished songs, one song at
-        a time, so API calls of the pages are not held up."""
-        conn = self.connection
-        if self._extras_busy or not self._extras or \
-                conn.state not in (route.LOCAL, route.REMOTE):
-            return
-        song_id = self._extras.pop(0)
-        entry = self.store.songs.get(song_id)
-        if entry is None:
-            self._pump_extras()
-            return
-        self._extras_busy = True
-        cover = self._cover_path(entry["cover"]) if entry["cover"] else None
-
-        def work():
-            if cover is not None and not cover.exists():
-                _keep(cover, lambda: conn.api.cover(entry["cover"], COVER_SIZE))
-            lyrics = self._lyrics_path(song_id)
-            if not lyrics.exists():
-                _keep(lyrics, lambda: json.dumps(conn.api.lyrics(song_id)).encode())
-
-        def finished(result, error):
-            self._extras_busy = False
-            if error is not None:
-                log.info("cover or lyrics of %s: %s", song_id, error)
-            self._pump_extras()
-        conn.call(work, finished)
-
-
-def _keep(path, fetch):
-    """Write what fetch() returns to `path`. A server that has none
-    (an error answer) leaves an empty file, so it is not asked again;
-    a network error is raised."""
-    try:
-        data = fetch()
-    except HttpError as e:
-        if e.kind != SERVER:
-            raise
-        data = b""
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_bytes(data)
-    os.replace(temporary, path)
 
 
 def _unlink(path):
