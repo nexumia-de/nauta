@@ -47,6 +47,10 @@ class Account:
     # Closing the window while a song is loaded keeps the music going
     # (docs/playback.md); off: closing quits.
     play_in_background: bool = True
+    # Where downloads for offline listening may run
+    # (phosh_toolkit.download_network): "wifi" (not metered), "home" or
+    # "any". The preferences come with the storage settings (#55).
+    download_on: str = "wifi"
 
     @property
     def signed_in(self):

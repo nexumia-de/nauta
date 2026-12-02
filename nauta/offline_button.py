@@ -1,0 +1,107 @@
+"""The Download switch in the header of an album, a playlist and Liked
+Songs (docs/offline.md), and the "downloaded" mark of song rows."""
+from gi.repository import Adw, Gtk
+
+from nauta import offline as offline_module
+from nauta import offline_sync
+from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST
+
+LABEL = "Download to This Phone"
+
+
+def download_button(window, kind, item_id, fresh):
+    """A button that keeps the collection on the phone, or takes it off
+    again at once with an Undo toast. `fresh()` gives the collection as
+    the page shows it (offline_sync.Fresh). The icon shows the state:
+    nothing downloaded, working (a spinner), waiting for a network that
+    is allowed, failed, downloaded."""
+    button = Gtk.Button(valign=Gtk.Align.CENTER)
+    button.set_size_request(44, 44)
+    button.add_css_class("flat")
+    button.add_css_class("circular")
+    spinner = Gtk.Spinner(spinning=True)
+
+    def update(*_):
+        manager = window.offline
+        state, done, total = (manager.status(kind, item_id) if manager is not None
+                              else (offline_module.NONE, 0, 0))
+        button.set_sensitive(manager is not None)
+        button.remove_css_class("accent")
+        icon, label = "folder-download-symbolic", LABEL
+        if state == offline_module.FINISHED:
+            icon, label = "object-select-symbolic", "Downloaded. Remove from This Phone"
+            button.add_css_class("accent")
+        elif state == offline_module.WORKING:
+            label = f"Downloading, {done} of {total} songs. Cancel"
+        elif state == offline_module.WAITING:
+            label = (f"Waiting for Wi-Fi, {done} of {total} songs downloaded. "
+                     "Remove from This Phone")
+        elif state == offline_module.FAILING:
+            icon = "dialog-warning-symbolic"
+            label = (f"Some songs can't be downloaded ({done} of {total}). "
+                     "Remove from This Phone")
+        if state == offline_module.WORKING:
+            button.set_child(spinner)
+        else:
+            button.set_icon_name(icon)
+        button.set_tooltip_text(label)
+        button.update_property([Gtk.AccessibleProperty.LABEL], [label])
+
+    def clicked(*_):
+        manager = window.offline
+        if manager is None:
+            return
+        if manager.status(kind, item_id)[0] == offline_module.NONE:
+            manager.download(kind, item_id, fresh())
+            window.toast("Downloading to this phone")
+            return
+        removal = manager.remove(kind, item_id)
+        if removal is None:
+            return
+        undone = []
+        toast = Adw.Toast(title="Removed from this phone", button_label="Undo")
+        toast.connect("button-clicked", lambda t: (
+            undone.append(True), manager.undo(removal)))
+        toast.connect("dismissed", lambda t: not undone and manager.finish_removal(removal))
+        window.toasts.add_toast(toast)
+
+    handler = window.offline.connect("changed", update) \
+        if window.offline is not None else 0
+    owner = window.offline
+    button.connect("destroy", lambda b: handler and owner.disconnect(handler))
+    button.connect("clicked", clicked)
+    update()
+    return button
+
+
+def album_button(window, album, songs):
+    return download_button(window, ALBUM, album["id"], lambda: offline_sync.album(
+        {**album, "song": songs}))
+
+
+def playlist_button(window, playlist, songs):
+    return download_button(window, PLAYLIST, playlist["id"],
+                           lambda: offline_sync.playlist({**playlist, "entry": songs}))
+
+
+def liked_button(window, found):
+    return download_button(window, LIKED, LIKED_ID, lambda: offline_sync.liked(found))
+
+
+def mark(window, song_id):
+    """A small "downloaded" icon for a song row that follows the
+    state; None before sign-in."""
+    manager = window.offline
+    if manager is None:
+        return None
+    image = Gtk.Image(icon_name="folder-download-symbolic", pixel_size=14,
+                      valign=Gtk.Align.CENTER, tooltip_text="Downloaded")
+    image.add_css_class("dimmed")
+    image.update_property([Gtk.AccessibleProperty.LABEL], ["Downloaded"])
+
+    def update(*_):
+        image.set_visible(manager.downloaded(song_id))
+    handler = manager.connect("changed", update)
+    image.connect("destroy", lambda i: manager.disconnect(handler))
+    update()
+    return image

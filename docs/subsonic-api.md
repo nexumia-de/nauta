@@ -95,7 +95,8 @@ found. Nauta treats 40, 41 and 44 as "signed out".
 | `getPlaylists`, `getPlaylist` | `id` | `playlists.playlist[]`, `playlist` with `entry[]` |
 | `search3` | `query`, `artistCount`, `albumCount`, `songCount` | `searchResult3` with `artist`, `album`, `song` |
 | `getCoverArt` | `id`, `size` | image bytes |
-| `stream` | `id`, `maxBitRate` (kbit/s) | audio bytes |
+| `stream` | `id`, `maxBitRate` (kbit/s), `format` | audio bytes |
+| `download` | `id` (a song; an album, artist or playlist id sends a ZIP, not used), `format` (`raw` or a target format), `bitrate` (kbit/s) | the file, or error 50 |
 | `scrobble` | `id`, `submission` | – |
 | `star`, `unstar` | `id`, `albumId`, `artistId` (each repeatable) | – |
 | `getStarred2` | – | `starred2` with `artist`, `album`, `song` |
@@ -125,8 +126,21 @@ JSON field names (struct tags)[^nd-resp]: songs (`Child`) have `id`,
 `Range` works (for POST too); transcoded streams answer
 `Accept-Ranges: none`.
 
+`download` ([offline listening](offline.md))[^nd-download], read from
+`main` at `c18b046` (2026-12-02; the commit `c9567f9` named in #53 can't
+be fetched by its short hash): for a song it answers like `stream` with
+`Content-Disposition: attachment`; with `format=raw` (also the default
+unless the server sets `AutoTranscodeDownload`) it is the original file,
+with another `format` and `bitrate` a conversion; an explicit `format`
+wins over a player's forced transcoding. Where `EnableDownloads` is off
+it answers error 50 "downloads are disabled" (HTTP 200, JSON). Album,
+artist and playlist ids send a ZIP; Nauta downloads per song, so a
+broken download costs one song. `scrobble` takes a `time` (ms since the
+epoch) per id, which #57 uses for plays made offline.
+
 [^nd-api]: Navidrome server/subsonic/api.go
 [^nd-mw]: Navidrome server/subsonic/middlewares.go
 [^nd-os]: Navidrome server/subsonic/opensubsonic.go
 [^nd-resp]: Navidrome server/subsonic/responses
 [^nd-stream]: Navidrome core/stream/media_streamer.go
+[^nd-download]: Navidrome server/subsonic/stream.go (Download) at c18b046

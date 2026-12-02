@@ -28,8 +28,8 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 | Albums | two columns of cover cards (`GtkGridView`, recycled) | as many columns as fit |
 | Albums header | sort button (`view-sort-descending-symbolic`) beside the main menu, Albums view only | same |
 | Playlists | Liked Songs and New Playlist rows, then the playlists (`boxed-list`) | clamped to 800 px |
-| Album, playlist | cover 200 px, title, artist (button to the artist), details; star (album), Play and Shuffle pills, "⋮" in one row; song list with "⋮" per row | same, clamped to 900 px |
-| Liked Songs | star placeholder as cover, Play and Shuffle, songs, liked albums and artists | same |
+| Album, playlist | cover 200 px, title, artist (button to the artist), details; Play and Shuffle pills; below them one row of 44 px flat buttons: star (album), Download, "⋮"; song list with a download mark (`folder-download-symbolic`, 14 px) on downloaded songs and "⋮" per row | same, clamped to 900 px |
+| Liked Songs | star placeholder as cover, Play and Shuffle, Download button, songs, liked albums and artists | same |
 | Artist | name (`title-1`), star and Artist Radio pill, Popular (5 songs), album cards with year, Fans Also Like | same |
 | Search | search entry in the header; artists, albums, songs | same |
 | Now Playing | cover, title and artist left-aligned with the star, slider, shuffle / previous / play / next / repeat (active modes in the accent colour), sleep timer note, Next Up with Clear; Lyrics and "⋮" in the header | clamped to 600 px |

@@ -38,6 +38,8 @@ class Player(GObject.Object):
         super().__init__()
         self.connection = connection
         self.proxy = proxy
+        # nauta.offline.Offline: songs on the phone play from their file.
+        self.offline = None
         # Tests replace the sink; see tests/test_player.py.
         self.make_media = make_media or self._make_media
         self.queue = []
@@ -290,7 +292,7 @@ class Player(GObject.Object):
             self.resume_at = 0
         self.index = index
         self._scrobbled = False
-        if not self.connection.base_url:
+        if not self.connection.base_url and not self._local_file(self.song):
             # Not connected yet (start-up, offline): find the route first.
             self.emit("song-changed")
 
@@ -303,9 +305,16 @@ class Player(GObject.Object):
             return
         self._start()
 
+    def _local_file(self, song):
+        """The file:// URI of a downloaded song, or None."""
+        if self.offline is None or song is None:
+            return None
+        return self.offline.uri(song["id"])
+
     def _start(self):
         song = self.song
-        url = self.proxy.url(self.connection.api.stream_path(song["id"], self.bitrate()))
+        url = self._local_file(song) or self.proxy.url(
+            self.connection.api.stream_path(song["id"], self.bitrate()))
         self.media = self.make_media(url)
         for prop in ("playing", "prepared", "ended", "timestamp", "duration", "error"):
             self.media.connect(f"notify::{prop}", self._on_media)

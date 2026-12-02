@@ -30,6 +30,9 @@ API_KEY_CONFLICTS = ("u", "p", "t", "s", "jwt")
 EXTENSIONS = ("formPost", "transcodeOffset", "songLyrics", "apiKeyAuthentication")
 # Seconds of audio served for every song, whatever its listed duration.
 AUDIO_SECONDS = 20
+# Bytes of one served song (16-bit mono WAV at 8 kHz, see DemoServer.audio),
+# also the "size" of every song.
+AUDIO_BYTES = 44 + AUDIO_SECONDS * 8000 * 2
 
 
 class DemoServer:
@@ -37,11 +40,15 @@ class DemoServer:
         """tls: (server cert file, key file, CA file for client
         certificates) for HTTPS that requires a client certificate."""
         self.library = json.loads((Path(directory) / "library.json").read_text())
+        for song in self.library["songs"]:
+            song["size"] = AUDIO_BYTES
         self.songs = {s["id"]: s for s in self.library["songs"]}
         self.albums = {a["id"]: a for a in self.library["albums"]}
         self.artists = {a["id"]: a for a in self.library["artists"]}
         self.requests = []     # (method, path, form) seen
         self.scrobbles = []    # (song id, submission)
+        # Navidrome's EnableDownloads; off: `download` answers error 50.
+        self.downloads_enabled = True
         # Changed by star/unstar and the playlist calls, like a server.
         self.starred = set(self.library.get("starred", []))
         self.playlists = [dict(p, entries=list(p["entries"]))
@@ -180,7 +187,9 @@ class DemoServer:
         if method == "getCoverArt":
             size = min(int(form.get("size") or 300), 600)
             return self.cover(form.get("id", ""), size), "image/png"
-        if method == "stream":
+        if method in ("stream", "download"):
+            if method == "download" and not self.downloads_enabled:
+                return self.error(50, "downloads are disabled")
             if form.get("id") not in self.songs:
                 return self.error(70, "Song not found")
             return self.audio(form["id"]), "audio/wav"
@@ -216,6 +225,7 @@ class DemoServer:
                 if playlist is None:
                     return self.error(70, "playlist not found")
                 playlist["entries"] = list(ids)
+                self._touch(playlist)
             elif form.get("name"):
                 playlist = {"id": f"pl-new-{self._next_playlist}",
                             "name": form["name"], "owner": lib["user"],
@@ -234,6 +244,7 @@ class DemoServer:
             remove = {int(i) for i in lists.get("songIndexToRemove", [])}
             playlist["entries"] = [e for i, e in enumerate(playlist["entries"])
                                    if i not in remove] + lists.get("songIdToAdd", [])
+            self._touch(playlist)
             return self.response()
         if method == "deletePlaylist":
             playlist = self._find_playlist(form.get("id"))
@@ -290,6 +301,10 @@ class DemoServer:
             item["starred"] = "2026-11-01T12:00:00Z"
         return item
 
+    def _touch(self, playlist):
+        """A playlist was changed: a later "changed" time, as Navidrome's."""
+        playlist["rev"] = playlist.get("rev", 0) + 1
+
     def _find_playlist(self, playlist_id):
         return next((p for p in self.playlists if p["id"] == playlist_id), None)
 
@@ -298,6 +313,8 @@ class DemoServer:
         out = {"id": playlist["id"], "name": playlist["name"],
                "owner": playlist["owner"], "public": playlist["public"],
                "songCount": len(songs), "readonly": False,
+               "changed": "2026-11-01T12:{:02d}:{:02d}Z".format(
+                   *divmod(playlist.get("rev", 0), 60)),
                "duration": sum(s["duration"] for s in songs)}
         if songs:
             out["coverArt"] = songs[0]["coverArt"]

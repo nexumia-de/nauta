@@ -54,9 +54,20 @@ queue edited on Now Playing with repeat, shuffle and a sleep timer;
 radio, popular songs and similar artists; synced lyrics; volume
 normalisation; checked on the phone against the owner's Navidrome.
 Not planned: share links (#36,
-[decision](decisions/no-share-links.md)); offline albums (#34), see
-[library features](library.md#why); crossfade, equalizer and speed
+[decision](decisions/no-share-links.md)); crossfade, equalizer and speed
 (#35), see [playback](playback.md#not-planned).
+
+# M4 – Offline listening
+
+**Goal**: the offline mode the big services have, for the owner's own
+server (nexumia-de/nauta#53, [offline listening](offline.md)).
+
+**Exit criteria**: albums, playlists and Liked Songs downloaded to the
+phone and kept in sync (#54); download quality, mobile data, space and
+Remove All in the preferences (#55); an offline mode that plays without
+the server (#56); plays, likes and playlist edits made offline sent
+later (#57); smart downloads (#58); checked on the phone against the
+owner's Navidrome.
 
 # Risks
 

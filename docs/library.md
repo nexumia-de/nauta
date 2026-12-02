@@ -29,12 +29,12 @@ over is gapless playback (#8); crossfade, equalizer and speed (#35)
 are [not planned](playback.md#not-planned), and share links (#36) are
 left out by [decision](decisions/no-share-links.md).
 
-Offline albums and playlists (#34) are not planned (closed
-2026-11-22): they need their own storage, a sync that follows
-changed albums and playlists, space management and an offline mode
-for every page, which is the size of a milestone. Music plays at home
-and on mobile data through the route ([connection](connection.md)).
-A new issue if offline listening becomes a need.
+Offline albums and playlists (#34) were not planned (closed
+2026-11-22): they need their own storage, a sync that follows changed
+albums and playlists, space management and an offline mode for every
+page, which is the size of a milestone. The owner asked for them on
+2026-11-25; they are built as the milestone M4 – Offline listening
+([offline listening](offline.md), #53).
 
 # Song menu (`actions.py`)
 

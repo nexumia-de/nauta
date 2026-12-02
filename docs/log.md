@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-02
+* **Creation**: [Offline listening](offline.md) (#54, first part of #53, decisions of 2026-11-30): a Download button on album, playlist and Liked Songs pages, a download mark on song rows, an index with reference counts (`offline_store`), the download engine of phosh-toolkit `v0.9.1` fed through the account's connection (`offline_fetch`: `download`, else `stream` where downloads are off), sync of albums, playlists (`changed`) and likes, Wi-Fi-only by default, cover and lyrics saved per song, and downloaded songs playing from their file. Read from Navidrome's `main` at `c18b046` ([Subsonic API](subsonic-api.md)). Updated [library features](library.md#why) (offline is no longer "not planned"), [roadmap](roadmap.md) (M4), [design](design.md) (the header's buttons moved to a row of their own: five buttons did not fit 360 px). Tested against the demo server, which now serves `download` and gives playlists a `changed` time. Not yet tried on the phone or against the owner's Navidrome ([owner checks](owner-checks.md#download-a-large-playlist-54)).
+* **Update**: phosh-toolkit pinned to `v0.9.1` (commit `7dc3748`) in the manifest and the three reusable workflows ([dependencies](dependencies.md)); it brings the download engine.
+
 ## 2026-12-01
 * **Update**: [Owner checks](owner-checks.md) run on the phone by an agent (release 0.4.0 in a hidden headless cage, fresh data directories, public `demo.navidrome.org`): API key sign-in works against a real Navidrome 0.65.0 and a revoked key signs out, with a toast that says "password" (issue #60, [connection](connection.md)); Report a Problem… opens at 360×720. Battery runs, gapless playback, MeTube and YouTube Music checks, the restart with a persistent keyring, the token path and the ruleset stay with the owner.
 

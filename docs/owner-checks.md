@@ -73,6 +73,25 @@ Navidrome.
   issue #60; the restart is not testable isolated, the in-memory keyring
   is gone after a restart)
 
+# Download a large playlist (#54)
+
+On the phone with the Flatpak of the release that has the Download
+button, signed in to the owner's Navidrome.
+
+- [ ] At home on Wi-Fi: Download a playlist of 100 songs or more; it
+  finishes, the songs play with Wi-Fi off and the server stopped
+  (flight mode and screen off work as when streaming).
+- [ ] Over mobile data: the button says "Waiting for Wi-Fi" and nothing
+  is downloaded; back on Wi-Fi it goes on.
+- [ ] Add and remove a song in the playlist (in Nauta, then in
+  Navidrome's web interface): the phone follows within a sync (restart
+  Nauta, or wait six hours).
+- [ ] Like a song with Liked Songs downloaded: it appears on the phone.
+- [ ] A song that was retagged on the server without a rescan: does it
+  download, or fail with a size message? (The download checks the
+  length against the size Navidrome lists.)
+- [ ] Write what you saw into [offline listening](offline.md#not-verified).
+
 # Pasted YouTube links (#42)
 
 Tested with the MeTube stand-in only.

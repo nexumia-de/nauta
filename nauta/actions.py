@@ -168,6 +168,7 @@ def menu_button(build, tooltip="More"):
     """A "⋮" button whose menu build() makes when it is clicked."""
     button = Gtk.Button(icon_name="view-more-symbolic", tooltip_text=tooltip,
                         valign=Gtk.Align.CENTER)
+    button.set_size_request(44, 44)
     button.add_css_class("flat")
     button.update_property([Gtk.AccessibleProperty.LABEL], [tooltip])
     button.connect("clicked", lambda b: popup(b, *build()))
@@ -177,6 +178,7 @@ def menu_button(build, tooltip="More"):
 def like_button(window, kind, item):
     """A heart toggle for a song, album or artist, kept current."""
     button = Gtk.Button(valign=Gtk.Align.CENTER)
+    button.set_size_request(44, 44)
     button.add_css_class("flat")
     button.add_css_class("circular")
     helper = SongActions(window)

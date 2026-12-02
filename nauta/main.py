@@ -10,7 +10,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from nauta import (APP_ID, NAME, NIGHTLY, REPO, REPO_URL, SUPPORT_URL,  # noqa: E402
-                   VERSION, VERSION_LABEL)
+                   VERSION, VERSION_LABEL, offline_sync)
 
 log = logging.getLogger("nauta")
 
@@ -29,10 +29,13 @@ def demo_connection():
     account.user_name = server.library["user"]
     account.server_type = server.library["server"]["type"]
     account.server_version = server.library["server"]["serverVersion"]
+    # Whatever network the screenshot host has, downloads may run.
+    account.download_on = "any"
     store.save(account)
     keyring.store(keyring.PASSWORD, PASSWORD)
     conn = connection.Connection(store, watch=False)
     conn.demo_server = server
+    conn.offline_root = Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "offline"
     return conn
 
 
@@ -75,13 +78,14 @@ class Application(Adw.Application):
             self.add_action(action)
         # App actions with parameters, so screenshots can open states over
         # D-Bus (release.toml): show-view(n) for Albums (0), Artists (1)
-        # and Playlists (2); show-album and play-album take an album id,
+        # and Playlists (2); show-album, play-album and download-album take an album id,
         # show-artist an artist id; find-music-for searches new music for
         # a query.
         for name, kind, callback in (("show-view", "i", self._on_show_view),
                                      ("find-music-for", "s", self._on_find_music_for),
                                      ("show-album", "s", self._on_show_album),
                                      ("show-artist", "s", self._on_show_artist),
+                                     ("download-album", "s", self._on_download_album),
                                      ("play-album", "s", self._on_play_album)):
             action = Gio.SimpleAction.new(name, GLib.VariantType(kind))
             action.connect("activate", callback)
@@ -166,6 +170,17 @@ class Application(Adw.Application):
             if error is None and album.get("song"):
                 window.player.play(album["song"])
                 window.show_now_playing()
+        self.connection.call(self.connection.api.album, done, album_id.unpack())
+
+    def _on_download_album(self, action, album_id):
+        """Keep an album on the phone (screenshots of downloaded music)."""
+        window = self._window()
+        if window is None or window.offline is None:
+            return
+
+        def done(album, error):
+            if error is None and window.offline is not None:
+                window.offline.download("album", album["id"], offline_sync.album(album))
         self.connection.call(self.connection.api.album, done, album_id.unpack())
 
     def _on_quit(self, *_):

@@ -14,6 +14,7 @@ from nauta.library import MainPage
 from nauta.liked import LikedPage
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
+from nauta.offline import Offline
 from nauta.pages import AlbumPage, PlaylistPage, SearchPage
 from nauta.player import Player
 from nauta.player_bar import PlayerBar
@@ -48,6 +49,8 @@ class Window(Adw.ApplicationWindow):
         # (docs/library.md, docs/playback.md).
         self.favourites = Favourites(connection)
         self.sleep_timer = SleepTimer(self.player)
+        # Music kept on the phone (docs/offline.md), once signed in.
+        self.offline = None
         self.queue_memory = None
         # Music goes on with the window closed and the screen off
         # (docs/playback.md): the app is held while something is loaded,
@@ -119,8 +122,21 @@ class Window(Adw.ApplicationWindow):
         self.main = None
         self.nav.replace([SetupPage(self)])
 
+    def _start_offline(self):
+        if self.offline is None:
+            self.offline = Offline(self.connection, self.favourites)
+            self.offline.connect("problem", lambda o, message: self.toast(message))
+            self.player.offline = self.offline
+
+    def _stop_offline(self):
+        if self.offline is not None:
+            self.offline.close()
+            self.offline = None
+            self.player.offline = None
+
     def show_library(self):
         self._start_memory()
+        self._start_offline()
         self.main = MainPage(self)
         self.main.set_wide(self._wide)
         self.nav.replace([self.main])
@@ -150,6 +166,8 @@ class Window(Adw.ApplicationWindow):
     def playlists_changed(self):
         if self.main is not None:
             self.main.playlists_changed()
+        if self.offline is not None:
+            self.offline.sync()
 
     def show_search(self):
         if self.main is None:
@@ -226,6 +244,7 @@ class Window(Adw.ApplicationWindow):
     def _on_signed_out(self, *_):
         self.player.clear()
         self.sleep_timer.cancel()
+        self._stop_offline()
         self.toast("The server didn't accept the password. Sign in again.")
         self.show_setup()
 
@@ -264,6 +283,7 @@ class Window(Adw.ApplicationWindow):
             self.quit_app()
 
     def _on_destroy(self, *_):
+        self._stop_offline()
         self._close_controls()
 
     def _close_controls(self):
@@ -298,6 +318,7 @@ class Window(Adw.ApplicationWindow):
             self.queue_memory.close()
             self.queue_memory = None
         self.sleep_timer.close()
+        self._stop_offline()
         self._close_controls()
         self.player.clear()
         self.proxy.stop()
