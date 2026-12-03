@@ -84,6 +84,11 @@ as `outbox.bad` and the outbox starts empty.
   conflict.
 - While an entry of a playlist waits, new edits of it wait too, so
   order is kept even when the route is back.
+- Whenever playlists were edited, here or by the outbox (sent, dropped
+  by the conflict rule or refused), every open playlist page loads the
+  playlist again. It then shows the server's version and keeps its new
+  `changed` as the base of the next offline edit; with an old base, the
+  server's `changed` from our own sent edits would count as a conflict.
 - Choosing a playlist for "Add to Playlist…" while the server cannot be
   reached lists the downloaded playlists (the page data saved by
   [offline](offline.md)); a playlist that was not downloaded cannot be

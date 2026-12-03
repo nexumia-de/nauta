@@ -33,6 +33,11 @@ class SwipeBox(Gtk.Widget):
         drag.connect("drag-end", self._on_end)
         self.add_controller(drag)
         self._taken = False
+        # PyGObject never calls a do_dispose override; "destroy" is
+        # emitted from GTK's own dispose, also after the Python object is
+        # collected. Children left behind crash GTK at the next style
+        # change.
+        self.connect("destroy", _unparent_children)
 
     # --- layout -------------------------------------------------------
 
@@ -52,11 +57,6 @@ class SwipeBox(Gtk.Widget):
         else:
             self.under.allocate(1, height, baseline, None)
 
-    def do_dispose(self):
-        for child in (getattr(self, "under", None), getattr(self, "child", None)):
-            if child is not None and child.get_parent() is self:
-                child.unparent()
-        Gtk.Widget.do_dispose(self)
 
     # --- gesture ------------------------------------------------------
 
@@ -82,3 +82,8 @@ class SwipeBox(Gtk.Widget):
 
     def _past(self):
         return -self.offset >= self.get_width() * THRESHOLD
+
+
+def _unparent_children(widget):
+    while (child := widget.get_first_child()) is not None:
+        child.unparent()

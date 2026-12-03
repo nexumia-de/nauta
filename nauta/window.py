@@ -192,8 +192,14 @@ class Window(Adw.ApplicationWindow):
             self.nav.push(LyricsPage(self))
 
     def playlists_changed(self):
+        """Playlists were edited here or the outbox sent or dropped edits:
+        open playlist pages show the server's new version and take its
+        `changed` time as the base of later offline edits."""
         if self.main is not None:
             self.main.playlists_changed()
+        for page in self.nav.get_navigation_stack():
+            if isinstance(page, PlaylistPage):
+                page.reload()
         if self.offline is not None:
             self.offline.sync((PLAYLIST,))
 
@@ -312,6 +318,7 @@ class Window(Adw.ApplicationWindow):
 
     def _on_destroy(self, *_):
         self._stop_offline()
+        self._stop_sender()
         self._close_controls()
 
     def _close_controls(self):
@@ -347,6 +354,7 @@ class Window(Adw.ApplicationWindow):
             self.queue_memory = None
         self.sleep_timer.close()
         self._stop_offline()
+        self._stop_sender()
         self._close_controls()
         self.player.clear()
         self.proxy.stop()

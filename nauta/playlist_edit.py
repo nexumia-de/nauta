@@ -174,9 +174,9 @@ def delete_playlist(window, playlist, done=None):
             window.toast(f"Can't delete the playlist: {error}")
             return
         window.toast(f"Deleted “{playlist.get('name')}”")
-        window.playlists_changed()
         if done:
-            done()
+            done()      # first: its page is gone before the pages reload
+        window.playlists_changed()
     dialog.connect("response", lambda d, r: r == "delete" and conn.call(
         lambda: conn.api.delete_playlist(playlist["id"]), answer))
     dialog.present(window)

@@ -244,6 +244,27 @@ def test_playlist_page_edited_offline(window, demo):
     assert demo._find_playlist("pl-commute")["entries"][:2] == [start[2], start[1]]
 
 
+def test_a_playlist_page_follows_the_edits_it_sent(window, demo):
+    """Edits sent when the route came back are the page's new base: a
+    second offline edit is no conflict with the first one."""
+    before = demo._playlist(demo._find_playlist("pl-commute"), True)
+    start = [s["id"] for s in before["entry"]]
+    window.show_playlist(before)
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content")
+    for removed in (1, 2):
+        window.connection._set_state(router.OFFLINE)
+        page._remove(0)
+        run_until(lambda: [s["id"] for s in page.songs] == start[removed:])
+        window.connection._set_state(REMOTE)
+        run_until(lambda: not window.sender.outbox.entries
+                  and demo._find_playlist("pl-commute")["entries"] == start[removed:]
+                  and page.stack.get_visible_child_name() == "content"
+                  and page.playlist["changed"] == demo._playlist(
+                      demo._find_playlist("pl-commute"), False)["changed"], 10)
+    assert not any("changed on the server" in t for t in window.toasts_seen)
+
+
 def test_liked_songs_page(window, demo):
     from nauta.liked import LikedPage
     window.show_view(2)

@@ -146,6 +146,8 @@ class PlaylistPage(LoadingPage):
         self.playlist = playlist
         # The playlist as the server last answered, without waiting edits.
         self.server_playlist = None
+        # Only the answer to the latest fetch is shown.
+        self._fetches = 0
         super().__init__(window, playlist.get("name") or "Playlist", "playlist")
 
     def fetch(self):
@@ -153,10 +155,16 @@ class PlaylistPage(LoadingPage):
             # The server can't be asked: what it last said, with the edits.
             self.loaded(self._with_waiting_edits(self.server_playlist), None)
             return
+        self._fetches += 1
+        fetch = self._fetches
         conn = self.window.connection
-        conn.call(conn.api.playlist, self._fetched, self.playlist["id"])
+        conn.call(conn.api.playlist,
+                  lambda playlist, error: self._fetched(fetch, playlist, error),
+                  self.playlist["id"])
 
-    def _fetched(self, playlist, error):
+    def _fetched(self, fetch, playlist, error):
+        if fetch != self._fetches:
+            return
         if error is None:
             self.server_playlist = playlist
             playlist = self._with_waiting_edits(playlist)
@@ -183,7 +191,7 @@ class PlaylistPage(LoadingPage):
         extras = []
         if self.editable:
             extras = [("Rename…", lambda: playlist_edit.rename_playlist(
-                          window, playlist, lambda name: self.reload())),
+                          window, playlist)),
                       ("Delete Playlist…", lambda: playlist_edit.delete_playlist(
                           window, playlist, self._deleted))]
         self.menu = actions.menu_button(lambda: actions.collection_menu(
@@ -215,7 +223,7 @@ class PlaylistPage(LoadingPage):
 
     def _remove(self, index):
         playlist_edit.remove_song(self.window, self.playlist, index,
-                                  self.songs[index], self.reload)
+                                  self.songs[index])
 
     def _move(self, index, to):
         if not 0 <= to < len(self.songs):
