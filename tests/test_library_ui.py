@@ -255,10 +255,10 @@ def test_a_playlist_page_follows_the_edits_it_sent(window, demo):
     for removed in (1, 2):
         window.connection._set_state(router.OFFLINE)
         page._remove(0)
-        run_until(lambda: [s["id"] for s in page.songs] == start[removed:])
+        run_until(lambda n=removed: [s["id"] for s in page.songs] == start[n:])
         window.connection._set_state(REMOTE)
-        run_until(lambda: not window.sender.outbox.entries
-                  and demo._find_playlist("pl-commute")["entries"] == start[removed:]
+        run_until(lambda n=removed: not window.sender.outbox.entries
+                  and demo._find_playlist("pl-commute")["entries"] == start[n:]
                   and page.stack.get_visible_child_name() == "content"
                   and page.playlist["changed"] == demo._playlist(
                       demo._find_playlist("pl-commute"), False)["changed"], 10)
