@@ -321,6 +321,20 @@ def test_a_playlist_changed_on_the_server_wins(conn, sender, demo):
     assert sender.outbox.entries == [] and changed
 
 
+def test_a_kept_removal_takes_out_its_own_song(conn, sender, demo):
+    before = playlist(demo)
+    start = [e["id"] for e in before["entry"]]
+    go_offline(conn)
+    # Indexes that no longer fit: the song counts, not the place.
+    sender.edit_playlist(before, {"op": "remove", "index": 0, "song": start[2]},
+                         lambda *_: None)
+    sender.edit_playlist(before, {"op": "remove", "index": 1, "song": "gone"},
+                         lambda *_: None)
+    go_online(conn)
+    run_until(lambda: not sender.outbox.entries, 10)
+    assert demo._find_playlist(PLAYLIST_ID)["entries"] == start[:2] + start[3:]
+
+
 def test_a_conflict_also_drops_the_edits_made_on_top(conn, sender, demo):
     before = playlist(demo)
     start = [e["id"] for e in before["entry"]]

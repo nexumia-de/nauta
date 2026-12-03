@@ -82,6 +82,10 @@ as `outbox.bad` and the outbox starts empty.
   they were made on top of the dropped ones. Without a `changed` on one
   side (or one with a time zone and one without, which can't be
   compared), any difference counts as later.
+- A kept removal is checked against the server's list just before it is
+  sent (`removal()`): the server removes by index only, so the removal
+  goes to its song's index there and is skipped when the song is gone,
+  instead of taking out whatever song now has the old index.
 - Edits already sent are removed from the entry at once, so a retry does
   not send them twice and does not take its own earlier edits for a
   conflict.

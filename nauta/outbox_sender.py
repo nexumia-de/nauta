@@ -10,7 +10,7 @@ from phosh_toolkit.http import AUTH, NETWORK, SERVER, HttpError
 from phosh_toolkit.router import OFFLINE
 from phosh_toolkit.route import LOCAL, REMOTE
 
-from nauta.outbox import BATCH, CREATE, PLAY, PLAYLIST, STAR, newer
+from nauta.outbox import BATCH, CREATE, PLAY, PLAYLIST, STAR, newer, removal
 
 log = logging.getLogger("nauta.outbox")
 
@@ -39,7 +39,10 @@ def send_playlist(api, entry, progress):
             api.playlist(entry["playlist"]).get("changed"), entry["base"]):
         return CONFLICT
     for op in entry["ops"][len(progress):]:
-        send_op(api, entry["playlist"], op)
+        if op["op"] == "remove":
+            op = removal(api.playlist(entry["playlist"]).get("entry") or [], op)
+        if op is not None:
+            send_op(api, entry["playlist"], op)
         progress.append(op)
     return None
 

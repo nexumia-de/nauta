@@ -227,12 +227,9 @@ def apply(op, name, songs):
     if op["op"] == "add":
         return name, songs + list(op["songs"])
     if op["op"] == "remove":
-        index = op["index"]
-        if not (0 <= index < len(songs) and songs[index].get("id") == op["song"]):
-            index = next((i for i, s in enumerate(songs)
-                          if s.get("id") == op["song"]), -1)
-        if index >= 0:
-            songs = songs[:index] + songs[index + 1:]
+        op = removal(songs, op)
+        if op is not None:
+            songs = songs[:op["index"]] + songs[op["index"] + 1:]
         return name, songs
     if op["op"] == "order":
         by_id = {s.get("id"): s for s in songs}
@@ -240,3 +237,15 @@ def apply(op, name, songs):
     if op["op"] == "rename":
         return op["name"], songs
     return name, songs
+
+
+def removal(songs, op):
+    """A kept removal as it fits `songs` now: at its index when its song
+    is there, else at the song's first place; None when the song is gone.
+    The server removes by index only, and a stale one would take another
+    song out of the playlist."""
+    index = op["index"]
+    if 0 <= index < len(songs) and songs[index].get("id") == op["song"]:
+        return op
+    index = next((i for i, s in enumerate(songs) if s.get("id") == op["song"]), -1)
+    return {**op, "index": index} if index >= 0 else None
