@@ -25,6 +25,29 @@ class Favourites(GObject.Object):
         self.connection = connection
         self.ids = set()
         self.loaded = False
+        # nauta.outbox_sender.Sender: likes made offline wait there.
+        self.sender = None
+        self._handlers = []
+
+    def attach(self, sender):
+        """Follow the sender: a like it sent is saved, one the server
+        refused is undone."""
+        self.detach()
+        self.sender = sender
+        self._handlers = [
+            sender.connect("star-sent", lambda s, item_id: self.emit("saved", item_id)),
+            sender.connect("star-refused", self._refused)]
+
+    def detach(self):
+        if self.sender is not None:
+            for handler in self._handlers:
+                self.sender.disconnect(handler)
+        self.sender, self._handlers = None, []
+
+    def _refused(self, sender, kind, item_id, liked, message):
+        if not sender.outbox.holds_star(kind, item_id):
+            (self.ids.discard if liked else self.ids.add)(item_id)
+            self.emit("changed", item_id)
 
     def load(self, done=None):
         def answer(found, error):
@@ -53,9 +76,20 @@ class Favourites(GObject.Object):
         (self.ids.add if liked else self.ids.discard)(item_id)
         self.emit("changed", item_id)
         ids = {SONG: "song_ids", ALBUM: "album_ids", ARTIST: "artist_ids"}[kind]
+        sender = self.sender
+        if sender is not None and (sender.offline or
+                                   sender.outbox.holds_star(kind, item_id)):
+            # Not reachable, or an earlier like of it waits: keep the order.
+            sender.star(kind, item_id, liked)
+            if done:
+                done(None)
+            return
 
         def answer(result, error):
-            if error is not None:
+            if error is not None and sender is not None and sender.queue_after(error):
+                sender.star(kind, item_id, liked)
+                error = None
+            elif error is not None:
                 (self.ids.add if before else self.ids.discard)(item_id)
                 self.emit("changed", item_id)
             else:

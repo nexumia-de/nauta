@@ -4,6 +4,9 @@ window.playlists_changed() reloads the Playlists view."""
 from gi.repository import Adw, Gtk
 
 from nauta import text, widgets
+from nauta.offline_store import PLAYLIST
+
+LATER = "It is sent when the server can be reached again."
 
 
 def editable(window, playlist):
@@ -27,17 +30,20 @@ def choose_playlist(window, songs):
 
     def add_to(playlist):
         dialog.close()
-        ids = [s["id"] for s in songs]
 
-        def done(result, error):
+        def done(error, queued):
             if error is not None:
                 window.toast(f"Can't add to “{playlist.get('name')}”: {error}")
                 return
-            window.toast(f"Added to “{playlist.get('name')}”")
+            window.toast(f"Added to “{playlist.get('name')}”"
+                         + (f". {LATER}" if queued else ""))
             window.playlists_changed()
-        conn.call(lambda: conn.api.update_playlist(playlist["id"], add=ids), done)
+        window.sender.edit_playlist(playlist, {"op": "add", "songs": list(songs)},
+                                    done)
 
     def loaded(playlists, error):
+        if error is not None and window.sender.queue_after(error):
+            playlists, error = downloaded_playlists(window), None
         if error is not None:
             stack.add_named(widgets.error_page(
                 "Can't Load Playlists", str(error), lambda: (
@@ -74,6 +80,22 @@ def choose_playlist(window, songs):
     return dialog
 
 
+def downloaded_playlists(window):
+    """The playlists on the phone, for choosing one while the server can't
+    be reached: what the page showed when they were downloaded."""
+    store = window.offline.store if window.offline is not None else None
+    found = []
+    for record in (store.collections.values() if store else ()):
+        if record["kind"] != PLAYLIST:
+            continue
+        snapshot = store.snapshot(f"{PLAYLIST}:{record['id']}") or {}
+        found.append({**{k: v for k, v in snapshot.items() if k != "entry"},
+                      "id": record["id"], "name": record["name"],
+                      "changed": record.get("changed"),
+                      "songCount": len(record["songs"])})
+    return found
+
+
 def _name_dialog(window, heading, response_label, name, on_name):
     """An alert dialog asking for a playlist name."""
     dialog = Adw.AlertDialog(heading=heading)
@@ -101,34 +123,36 @@ def _name_dialog(window, heading, response_label, name, on_name):
 
 def new_playlist(window, songs=(), done=None):
     """Ask for a name and make a playlist with `songs`."""
-    conn = window.connection
-    ids = [s["id"] for s in songs]
+    songs = list(songs)
 
     def make(name):
-        def answer(playlist, error):
+        def answer(playlist, error, queued):
             if error is not None:
                 window.toast(f"Can't make the playlist: {error}")
                 return
-            window.toast(f"Added to “{name}”" if ids else f"Made “{name}”")
+            if queued:
+                window.toast(f"“{name}” is made when the server can be reached again")
+                return
+            window.toast(f"Added to “{name}”" if songs else f"Made “{name}”")
             window.playlists_changed()
             if done:
                 done(playlist)
-        conn.call(lambda: conn.api.create_playlist(name, ids), answer)
+        window.sender.create_playlist(name, songs, answer)
     return _name_dialog(window, "New Playlist", "Create", "", make)
 
 
 def rename_playlist(window, playlist, done=None):
-    conn = window.connection
-
     def rename(name):
-        def answer(result, error):
+        def answer(error, queued):
             if error is not None:
                 window.toast(f"Can't rename the playlist: {error}")
                 return
+            if queued:
+                window.toast(f"Renamed. {LATER}")
             window.playlists_changed()
             if done:
                 done(name)
-        conn.call(lambda: conn.api.update_playlist(playlist["id"], name=name), answer)
+        window.sender.edit_playlist(playlist, {"op": "rename", "name": name}, answer)
     return _name_dialog(window, "Rename Playlist", "Rename",
                         playlist.get("name") or "", rename)
 
@@ -161,12 +185,27 @@ def delete_playlist(window, playlist, done=None):
 
 def save_order(window, playlist, songs, done=None):
     """Save a playlist's songs in a new order."""
-    conn = window.connection
-    ids = [s["id"] for s in songs]
-
-    def answer(result, error):
+    def answer(error, queued):
         if error is not None:
             window.toast(f"Can't save the order: {error}")
-        elif done:
+            return
+        if queued:
+            window.toast(f"Order saved. {LATER}")
+        if done:
             done()
-    conn.call(lambda: conn.api.set_playlist_songs(playlist["id"], ids), answer)
+    window.sender.edit_playlist(
+        playlist, {"op": "order", "songs": [s["id"] for s in songs]}, answer)
+
+
+def remove_song(window, playlist, index, song, done=None):
+    """Take the song at `index` out of a playlist."""
+    def answer(error, queued):
+        if error is not None:
+            window.toast(f"Can't remove the song: {error}")
+            return
+        window.toast(f"Removed “{song.get('title')}”" + (f". {LATER}" if queued else ""))
+        window.playlists_changed()
+        if done:
+            done()
+    window.sender.edit_playlist(
+        playlist, {"op": "remove", "index": index, "song": song["id"]}, answer)

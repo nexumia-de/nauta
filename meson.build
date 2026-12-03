@@ -42,6 +42,8 @@ python.install_sources(
   'nauta/offline_store.py',
   'nauta/offline_sync.py',
   'nauta/offline_updates.py',
+  'nauta/outbox.py',
+  'nauta/outbox_sender.py',
   'nauta/pages.py',
   'nauta/player.py',
   'nauta/player_bar.py',

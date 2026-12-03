@@ -1,0 +1,229 @@
+"""What the user did while the server could not be reached (docs/outbox.md):
+plays, likes and playlist edits, kept in order in one file until they are
+sent. Pure bookkeeping, no network, no GTK; nauta.outbox_sender sends
+them."""
+import copy
+import json
+import logging
+import os
+import re
+import time
+from datetime import datetime
+from pathlib import Path
+
+log = logging.getLogger("nauta.outbox")
+
+VERSION = 1
+# Entry types.
+PLAY, STAR, PLAYLIST, CREATE = "play", "star", "playlist", "create"
+# Navidrome takes several `id` with one `time` each in one scrobble.
+BATCH = 50
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def newer(server, base):
+    """Whether the server's playlist `changed` time is later than the
+    local snapshot's. Without both there is nothing to compare."""
+    if not server or not base:
+        return False
+    try:
+        return _parse(server) > _parse(base)
+    except ValueError:
+        return server != base
+
+
+def _parse(value):
+    # Navidrome writes nanoseconds, datetime reads microseconds.
+    return datetime.fromisoformat(
+        re.sub(r"(\.\d{6})\d+", r"\1", value.replace("Z", "+00:00")))
+
+
+class Outbox:
+    """`entries` in the order they happened. Each has `n` (a number that
+    only grows) and a `type`:
+
+    - play: `song`, `time` (ms since the epoch)
+    - star: `kind` (song, album, artist), `item`, `liked`
+    - playlist: `playlist`, `name`, `base` (the playlist's `changed` time
+      when the first edit was made; None when it need not be checked) and
+      `ops`, each {"op": "add", "songs": [song dicts]}, {"op": "remove",
+      "index", "song"}, {"op": "order", "songs": [ids]} or {"op":
+      "rename", "name"}
+    - create: `name`, `songs` (song dicts)
+
+    Entries that are being sent (`sending`) are not changed."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.entries = []
+        self.sending = set()
+        self.readable = True
+        self._last = 0
+        self.load()
+
+    # --- disk ---------------------------------------------------------
+
+    def load(self):
+        try:
+            data = json.loads(self.path.read_text())
+            entries = data["entries"]
+            if data.get("version") != VERSION or not isinstance(entries, list) \
+                    or not all(isinstance(e, dict) and isinstance(e.get("n"), int)
+                               and e.get("type") in (PLAY, STAR, PLAYLIST, CREATE)
+                               for e in entries):
+                raise ValueError("unknown layout")
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            # Kept for a look; what it held is lost.
+            log.warning("outbox: %s", e)
+            self.readable = False
+            try:
+                os.replace(self.path, self.path.with_suffix(".bad"))
+            except OSError:
+                pass
+            return
+        self.entries = entries
+        self._last = max((e["n"] for e in entries), default=0)
+
+    def save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(
+            {"version": VERSION, "entries": self.entries}, separators=(",", ":")))
+        os.replace(temporary, self.path)
+
+    def _add(self, entry):
+        self._last += 1
+        entry["n"] = self._last
+        self.entries.append(entry)
+        self.save()
+        return entry
+
+    def _drop_pending(self, keep):
+        self.entries = [e for e in self.entries
+                        if e["n"] in self.sending or keep(e)]
+
+    # --- what happens -------------------------------------------------
+
+    def play(self, song_id, at=None):
+        return self._add({"type": PLAY, "song": song_id,
+                          "time": at if at is not None else now_ms()})
+
+    def star(self, kind, item_id, liked):
+        """The last action on an item wins: earlier ones not sent yet go."""
+        self._drop_pending(lambda e: not (
+            e["type"] == STAR and e["kind"] == kind and e["item"] == item_id))
+        return self._add({"type": STAR, "kind": kind, "item": item_id,
+                          "liked": bool(liked)})
+
+    def edit_playlist(self, playlist, op):
+        """Keep an edit of a playlist (the dict as the user saw it: `id`,
+        `name`, `changed`). It joins the playlist's entry that is not
+        being sent; otherwise it starts one, checked against the server
+        only when no other entry of the playlist went first."""
+        mine = [e for e in self.entries
+                if e["type"] == PLAYLIST and e["playlist"] == playlist["id"]]
+        waiting = [e for e in mine if e["n"] not in self.sending]
+        if waiting:
+            entry = waiting[0]
+            entry["ops"].append(op)
+            if op["op"] == "rename":
+                entry["name"] = op["name"]
+            self.save()
+            return entry
+        return self._add({"type": PLAYLIST, "playlist": playlist["id"],
+                          "name": op.get("name") or playlist.get("name") or "",
+                          "base": None if mine else playlist.get("changed") or None,
+                          "ops": [op]})
+
+    def create_playlist(self, name, songs=()):
+        return self._add({"type": CREATE, "name": name, "songs": list(songs)})
+
+    # --- what is waiting ----------------------------------------------
+
+    def holds_star(self, kind, item_id):
+        return any(e["type"] == STAR and e["kind"] == kind and e["item"] == item_id
+                   for e in self.entries)
+
+    def holds_playlist(self, playlist_id):
+        return any(e["type"] == PLAYLIST and e["playlist"] == playlist_id
+                   for e in self.entries)
+
+    def edited(self, playlist, songs):
+        """(name, songs) of a playlist with its waiting edits applied;
+        `songs` are the song dicts the page has."""
+        name, songs = playlist.get("name") or "", list(songs)
+        for entry in self.entries:
+            if entry["type"] != PLAYLIST or entry["playlist"] != playlist["id"]:
+                continue
+            for op in entry["ops"]:
+                name, songs = apply(op, name, songs)
+        return name, songs
+
+    # --- sending ------------------------------------------------------
+
+    def step(self, batch=BATCH):
+        """The next thing to send: (type, [entries]), or None. Plays that
+        follow each other go together, up to `batch`."""
+        waiting = [e for e in self.entries if e["n"] not in self.sending]
+        if not waiting:
+            return None
+        first = waiting[0]
+        if first["type"] != PLAY:
+            return first["type"], [first]
+        run = []
+        for entry in waiting:
+            if entry["type"] != PLAY or len(run) == batch:
+                break
+            run.append(entry)
+        return PLAY, run
+
+    def begin(self, entries):
+        self.sending |= {e["n"] for e in entries}
+
+    def release(self, entries):
+        """Sending failed, the entries stay."""
+        self.sending -= {e["n"] for e in entries}
+
+    def finish(self, entries):
+        """The server has them (or can never take them): they go."""
+        numbers = {e["n"] for e in entries}
+        self.sending -= numbers
+        self.entries = [e for e in self.entries if e["n"] not in numbers]
+        self.save()
+
+    def progress(self, entry, count):
+        """The first `count` edits of a playlist entry are on the server:
+        the rest need no check any more."""
+        if count:
+            del entry["ops"][:count]
+            entry["base"] = None
+            self.save()
+
+    def snapshot(self, entry):
+        """A copy of an entry for the worker thread."""
+        return copy.deepcopy(entry)
+
+
+def apply(op, name, songs):
+    """One edit applied to a playlist's name and song list."""
+    if op["op"] == "add":
+        return name, songs + list(op["songs"])
+    if op["op"] == "remove":
+        index = op["index"]
+        if not (0 <= index < len(songs) and songs[index].get("id") == op["song"]):
+            index = next((i for i, s in enumerate(songs)
+                          if s.get("id") == op["song"]), -1)
+        if index >= 0:
+            songs = songs[:index] + songs[index + 1:]
+        return name, songs
+    if op["op"] == "order":
+        by_id = {s.get("id"): s for s in songs}
+        return name, [by_id[i] for i in op["songs"] if i in by_id]
+    if op["op"] == "rename":
+        return op["name"], songs
+    return name, songs

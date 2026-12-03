@@ -17,6 +17,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Gtk  # noqa: E402
 from phosh_toolkit import router  # noqa: E402
+from phosh_toolkit.route import REMOTE  # noqa: E402
 
 from nauta import connection, keyring, settings  # noqa: E402
 from nauta.demo import PASSWORD  # noqa: E402
@@ -209,6 +210,38 @@ def test_playlists_new_add_rename_reorder_remove_delete(window, demo):
     confirm.emit("response", "delete")
     run_until(lambda: gone)
     assert demo._find_playlist(playlist["id"]) is None
+
+
+def test_playlist_page_edited_offline(window, demo):
+    """The server is out of reach: the edits show at once, the dialog lists
+    the playlists on the phone, and the server gets them later."""
+    from nauta import playlist_edit
+    from nauta.pages import PlaylistPage
+    before = demo._playlist(demo._find_playlist("pl-commute"), True)
+    start = [s["id"] for s in before["entry"]]
+    window.show_playlist(before)
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content")
+    window.connection._set_state(router.OFFLINE)
+    page._remove(0)
+    run_until(lambda: page.stack.get_visible_child_name() == "content"
+              and [s["id"] for s in page.songs] == start[1:])
+    assert window.toasts_seen[-1].startswith(f"Removed “{before['entry'][0]['title']}”. ")
+    assert demo._find_playlist("pl-commute")["entries"] == start
+    page._move(0, 1)
+    run_until(lambda: [s["id"] for s in page.songs][:2] == [start[2], start[1]])
+    assert isinstance(visible(window), PlaylistPage)
+    # No list from the server, so the dialog offers what is on the phone.
+    assert playlist_edit.downloaded_playlists(window) == []
+    from nauta import offline_sync
+    window.offline.download("playlist", "pl-commute", offline_sync.playlist(before))
+    (found,) = playlist_edit.downloaded_playlists(window)
+    assert (found["id"], found["name"], found["owner"], found["songCount"]) == (
+        "pl-commute", before["name"], before["owner"], len(start))
+    assert found["changed"] == before["changed"] and playlist_edit.editable(window, found)
+    window.connection._set_state(REMOTE)
+    run_until(lambda: not window.sender.outbox.entries, 10)
+    assert demo._find_playlist("pl-commute")["entries"][:2] == [start[2], start[1]]
 
 
 def test_liked_songs_page(window, demo):

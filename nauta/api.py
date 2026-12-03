@@ -216,6 +216,13 @@ class Subsonic:
         """Now playing (submission False) or played (True)."""
         self.call("scrobble", id=song_id, submission=submission)
 
+    def scrobble_many(self, plays):
+        """Plays made earlier: (song id, time in ms since the epoch)
+        pairs, each song with its own time (Navidrome refuses a different
+        number of ids and times)."""
+        self.call("scrobble", id=[i for i, _ in plays],
+                  time=[t for _, t in plays], submission=True)
+
     # --- streaming ----------------------------------------------------
 
     def stream_path(self, song_id, max_bitrate=0, fmt=""):

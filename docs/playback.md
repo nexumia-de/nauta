@@ -77,7 +77,9 @@ the player to the next song; "No Lyrics" when the server has none.
 
 `scrobble` with `submission=false` when a song starts ("now playing"
 on the server), `submission=true` once half of it or four minutes have
-played, or at its end.
+played, or at its end. A play is kept in the [outbox](outbox.md) with its
+time and sent with `time` when the server cannot be reached; "now playing"
+is not sent while the route is offline.
 
 # UI (`nowplaying.py`, `player_bar.py`)
 

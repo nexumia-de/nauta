@@ -22,6 +22,7 @@ Change history is in [log.md](log.md).
 * [Library features](library.md) - Song and album menus, the swipe to queue, likes and Liked Songs, playlist editing, album orders, radio, popular songs and similar artists.
 * [Subsonic API](subsonic-api.md) - The calls Nauta uses, read from Navidrome's source at a recorded commit.
 * [Offline listening](offline.md) - Albums, playlists and Liked Songs kept on the phone: the Download button, the index and files, sync with the server, the network downloads use, and what the later offline issues add.
+* [Offline plays, likes and playlist edits](outbox.md) - What is kept while the server cannot be reached (plays with their time, likes, playlist edits and new playlists), where, how and when it is sent, and the playlist conflict rule.
 * [Finding new music](downloads.md) - Search YouTube Music (songs, albums, playlists) or YouTube and download songs, whole albums or playlists into the library through the user's own MeTube, reached with the same route, certificate and proxy login.
 
 # Development
