@@ -94,6 +94,8 @@ def test_newer_compares_times_not_text():
     assert not newer("2026-11-01T12:00:00Z", "2026-11-01T14:00:00+02:00")
     assert not newer("", "2026-11-01T12:00:00Z") and not newer("x", "")
     assert newer("later", "earlier")        # not a time: any difference counts
+    # One with a zone, one without: they can't be compared, the text can.
+    assert newer("2026-11-01T12:00:01Z", "2026-11-01T12:00:00")
 
 
 # --- the sender against the demo server -------------------------------------
@@ -244,6 +246,39 @@ def test_a_like_while_the_server_is_gone_is_kept(conn, sender, demo):
     assert [e["item"] for e in sender.outbox.entries] == [song]
 
 
+def held_calls(conn, monkeypatch):
+    """conn.call keeps (work, answer) instead of running them."""
+    held = []
+    monkeypatch.setattr(conn, "call", lambda fn, done, *args: held.append(done))
+    return held
+
+
+def test_a_later_like_wins_over_a_direct_one_that_got_lost(conn, sender, monkeypatch):
+    favourites = Favourites(conn)
+    favourites.attach(sender)
+    held = held_calls(conn, monkeypatch)
+    favourites.set_liked("song", {"id": "a"}, True)       # on its way
+    go_offline(conn)
+    favourites.set_liked("song", {"id": "a"}, False)      # kept
+    held[0](None, HttpError(NETWORK, "Connection lost"))
+    assert [(e["item"], e["liked"]) for e in sender.outbox.entries] == [("a", False)]
+    assert "a" not in favourites.ids
+
+
+def test_a_direct_edit_that_got_lost_stays_before_the_kept_ones(conn, sender, demo,
+                                                              monkeypatch):
+    before = playlist(demo)
+    first = {"op": "remove", "index": 0, "song": before["entry"][0]["id"]}
+    second = {"op": "remove", "index": 0, "song": before["entry"][1]["id"]}
+    held = held_calls(conn, monkeypatch)
+    sender.edit_playlist(before, first, lambda *_: None)   # on its way
+    go_offline(conn)
+    sender.edit_playlist(before, second, lambda *_: None)  # kept
+    held[0](None, HttpError(NETWORK, "Connection lost"))
+    (entry,) = sender.outbox.entries
+    assert entry["ops"] == [first, second]
+
+
 def playlist(demo):
     return demo._playlist(demo._find_playlist(PLAYLIST_ID), True)
 
@@ -284,6 +319,25 @@ def test_a_playlist_changed_on_the_server_wins(conn, sender, demo):
     server = demo._find_playlist(PLAYLIST_ID)
     assert server["entries"] == start and server["name"] == "Changed Elsewhere"
     assert sender.outbox.entries == [] and changed
+
+
+def test_a_conflict_also_drops_the_edits_made_on_top(conn, sender, demo):
+    before = playlist(demo)
+    start = [e["id"] for e in before["entry"]]
+    go_offline(conn)
+    sender.edit_playlist(before, {"op": "remove", "index": 0, "song": start[0]},
+                         lambda *_: None)
+    # A second entry, as when the first was being sent: no check of its own.
+    (first,) = sender.outbox.entries
+    sender.outbox.begin([first])
+    sender.edit_playlist(before, {"op": "remove", "index": 0, "song": start[1]},
+                         lambda *_: None)
+    sender.outbox.release([first])
+    assert len(sender.outbox.entries) == 2 and sender.outbox.entries[1]["base"] is None
+    conn.api.update_playlist(PLAYLIST_ID, name="Changed Elsewhere")
+    go_online(conn)
+    run_until(lambda: sender.problems and not sender.outbox.entries, 10)
+    assert demo._find_playlist(PLAYLIST_ID)["entries"] == start
 
 
 def test_an_edit_goes_at_once_when_nothing_waits(conn, sender, demo):

@@ -86,10 +86,14 @@ class Favourites(GObject.Object):
             return
 
         def answer(result, error):
+            # A later like or unlike of it went to the outbox meanwhile:
+            # that one is what the user wants now.
+            later = sender is not None and sender.outbox.holds_star(kind, item_id)
             if error is not None and sender is not None and sender.queue_after(error):
-                sender.star(kind, item_id, liked)
+                if not later:
+                    sender.star(kind, item_id, liked)
                 error = None
-            elif error is not None:
+            elif error is not None and not later:
                 (self.ids.add if before else self.ids.discard)(item_id)
                 self.emit("changed", item_id)
             else:

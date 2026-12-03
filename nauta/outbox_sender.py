@@ -107,8 +107,8 @@ class Sender(GObject.Object):
         """Edit a playlist: sent now when the server answers, else kept
         (also when earlier edits of it wait, to keep the order).
         done(error, queued)."""
-        def keep():
-            self.outbox.edit_playlist(playlist, op)
+        def keep(first=False):
+            self.outbox.edit_playlist(playlist, op, first)
             self.flush()
             done(None, True)
         if self.offline or self.outbox.holds_playlist(playlist["id"]):
@@ -117,7 +117,8 @@ class Sender(GObject.Object):
 
         def answer(result, error):
             if error is not None and self.queue_after(error):
-                keep()
+                # Edits kept while this one was on its way come after it.
+                keep(first=True)
             else:
                 done(error, False)
         api = self.connection.api
@@ -152,6 +153,7 @@ class Sender(GObject.Object):
                 or not self.connection.signed_in:
             return
         self._busy = True
+        self._batch = BATCH     # one at a time only until the refused play went
         self._next()
 
     def _next(self):
@@ -200,6 +202,7 @@ class Sender(GObject.Object):
                 self.emit("star-sent", entries[0]["item"])
             elif kind == PLAYLIST:
                 if result == CONFLICT:
+                    outbox.drop_playlist(entries[0]["playlist"])
                     self.emit("problem", "Playlist changed on the server; your "
                               f"offline edits to “{entries[0]['name']}” were "
                               "not applied")

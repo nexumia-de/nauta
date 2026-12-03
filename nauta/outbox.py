@@ -31,7 +31,7 @@ def newer(server, base):
         return False
     try:
         return _parse(server) > _parse(base)
-    except ValueError:
+    except (ValueError, TypeError):    # TypeError: with and without zone
         return server != base
 
 
@@ -120,18 +120,24 @@ class Outbox:
         return self._add({"type": STAR, "kind": kind, "item": item_id,
                           "liked": bool(liked)})
 
-    def edit_playlist(self, playlist, op):
+    def edit_playlist(self, playlist, op, first=False):
         """Keep an edit of a playlist (the dict as the user saw it: `id`,
         `name`, `changed`). It joins the playlist's entry that is not
         being sent; otherwise it starts one, checked against the server
-        only when no other entry of the playlist went first."""
+        only when no other entry of the playlist went first. `first`: the
+        edit was made before the waiting ones (a direct send that failed
+        while they were kept)."""
         mine = [e for e in self.entries
                 if e["type"] == PLAYLIST and e["playlist"] == playlist["id"]]
         waiting = [e for e in mine if e["n"] not in self.sending]
         if waiting:
             entry = waiting[0]
-            entry["ops"].append(op)
-            if op["op"] == "rename":
+            if first:
+                entry["ops"].insert(0, op)
+            else:
+                entry["ops"].append(op)
+            if op["op"] == "rename" and not (first and any(
+                    o["op"] == "rename" for o in entry["ops"][1:])):
                 entry["name"] = op["name"]
             self.save()
             return entry
@@ -148,6 +154,13 @@ class Outbox:
     def holds_star(self, kind, item_id):
         return any(e["type"] == STAR and e["kind"] == kind and e["item"] == item_id
                    for e in self.entries)
+
+    def drop_playlist(self, playlist_id):
+        """The server's version won: the playlist's waiting edits go too
+        (they were made on top of the dropped ones)."""
+        self._drop_pending(lambda e: not (
+            e["type"] == PLAYLIST and e["playlist"] == playlist_id))
+        self.save()
 
     def holds_playlist(self, playlist_id):
         return any(e["type"] == PLAYLIST and e["playlist"] == playlist_id

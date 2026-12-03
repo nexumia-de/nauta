@@ -78,12 +78,18 @@ as `outbox.bad` and the outbox starts empty.
   read. If its `changed` is **later** than the stored one, the server's
   version wins: the entry is dropped and the toast says "Playlist
   changed on the server; your offline edits to “Name” were not
-  applied". Without a `changed` on one side the edits are sent.
+  applied". Edits of the playlist that wait in a later entry go as well:
+  they were made on top of the dropped ones. Without a `changed` on one
+  side (or one with a time zone and one without, which can't be
+  compared), any difference counts as later.
 - Edits already sent are removed from the entry at once, so a retry does
   not send them twice and does not take its own earlier edits for a
   conflict.
 - While an entry of a playlist waits, new edits of it wait too, so
-  order is kept even when the route is back.
+  order is kept even when the route is back. A direct edit that could
+  not reach the server while later edits were kept goes before them; a
+  direct like or unlike that got lost is dropped when a later one of the
+  same item waits.
 - Whenever playlists were edited, here or by the outbox (sent, dropped
   by the conflict rule or refused), every open playlist page loads the
   playlist again. It then shows the server's version and keeps its new

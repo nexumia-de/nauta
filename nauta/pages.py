@@ -151,11 +151,11 @@ class PlaylistPage(LoadingPage):
         super().__init__(window, playlist.get("name") or "Playlist", "playlist")
 
     def fetch(self):
+        self._fetches += 1
         if self.window.sender.offline and self.server_playlist is not None:
             # The server can't be asked: what it last said, with the edits.
             self.loaded(self._with_waiting_edits(self.server_playlist), None)
             return
-        self._fetches += 1
         fetch = self._fetches
         conn = self.window.connection
         conn.call(conn.api.playlist,
