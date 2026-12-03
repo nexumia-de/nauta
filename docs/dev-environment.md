@@ -53,7 +53,9 @@ dbus-run-session -- xvfb-run -a /usr/bin/python3.12 -m pytest    # all tests, as
 
 The tests find the shared package in the sibling checkout
 `../phosh-toolkit` by themselves; CI checks out phosh-toolkit at the
-commit the manifest pins (`tests.yml`).
+commit the manifest pins (`tests.yml`). A test that runs longer than
+120 s prints the stack of every thread (`faulthandler_timeout` in
+`pyproject.toml`), also when it hangs outside `run_until`.
 
 `NAUTA_DEBUG=1` logs the route, proxy requests and playback.
 `NAUTA_KEYRING=memory` keeps secrets in memory (tests, screenshots).
