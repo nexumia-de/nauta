@@ -279,7 +279,9 @@ class Window(Adw.ApplicationWindow):
         self.player.clear()
         self.sleep_timer.cancel()
         self._stop_offline()
-        self.toast("The server didn't accept the password. Sign in again.")
+        secret = "API key" if self.connection.account.auth == connection_module.API_KEY \
+            else "Password"
+        self.toast(f"{secret} refused. Sign in again.")
         self.show_setup()
 
     def _on_close(self, *_):
