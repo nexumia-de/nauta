@@ -165,7 +165,11 @@ row into an "API Key" row. Navidrome makes keys per player under
   password; signing in either way forgets the other secret. Pasted
   spaces and line breaks around the key are dropped.
 - Revoking the key in Navidrome gives error 44 on the next call, which
-  signs out like a changed password.
+  signs out like a changed password; the toast names what was refused:
+  "API key refused. Sign in again." or "Password refused. Sign in
+  again." (#60). Short enough to fit an `AdwToast` at 360 px; the
+  longer "The server didn't accept the … Sign in again." was cut to
+  "The server didn't accept the API …" on the phone.
 
 # Verified (2026-11-04, cloud container)
 
@@ -191,6 +195,6 @@ public `demo.navidrome.org` (Navidrome 0.65.0, lists
 user signed in with the user name `demo`, and the library showed.
 After the key was revoked on the server, the next tap showed the setup
 page with the toast "The server didn't accept the password. Sign in
-again." – right behaviour, wrong word for a key (issue #60). Staying
-signed in after a restart needs a persistent keyring and is left to
-the owner.
+again." – right behaviour, wrong word for a key (issue #60, fixed: the
+toast now says "API key refused. Sign in again."). Staying signed in
+after a restart needs a persistent keyring and is left to the owner.
