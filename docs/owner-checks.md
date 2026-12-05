@@ -69,9 +69,10 @@ Navidrome.
   directories: the library shows)
 - [ ] Restart Jukebox: still signed in. Revoke the key in Navidrome:
   the next action shows the setup page. (phone 2026-12-01: revoking
-  works – the next tap shows the setup page, but the toast said "password",
-  issue #60, fixed since, tested against the demo server; the restart is not testable isolated, the in-memory keyring
-  is gone after a restart)
+  works – the next tap shows the setup page, but the toast said
+  "password", issue #60, fixed since and tested against the demo server;
+  the restart is not testable isolated, the in-memory keyring is gone
+  after a restart)
 
 # Download a large playlist (#54)
 

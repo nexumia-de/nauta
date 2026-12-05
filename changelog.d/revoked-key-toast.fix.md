@@ -1,1 +1,1 @@
-A revoked API key now says the server didn't accept the API key, not the password.
+After a revoked API key, the message says the API key was refused, not the password, and fits on a phone screen.

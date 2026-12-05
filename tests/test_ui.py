@@ -165,7 +165,7 @@ def test_server_rejecting_the_password_shows_setup(app, demo, monkeypatch):
     window.present()
     run_until(lambda: isinstance(visible(window), setup.SetupPage))
     assert not conn.signed_in
-    assert set(toasts) == {"The server didn't accept the password. Sign in again."}
+    assert set(toasts) == {"Password refused. Sign in again."}
     window.destroy()
 
 
@@ -188,7 +188,7 @@ def test_revoked_api_key_names_the_key(app, demo, monkeypatch):
     window.present()
     run_until(lambda: isinstance(visible(window), setup.SetupPage))
     assert not conn.signed_in
-    assert set(toasts) == {"The server didn't accept the API key. Sign in again."}
+    assert set(toasts) == {"API key refused. Sign in again."}
     window.destroy()
 
 
