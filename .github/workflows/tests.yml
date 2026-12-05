@@ -28,7 +28,7 @@ jobs:
           path: .phosh-toolkit
       - name: Install dependencies
         run: |
-          apt=(sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120)
+          apt=(sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 -o Acquire::Retries=5)
           "${apt[@]}" update -q
           "${apt[@]}" install -y -q --no-install-recommends \
             python3-pytest python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 \
