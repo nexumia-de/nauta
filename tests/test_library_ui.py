@@ -197,7 +197,9 @@ def test_playlists_new_add_rename_reorder_remove_delete(window, demo):
     page._move(0, 1)
     run_until(lambda: demo._find_playlist(playlist["id"])["entries"][:2]
               == [songs[1]["id"], songs[0]["id"]])
-    run_until(lambda: page.stack.get_visible_child_name() == "content")
+    # The page shows the new order before a row is removed.
+    run_until(lambda: page.stack.get_visible_child_name() == "content"
+              and [s["id"] for s in page.songs][:2] == [songs[1]["id"], songs[0]["id"]])
     page._remove(0)
     run_until(lambda: demo._find_playlist(playlist["id"])["entries"]
               == [songs[0]["id"], songs[2]["id"]])

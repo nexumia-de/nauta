@@ -60,7 +60,6 @@ class Outbox:
         self.path = Path(path)
         self.entries = []
         self.sending = set()
-        self.readable = True
         self._last = 0
         self.load()
 
@@ -80,7 +79,6 @@ class Outbox:
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             # Kept for a look; what it held is lost.
             log.warning("outbox: %s", e)
-            self.readable = False
             try:
                 os.replace(self.path, self.path.with_suffix(".bad"))
             except OSError:
@@ -90,11 +88,16 @@ class Outbox:
         self._last = max((e["n"] for e in entries), default=0)
 
     def save(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(
-            {"version": VERSION, "entries": self.entries}, separators=(",", ":")))
-        os.replace(temporary, self.path)
+        """A file that can't be written (disk full) leaves the entries in
+        memory: they are still sent, but lost when the app quits."""
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            temporary = self.path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(
+                {"version": VERSION, "entries": self.entries}, separators=(",", ":")))
+            os.replace(temporary, self.path)
+        except OSError as e:
+            log.warning("outbox: can't save: %s", e)
 
     def _add(self, entry):
         self._last += 1
@@ -120,13 +123,14 @@ class Outbox:
         return self._add({"type": STAR, "kind": kind, "item": item_id,
                           "liked": bool(liked)})
 
-    def edit_playlist(self, playlist, op, first=False):
+    def edit_playlist(self, playlist, op, first=False, check=True):
         """Keep an edit of a playlist (the dict as the user saw it: `id`,
         `name`, `changed`). It joins the playlist's entry that is not
         being sent; otherwise it starts one, checked against the server
-        only when no other entry of the playlist went first. `first`: the
+        only when no other entry of the playlist went first and `check`
+        (False: it follows our own edit that is on its way). `first`: the
         edit was made before the waiting ones (a direct send that failed
-        while they were kept)."""
+        while they were kept); then they are checked from its view."""
         mine = [e for e in self.entries
                 if e["type"] == PLAYLIST and e["playlist"] == playlist["id"]]
         waiting = [e for e in mine if e["n"] not in self.sending]
@@ -134,6 +138,8 @@ class Outbox:
             entry = waiting[0]
             if first:
                 entry["ops"].insert(0, op)
+                if entry is mine[0]:
+                    entry["base"] = playlist.get("changed") or None
             else:
                 entry["ops"].append(op)
             if op["op"] == "rename" and not (first and any(
@@ -143,7 +149,8 @@ class Outbox:
             return entry
         return self._add({"type": PLAYLIST, "playlist": playlist["id"],
                           "name": op.get("name") or playlist.get("name") or "",
-                          "base": None if mine else playlist.get("changed") or None,
+                          "base": None if mine or not check
+                          else playlist.get("changed") or None,
                           "ops": [op]})
 
     def create_playlist(self, name, songs=()):

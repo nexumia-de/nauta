@@ -10,6 +10,7 @@ from phosh_toolkit.route import REMOTE
 
 from conftest import run_until
 from nauta import connection, outbox, outbox_sender, settings
+from nauta.api import SubsonicError
 from nauta.demo import PASSWORD
 from nauta.favourites import Favourites
 from nauta.outbox import Outbox, apply, newer
@@ -64,8 +65,15 @@ def test_it_survives_a_restart_and_a_broken_file(tmp_path):
     assert again.entries[-1]["n"] > again.entries[0]["n"]
     path.write_text("{not json")
     broken = Outbox(path)
-    assert broken.entries == [] and not broken.readable
+    assert broken.entries == []
     assert path.with_suffix(".bad").exists()
+
+
+def test_a_file_that_cant_be_written_keeps_the_entries_in_memory(tmp_path):
+    (tmp_path / "full").write_text("")
+    box = Outbox(tmp_path / "full" / "outbox.json")     # its folder can't be made
+    box.play("s1", at=7)
+    assert [e["song"] for e in box.entries] == ["s1"]
 
 
 def test_playlist_edits_join_and_apply(tmp_path):
@@ -185,7 +193,7 @@ def test_one_refused_play_does_not_hold_back_the_others(conn, sender, demo, monk
 
     def picky(plays):
         if any(i == "unknown" for i, _ in plays):
-            raise HttpError(SERVER, "Song not found")
+            raise SubsonicError(SERVER, "Song not found")
         real(plays)
     monkeypatch.setattr(conn.api, "scrobble_many", picky)
     go_offline(conn)
@@ -196,6 +204,43 @@ def test_one_refused_play_does_not_hold_back_the_others(conn, sender, demo, monk
     run_until(lambda: len(demo.plays) == 2, 15)
     run_until(lambda: not sender.outbox.entries, 5)
     assert [i for i, _ in demo.plays] == [good[0]["id"], good[1]["id"]]
+
+
+def test_after_the_refused_play_the_others_go_in_batches_again(conn, sender, demo,
+                                                               monkeypatch):
+    real, calls = conn.api.scrobble_many, []
+
+    def picky(plays):
+        calls.append(len(plays))
+        if any(i == "unknown" for i, _ in plays):
+            raise SubsonicError(SERVER, "Song not found")
+        real(plays)
+    monkeypatch.setattr(conn.api, "scrobble_many", picky)
+    go_offline(conn)
+    song = songs_of(demo, 1)[0]["id"]
+    sender.outbox.play("unknown", at=1)
+    for n in range(60):
+        sender.outbox.play(song, at=2 + n)
+    go_online(conn)
+    run_until(lambda: not sender.outbox.entries, 15)
+    assert calls == [50, 1, 50, 10] and len(demo.plays) == 60
+
+
+def test_an_answer_that_is_not_from_the_server_keeps_the_plays(conn, sender, demo,
+                                                              monkeypatch):
+    # A Wi-Fi login page or a proxy answering 200 with HTML.
+    calls = []
+
+    def portal(plays):
+        calls.append(plays)
+        raise HttpError(SERVER, "This is not a Subsonic server")
+    monkeypatch.setattr(conn.api, "scrobble_many", portal)
+    go_offline(conn)
+    for song in songs_of(demo, 3):
+        sender.outbox.play(song["id"], at=1)
+    go_online(conn)
+    run_until(lambda: sender._timer, 10)       # tried again later
+    assert len(calls) == 1 and len(sender.outbox.entries) == 3
 
 
 def test_likes_made_offline_keep_the_last_action(conn, sender, demo):
@@ -223,7 +268,7 @@ def test_a_like_the_server_refuses_is_undone(conn, sender, demo, monkeypatch):
     favourites = Favourites(conn)
     favourites.attach(sender)
     monkeypatch.setattr(conn.api, "star", lambda **kw: (_ for _ in ()).throw(
-        HttpError(SERVER, "Song not found")))
+        SubsonicError(SERVER, "Song not found")))
     go_offline(conn)
     favourites.set_liked("song", {"id": "gone"}, True)
     assert "gone" in favourites.ids
@@ -265,6 +310,21 @@ def test_a_later_like_wins_over_a_direct_one_that_got_lost(conn, sender, monkeyp
     assert "a" not in favourites.ids
 
 
+@pytest.mark.parametrize("error", [None, HttpError(NETWORK, "Connection lost")])
+def test_a_like_while_one_is_on_its_way_waits_for_it(conn, sender, monkeypatch, error):
+    favourites = Favourites(conn)
+    favourites.attach(sender)
+    held = held_calls(conn, monkeypatch)
+    favourites.set_liked("song", {"id": "a"}, True)       # on its way
+    favourites.set_liked("song", {"id": "a"}, False)      # kept, not sent beside it
+    assert len(held) == 1
+    assert [(e["item"], e["liked"]) for e in sender.outbox.entries] == [("a", False)]
+    held[0](None, error)
+    # Whatever the first answer, the unlike is what is sent next.
+    assert [(e["item"], e["liked"]) for e in sender.outbox.entries] == [("a", False)]
+    assert len(held) == 2 and "a" not in favourites.ids
+
+
 def test_a_direct_edit_that_got_lost_stays_before_the_kept_ones(conn, sender, demo,
                                                               monkeypatch):
     before = playlist(demo)
@@ -276,7 +336,29 @@ def test_a_direct_edit_that_got_lost_stays_before_the_kept_ones(conn, sender, de
     sender.edit_playlist(before, second, lambda *_: None)  # kept
     held[0](None, HttpError(NETWORK, "Connection lost"))
     (entry,) = sender.outbox.entries
-    assert entry["ops"] == [first, second]
+    assert entry["ops"] == [first, second] and entry["base"] == before["changed"]
+
+
+@pytest.mark.parametrize("lost", [False, True])
+def test_an_edit_while_a_direct_one_is_on_its_way_waits_for_it(conn, sender, demo,
+                                                             monkeypatch, lost):
+    before = playlist(demo)
+    first = {"op": "rename", "name": "A"}
+    second = {"op": "rename", "name": "B"}
+    held = held_calls(conn, monkeypatch)
+    sender.edit_playlist(before, first, lambda *_: None)   # on its way
+    sender.edit_playlist(before, second, lambda *_: None)  # kept, not sent beside it
+    assert len(held) == 1
+    (entry,) = sender.outbox.entries
+    # It follows our own edit: the server's new `changed` is no conflict.
+    assert entry["ops"] == [second] and entry["base"] is None
+    held[0](None, HttpError(NETWORK, "Connection lost") if lost else None)
+    (entry,) = sender.outbox.entries
+    if lost:
+        assert entry["ops"] == [first, second] and entry["base"] == before["changed"]
+    else:
+        assert entry["ops"] == [second] and entry["base"] is None
+    assert entry["name"] == "B" and len(held) == 2      # now it is sent
 
 
 def playlist(demo):
@@ -333,6 +415,22 @@ def test_a_kept_removal_takes_out_its_own_song(conn, sender, demo):
     go_online(conn)
     run_until(lambda: not sender.outbox.entries, 10)
     assert demo._find_playlist(PLAYLIST_ID)["entries"] == start[:2] + start[3:]
+
+
+def test_kept_removals_read_the_playlist_once(conn, sender, demo, monkeypatch):
+    before = playlist(demo)
+    start = [e["id"] for e in before["entry"]]
+    go_offline(conn)
+    for index, song in ((0, start[0]), (0, start[1]), (5, start[2])):
+        sender.edit_playlist(before, {"op": "remove", "index": index, "song": song},
+                             lambda *_: None)
+    real, reads = conn.api.playlist, []
+    monkeypatch.setattr(conn.api, "playlist",
+                        lambda *a: reads.append(a) or real(*a))
+    go_online(conn)
+    run_until(lambda: not sender.outbox.entries, 10)
+    assert demo._find_playlist(PLAYLIST_ID)["entries"] == start[3:]
+    assert len(reads) == 1      # the conflict check's answer serves the removals
 
 
 def test_a_conflict_also_drops_the_edits_made_on_top(conn, sender, demo):

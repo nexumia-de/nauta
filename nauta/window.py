@@ -14,7 +14,7 @@ from nauta.library import MainPage
 from nauta.liked import LikedPage
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
-from nauta.offline import Offline, account_root
+from nauta.offline import Offline, connection_root
 from nauta.offline_store import PLAYLIST
 from nauta.outbox import Outbox
 from nauta.outbox_sender import Sender
@@ -140,7 +140,7 @@ class Window(Adw.ApplicationWindow):
     def _start_sender(self):
         if self.sender is None:
             self.sender = Sender(self.connection, Outbox(
-                account_root(self.connection.account) / "outbox.json"))
+                connection_root(self.connection) / "outbox.json"))
             self.sender.connect("problem", lambda s, message: self.toast(message))
             self.sender.connect("star-refused", lambda s, kind, item, liked, message:
                                 self.toast(f"Can't save this: {message}"))

@@ -42,7 +42,10 @@ account, so plays of one user or server never go to another. (The issue
 named `offline/outbox.json`.) Entries are kept in the order they
 happened, each with a number that only grows. The file is written after
 every change and replaced as a whole. A file that cannot be read is kept
-as `outbox.bad` and the outbox starts empty.
+as `outbox.bad` and the outbox starts empty. A file that cannot be
+written (disk full) leaves the entries in memory: they are still sent,
+but lost when the app quits. The demo (`NAUTA_DEMO`) keeps its outbox in
+its own temporary folder, like its downloads.
 
 # Sending (`outbox_sender`)
 
@@ -54,10 +57,13 @@ as `outbox.bad` and the outbox starts empty.
   to reach the server, an HTTP error or a sign-in problem keeps it;
   the next try is after 30 s, then 1, 2, 4 … up to 15 minutes. A
   failed send for a sign-in problem waits for the next route change.
+  An answer that is not from a Subsonic server (a Wi-Fi login page or a
+  proxy answering with HTML) counts as an HTTP error: kept.
 - A Subsonic error answer (HTTP 200 with `status: failed`) means the
   server will never take the entry: it is dropped. For a batch of plays
   the plays are first sent one by one, so one song the server does not
-  know does not lose the others. A like it refuses is undone in the app
+  know does not lose the others; once it is dropped, the rest go in
+  batches of 50 again. A like it refuses is undone in the app
   with a toast; a refused playlist edit or new playlist is reported
   with a toast. (Navidrome itself answers a `scrobble` with `ok` and
   only logs an unknown song[^nd-annotation].)
@@ -83,17 +89,24 @@ as `outbox.bad` and the outbox starts empty.
   side (or one with a time zone and one without, which can't be
   compared), any difference counts as later.
 - A kept removal is checked against the server's list just before it is
-  sent (`removal()`): the server removes by index only, so the removal
+  sent (`removal()`; the list is read once per entry, with the conflict
+  check, and kept up to date with the edits sent): the server removes by index only, so the removal
   goes to its song's index there and is skipped when the song is gone,
   instead of taking out whatever song now has the old index.
 - Edits already sent are removed from the entry at once, so a retry does
   not send them twice and does not take its own earlier edits for a
   conflict.
 - While an entry of a playlist waits, new edits of it wait too, so
-  order is kept even when the route is back. A direct edit that could
-  not reach the server while later edits were kept goes before them; a
-  direct like or unlike that got lost is dropped when a later one of the
-  same item waits.
+  order is kept even when the route is back. The app's requests run in
+  parallel, so while a direct edit of a playlist (or a direct like of an
+  item) is on its way, later ones of it are kept as well, and the outbox
+  sends nothing of that playlist or item until the answer is there. An
+  edit kept behind our own direct one is not checked for a conflict (the
+  server's `changed` is then from our own edit). A direct edit that
+  could not reach the server goes before the kept ones, and the entry is
+  checked against the `changed` the user saw for it; a direct like or
+  unlike that got lost is dropped when a later one of the same item
+  waits.
 - Whenever playlists were edited, here or by the outbox (sent, dropped
   by the conflict rule or refused), every open playlist page loads the
   playlist again. It then shows the server's version and keeps its new

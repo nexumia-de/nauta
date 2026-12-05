@@ -77,17 +77,18 @@ class Favourites(GObject.Object):
         self.emit("changed", item_id)
         ids = {SONG: "song_ids", ALBUM: "album_ids", ARTIST: "artist_ids"}[kind]
         sender = self.sender
-        if sender is not None and (sender.offline or
-                                   sender.outbox.holds_star(kind, item_id)):
-            # Not reachable, or an earlier like of it waits: keep the order.
+        if sender is not None and sender.keeps_star(kind, item_id):
+            # Not reachable, or an earlier like of it waits or is on its
+            # way: keep the order.
             sender.star(kind, item_id, liked)
             if done:
                 done(None)
             return
 
         def answer(result, error):
-            # A later like or unlike of it went to the outbox meanwhile:
-            # that one is what the user wants now.
+            # A later like or unlike of it went to the outbox meanwhile
+            # (always, while this one was on its way): that one is what
+            # the user wants now.
             later = sender is not None and sender.outbox.holds_star(kind, item_id)
             if error is not None and sender is not None and sender.queue_after(error):
                 if not later:
@@ -100,6 +101,9 @@ class Favourites(GObject.Object):
                 self.emit("saved", item_id)
             if done:
                 done(error)
+        if sender is not None:
+            sender.send_star(kind, item_id, liked, answer)
+            return
         api = self.connection.api
         self.connection.call(
             lambda: api.star(**{ids: [item_id], "starred": liked}), answer)

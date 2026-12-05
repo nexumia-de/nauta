@@ -6,11 +6,12 @@ failed one is tried again with a growing pause."""
 import logging
 
 from gi.repository import GLib, GObject
-from phosh_toolkit.http import AUTH, NETWORK, SERVER, HttpError
+from phosh_toolkit.http import AUTH, NETWORK, SERVER
 from phosh_toolkit.router import OFFLINE
 from phosh_toolkit.route import LOCAL, REMOTE
 
-from nauta.outbox import BATCH, CREATE, PLAY, PLAYLIST, STAR, newer, removal
+from nauta.api import SubsonicError
+from nauta.outbox import BATCH, CREATE, PLAY, PLAYLIST, STAR, apply, newer, removal
 
 log = logging.getLogger("nauta.outbox")
 
@@ -35,22 +36,42 @@ def send_playlist(api, entry, progress):
     """The edits of a playlist entry in order, unless the playlist changed
     on the server since the user saw it (CONFLICT). `progress` gets each
     edit that went through, so a retry goes on where this stopped."""
-    if not progress and entry.get("base") and newer(
-            api.playlist(entry["playlist"]).get("changed"), entry["base"]):
-        return CONFLICT
+    server = None
+    if not progress and entry.get("base"):
+        server = api.playlist(entry["playlist"])
+        if newer(server.get("changed"), entry["base"]):
+            return CONFLICT
+    # The server's songs, read once and kept up to date here, for the
+    # indexes of kept removals.
+    songs = None
     for op in entry["ops"][len(progress):]:
         if op["op"] == "remove":
-            op = removal(api.playlist(entry["playlist"]).get("entry") or [], op)
+            if songs is None:
+                songs = (server or api.playlist(entry["playlist"])).get("entry") or []
+            op = removal(songs, op)
         if op is not None:
             send_op(api, entry["playlist"], op)
+            if songs is not None:
+                songs = apply(op, "", songs)[1]
         progress.append(op)
     return None
 
 
+def _key(entry):
+    """What a direct request of the same thing is known by in
+    Sender._direct."""
+    if entry["type"] == STAR:
+        return STAR, entry["kind"], entry["item"]
+    if entry["type"] == PLAYLIST:
+        return PLAYLIST, entry["playlist"]
+    return None
+
+
 def refused(error):
-    """The server understood and said no (a Subsonic error), as opposed to
-    not being reached or answering with an HTTP error."""
-    return isinstance(error, HttpError) and error.kind == SERVER and not error.status
+    """The server understood and said no (a Subsonic error answer), as
+    opposed to not being reached, an HTTP error or an answer that is not
+    from a Subsonic server (a Wi-Fi login page, a proxy)."""
+    return isinstance(error, SubsonicError) and error.kind == SERVER
 
 
 class Sender(GObject.Object):
@@ -75,6 +96,9 @@ class Sender(GObject.Object):
         self._batch = BATCH
         self._delay = FIRST_RETRY
         self._timer = 0
+        # Likes and playlists with a direct request on its way: their
+        # entries wait for its answer (requests run in parallel).
+        self._direct = set()
         self._handler = connection.connect("state-changed",
                                            lambda *_: self.flush())
         self.flush()
@@ -106,14 +130,44 @@ class Sender(GObject.Object):
         self.outbox.star(kind, item_id, liked)
         self.flush()
 
+    def keeps_star(self, kind, item_id):
+        """Whether a like or unlike of the item goes into the outbox to
+        keep the order: offline, or an earlier one waits there or is on
+        its way."""
+        return self.offline or self.outbox.holds_star(kind, item_id) \
+            or (STAR, kind, item_id) in self._direct
+
+    def send_star(self, kind, item_id, liked, answer):
+        """A like or unlike sent now; later ones of the item wait for
+        answer(result, error)."""
+        api = self.connection.api
+        self._send_direct(
+            (STAR, kind, item_id),
+            lambda: api.star(**{kind + "_ids": [item_id]}, starred=liked), answer)
+
+    def _send_direct(self, key, work, answer):
+        self._direct.add(key)
+
+        def finished(result, error):
+            self._direct.discard(key)
+            answer(result, error)
+            self.flush()
+        self.connection.call(work, finished)
+
     def edit_playlist(self, playlist, op, done):
         """Edit a playlist: sent now when the server answers, else kept
         (also when earlier edits of it wait, to keep the order).
         done(error, queued)."""
-        def keep(first=False):
-            self.outbox.edit_playlist(playlist, op, first)
+        key = (PLAYLIST, playlist["id"])
+
+        def keep(first=False, check=True):
+            self.outbox.edit_playlist(playlist, op, first, check)
             self.flush()
             done(None, True)
+        if key in self._direct:
+            # After our own edit on its way: no conflict check.
+            keep(check=False)
+            return
         if self.offline or self.outbox.holds_playlist(playlist["id"]):
             keep()
             return
@@ -125,7 +179,7 @@ class Sender(GObject.Object):
             else:
                 done(error, False)
         api = self.connection.api
-        self.connection.call(lambda: send_op(api, playlist["id"], op), answer)
+        self._send_direct(key, lambda: send_op(api, playlist["id"], op), answer)
 
     def create_playlist(self, name, songs, done):
         """Make a playlist: done(playlist, error, queued); `playlist` is
@@ -166,6 +220,11 @@ class Sender(GObject.Object):
             self._batch = BATCH
             return
         kind, entries = step
+        entry = entries[0]
+        if _key(entry) in self._direct:
+            # Sent after the direct request's answer (it calls flush).
+            self._busy = False
+            return
         self.outbox.begin(entries)
         api = self.connection.api
         progress = []
@@ -173,8 +232,6 @@ class Sender(GObject.Object):
             def work():
                 api.scrobble_many([(e["song"], e["time"]) for e in entries])
         elif kind == STAR:
-            entry = entries[0]
-
             def work():
                 api.star(**{entry["kind"] + "_ids": [entry["item"]]},
                          starred=entry["liked"])
@@ -184,8 +241,6 @@ class Sender(GObject.Object):
             def work():
                 return send_playlist(api, copy, progress)
         else:
-            entry = entries[0]
-
             def work():
                 api.create_playlist(entry["name"], [s["id"] for s in entry["songs"]])
         self.connection.call(
@@ -223,6 +278,7 @@ class Sender(GObject.Object):
                 self._next()
                 return
             outbox.finish(entries)
+            self._batch = BATCH     # the refused play is gone
             log.info("outbox: the server refused a %s: %s", kind, error)
             self._dropped(kind, entries[0], str(error))
             self._next()
