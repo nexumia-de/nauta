@@ -2,6 +2,7 @@
 GStreamer (WAV tones); sound goes to a clocked fakesink."""
 import pytest
 from phosh_toolkit import router
+from phosh_toolkit.route import REMOTE
 from phosh_toolkit.media import Media, init
 from phosh_toolkit.proxy import MediaProxy
 
@@ -69,6 +70,23 @@ def test_plays_and_reports(player, demo):
     run_until(lambda: player.index == 2, 15)
     assert (songs[1]["id"], True) in demo.scrobbles
     assert changes[0] == 1 and changes[-1] == 2
+
+
+def test_a_played_song_goes_through_the_outbox_with_its_time(player, demo, tmp_path):
+    from nauta.outbox import Outbox
+    from nauta.outbox_sender import Sender
+    player.connection.resolve()
+    run_until(lambda: player.connection.state == REMOTE, 10)
+    player.sender = Sender(player.connection, Outbox(tmp_path / "outbox.json"))
+    songs = album(demo)
+    player.play(songs, 1)
+    run_until(lambda: player.position > 0.3, 15)
+    run_until(lambda: (songs[1]["id"], False) in demo.scrobbles)
+    player.seek(19.5)
+    run_until(lambda: player.index == 2, 15)
+    run_until(lambda: demo.plays and not player.sender.outbox.entries, 10)
+    assert demo.plays[0][0] == songs[1]["id"] and demo.plays[0][1] > 1_700_000_000_000
+    player.sender.close()
 
 
 def test_a_downloaded_song_plays_from_its_file_without_the_server(player, demo, tmp_path):

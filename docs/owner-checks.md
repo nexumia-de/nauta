@@ -121,6 +121,21 @@ MeTube, in Find New Music on YouTube Music:
   [finding new music](downloads.md#search) describes, note the
   difference there; the parser is `nauta/ytmusic.py`.
 
+# Plays, likes and playlist edits made offline (#57)
+
+On the phone with the Flatpak and the owner's Navidrome; nothing here
+has been run by an agent. Details: [outbox](outbox.md#not-verified).
+
+- [ ] Switch Wi-Fi and mobile data off, play a downloaded song past
+  half, like a song, remove a song from a downloaded playlist; switch
+  the network on. The play count, the like and the playlist change in
+  Navidrome's web interface within a minute.
+- [ ] Edit a playlist offline, change it in the web interface, go
+  online: the toast says the playlist changed on the server and the
+  web version stays.
+- [ ] `scrobble` with several `id` and `time` is accepted by the
+  installed Navidrome (the play counts rise by the number of plays).
+
 # Adopt phosh-toolkit v0.8.1
 
 Done on 2026-11-22: pinned to `v0.8.1` (commit `1910057`), which adds

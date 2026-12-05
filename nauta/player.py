@@ -8,6 +8,7 @@ import random
 from gi.repository import GObject
 from phosh_toolkit import route
 from phosh_toolkit.media import Media
+from phosh_toolkit.router import OFFLINE
 
 from nauta import loudness
 
@@ -40,6 +41,8 @@ class Player(GObject.Object):
         self.proxy = proxy
         # nauta.offline.Offline: songs on the phone play from their file.
         self.offline = None
+        # nauta.outbox_sender.Sender: plays are kept until the server has them.
+        self.sender = None
         # Tests replace the sink; see tests/test_player.py.
         self.make_media = make_media or self._make_media
         self.queue = []
@@ -324,6 +327,12 @@ class Player(GObject.Object):
         self._scrobble(song, False)
 
     def _scrobble(self, song, submission):
+        if submission and self.sender is not None:
+            # Counted now, sent now or when the server is there again.
+            self.sender.play(song["id"])
+            return
+        if not submission and self.connection.state == OFFLINE:
+            return      # "now playing" means nothing later
         self.connection.call(self.connection.api.scrobble,
                              lambda r, e: e and log.info("scrobble: %s", e),
                              song["id"], submission)

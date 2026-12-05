@@ -2,3 +2,6 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
+# A test blocked outside run_until (e.g. in a GStreamer state change)
+# prints every thread's stack instead of only hitting the CI timeout.
+faulthandler_timeout = 120

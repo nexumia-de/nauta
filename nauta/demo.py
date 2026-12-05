@@ -47,6 +47,7 @@ class DemoServer:
         self.artists = {a["id"]: a for a in self.library["artists"]}
         self.requests = []     # (method, path, form) seen
         self.scrobbles = []    # (song id, submission)
+        self.plays = []        # (song id, time in ms or None) of each submission
         # Navidrome's EnableDownloads; off: `download` answers error 50.
         self.downloads_enabled = True
         # Changed by star/unstar and the playlist calls, like a server.
@@ -182,7 +183,17 @@ class DemoServer:
                 "song": [self._starred(s) for s in lib["songs"]
                          if hit(s["title"])][:40]})
         if method == "scrobble":
-            self.scrobbles.append((form.get("id"), form.get("submission", "true") == "true"))
+            ids, times = lists.get("id") or [form.get("id")], lists.get("time", [])
+            if not ids[0]:
+                return self.error(10, "missing parameter: 'id'")
+            if times and len(times) != len(ids):
+                return self.error(0, f"Wrong number of timestamps: {len(times)}, "
+                                     f"should be {len(ids)}")
+            submission = form.get("submission", "true") == "true"
+            for n, song_id in enumerate(ids[:1] if not submission else ids):
+                self.scrobbles.append((song_id, submission))
+                if submission:
+                    self.plays.append((song_id, int(times[n]) if times else None))
             return self.response()
         if method == "getCoverArt":
             size = min(int(form.get("size") or 300), 600)

@@ -45,7 +45,7 @@ Decisions (owner, delegated 2026-11-30, in nexumia-de/nauta#53)[^nauta-53]:
 
 What is **not** here yet, by issue: preferences and storage (#55), the
 Downloaded filter, offline mode and pages from the store (#56), plays
-and likes made offline (#57), smart downloads (#58).
+and likes made offline (done in #57: [outbox](outbox.md)), smart downloads (#58).
 
 # Where things are
 
@@ -156,8 +156,8 @@ not affected.
 
 `Player._start` asks `Offline.uri(song id)`; a downloaded song gets a
 `file://` URI instead of the media proxy's. A downloaded song also
-plays when the route is not resolved yet; scrobbling still goes through
-the connection.
+plays when the route is not resolved yet; plays are kept for later while
+the server cannot be reached ([outbox](outbox.md)).
 
 # Demo and tests
 

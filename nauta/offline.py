@@ -38,6 +38,12 @@ def account_root(account):
     return settings.data_dir() / "offline" / download_storage.file_name(name)[:16]
 
 
+def connection_root(connection):
+    """The directory of the signed-in account; the demo sets its own."""
+    return Path(getattr(connection, "offline_root", None)
+                or account_root(connection.account))
+
+
 class Offline(GObject.Object):
     """Signals: "changed" when a song finished, a collection was added,
     removed or brought up to date, or the network condition moved;
@@ -50,8 +56,7 @@ class Offline(GObject.Object):
     def __init__(self, connection, favourites=None, root=None):
         super().__init__()
         self.connection = connection
-        self.root = Path(root or getattr(connection, "offline_root", None)
-                         or account_root(connection.account))
+        self.root = Path(root or connection_root(connection))
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.store = Store(self.root)
         self._source = Source(connection, self._on_streaming)
