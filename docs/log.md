@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-05
+* **Fix**: [Connection](connection.md#sign-in-with-an-api-key-12), #60: after a revoked API key the sign-out toast says "The server didn't accept the API key. Sign in again." instead of naming the password (`Window._on_signed_out` reads `account.auth`). Tested in `tests/test_ui.py` against the demo server; not repeated on a real Navidrome ([owner checks](owner-checks.md#api-key-sign-in-12)).
 * **Update**: [Offline listening](offline.md), from the third review of #62: the song files after an unreadable index stay as long as `offline.bad` is there (the start after next deleted them all), a song file that finished after the server replaced the song no longer counts as downloaded, the engine's notices for a collection that was just queued give one "changed" instead of one per song (1000 songs: 4 s less on the main thread), Undo after the collection was downloaded again keeps the new download (the old record left songs nobody held), the "downloads are disabled" toast comes once when both workers meet it, a sync asked for during another one keeps its kinds, and the waiting button says what it waits for. The sync loop moved to `offline_updates.py` (`offline.py` was past 300 lines). `AGENTS.md`: the player may get the `file://` URI of a downloaded song.
 
 ## 2026-12-02

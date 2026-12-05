@@ -160,9 +160,35 @@ def test_server_rejecting_the_password_shows_setup(app, demo, monkeypatch):
     keyring.store(keyring.PASSWORD, "changed on the server")
     conn = connection.Connection(store, watch=False)
     window = Window(app, conn)
+    toasts = []
+    monkeypatch.setattr(window, "toast", toasts.append)
     window.present()
     run_until(lambda: isinstance(visible(window), setup.SetupPage))
     assert not conn.signed_in
+    assert set(toasts) == {"The server didn't accept the password. Sign in again."}
+    window.destroy()
+
+
+def test_revoked_api_key_names_the_key(app, demo, monkeypatch):
+    """A key revoked on the server signs out; the toast says "API key", the
+    user never typed a password (#60)."""
+    from nauta.window import Window
+    monkeypatch.setattr(router.network, "current_ssids", lambda: None)
+    store = settings.Store()
+    account = store.load()
+    account.remote_url = demo.url
+    account.user_name = "robin"
+    account.auth = connection.API_KEY
+    store.save(account)
+    keyring.store(keyring.API_KEY, "nds_revoked")
+    conn = connection.Connection(store, watch=False)
+    window = Window(app, conn)
+    toasts = []
+    monkeypatch.setattr(window, "toast", toasts.append)
+    window.present()
+    run_until(lambda: isinstance(visible(window), setup.SetupPage))
+    assert not conn.signed_in
+    assert set(toasts) == {"The server didn't accept the API key. Sign in again."}
     window.destroy()
 
 
