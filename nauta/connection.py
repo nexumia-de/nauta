@@ -22,7 +22,8 @@ API_KEY = "api-key"
 class Connection(Router):
     """state: "connecting", "local", "remote" or "offline"."""
     __gsignals__ = {
-        # The server rejected the password: the UI shows the setup page.
+        # The server refused the password or API key: the UI shows the
+        # setup page.
         "signed-out": (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
