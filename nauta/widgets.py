@@ -4,7 +4,7 @@ from gi.repository import Adw, GLib, GObject, Gtk, Pango
 from phosh_toolkit.widgets import (Ratio, error_page, loading_page,  # noqa: F401
                                    spinner)
 
-from nauta import text
+from nauta import offline_button, text
 
 CARD_WIDTH = 150    # two columns at 360 px
 
@@ -157,6 +157,10 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0):
     labels.append(title)
     labels.append(subtitle)
     box.append(labels)
+    if actions is not None:
+        downloaded = offline_button.mark(actions.window, song["id"])
+        if downloaded is not None:
+            box.append(downloaded)
     length = Gtk.Label(label=text.duration(song.get("duration")))
     length.add_css_class("dimmed")
     length.add_css_class("dim-label")

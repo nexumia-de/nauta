@@ -71,6 +71,35 @@ def test_plays_and_reports(player, demo):
     assert changes[0] == 1 and changes[-1] == 2
 
 
+def test_a_downloaded_song_plays_from_its_file_without_the_server(player, demo, tmp_path):
+    from nauta.offline_store import ALBUM, Store
+
+    class OnThePhone:
+        def __init__(self, store):
+            self.store = store
+
+        def uri(self, song_id):
+            path = self.store.path(song_id)
+            return path.as_uri() if path else None
+
+    songs = album(demo)
+    store = Store(tmp_path)
+    store.set_collection(ALBUM, "a", "A", songs[:1])
+    target = tmp_path / store.target(songs[0]["id"])
+    target.parent.mkdir()
+    target.write_bytes(demo.audio(songs[0]["id"]))
+    store.finish(songs[0]["id"])
+    player.offline = OnThePhone(store)
+    demo.requests.clear()
+
+    player.play(songs, 0)
+    run_until(lambda: player.position > 0.3, 15)
+    assert not [r for r in demo.requests if "stream" in r[1]]
+    # The next song is not on the phone: it streams.
+    player.next()
+    run_until(lambda: [r for r in demo.requests if "stream" in r[1]], 15)
+
+
 def test_previous_restarts_then_goes_back(player, demo):
     songs = album(demo)
     player.play(songs, 1)

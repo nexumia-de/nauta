@@ -10,7 +10,7 @@ jobs:
   flatpak:
     permissions:
       contents: write
-    uses: nexumia-de/phosh-toolkit/.github/workflows/flatpak.yml@1910057162098f0963b44623e91b3650f685c49b # v0.8.1
+    uses: nexumia-de/phosh-toolkit/.github/workflows/flatpak.yml@7dc374834e1afcb4c8ec6e00281640cb3bccb1ec # v0.9.1
     with:
       manifest: de.nexumia.Nauta.yml
       # Tags publish Nauta, every push to main publishes Nauta (Nightly);

@@ -3,7 +3,8 @@ search. Every one closes with the swipe back. The artist page is in
 artist.py, Liked Songs in liked.py."""
 from gi.repository import Adw, Gtk, Pango
 
-from nauta import actions, favourites, playlist_edit, text, widgets
+from nauta import (actions, favourites, offline_button, playlist_edit, text,
+                   widgets)
 
 COVER = 200
 
@@ -57,7 +58,8 @@ class LoadingPage(Adw.NavigationPage):
 def header(window, cover_id, title, subtitle_widget, details, songs,
            start=None, end=None, icon="folder-music-symbolic"):
     """Cover, title, artist, details and Play / Shuffle buttons, with
-    `start` and `end` widgets beside them (like button, "⋮" menu)."""
+    `start` and `end` widgets in a row below them (like and download
+    buttons, "⋮" menu)."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     cover = widgets.Cover(size=COVER, icon=icon)
     cover.set_halign(Gtk.Align.CENTER)
@@ -71,8 +73,6 @@ def header(window, cover_id, title, subtitle_widget, details, songs,
     if details:
         box.append(label(details, ("caption", "dimmed", "dim-label")))
     buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=12)
-    if start is not None:
-        buttons.append(start)
     play = Gtk.Button(child=Adw.ButtonContent(icon_name="media-playback-start-symbolic",
                                               label="Play"))
     play.add_css_class("pill")
@@ -85,9 +85,15 @@ def header(window, cover_id, title, subtitle_widget, details, songs,
     for button in (play, shuffle):
         button.set_sensitive(bool(songs))
         buttons.append(button)
-    if end is not None:
-        buttons.append(end)
     box.append(buttons)
+    # Like, download and the menu in a row of their own: next to Play and
+    # Shuffle they do not fit a 360 px screen.
+    if start is not None or end is not None:
+        more = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+        for widget in (start, end):
+            if widget is not None:
+                more.append(widget)
+        box.append(more)
     box.play_button = play
     return box
 
@@ -119,9 +125,13 @@ class AlbumPage(LoadingPage):
         self.menu = actions.menu_button(lambda: actions.collection_menu(
             window, songs, favourites.ALBUM, album))
         self.like = actions.like_button(window, favourites.ALBUM, album)
+        self.download = offline_button.album_button(window, album, songs)
+        start = Gtk.Box(spacing=8)
+        start.append(self.like)
+        start.append(self.download)
         self.header = header(window, album.get("coverArt"), album.get("name") or "",
                              artist, text.album_details(album), songs,
-                             self.like, self.menu)
+                             start, self.menu)
         body.append(self.header)
         if songs:
             self.list = widgets.song_list(
@@ -158,9 +168,10 @@ class PlaylistPage(LoadingPage):
                           window, playlist, self._deleted))]
         self.menu = actions.menu_button(lambda: actions.collection_menu(
             window, songs, extras=extras))
+        self.download = offline_button.playlist_button(window, playlist, songs)
         body.append(header(window, playlist.get("coverArt"),
                            playlist.get("name") or "", None, details, songs,
-                           end=self.menu))
+                           start=self.download, end=self.menu))
         if songs:
             song_extras = []
             if self.editable:

@@ -45,3 +45,8 @@ actions = ["app.find-music-for('harbour lights')"]
 name = "find-album"
 caption = "Downloading a whole album, or only some of its songs"
 actions = ["app.find-music-for('https://music.youtube.com/browse/MPREb_demoHarbour01')"]
+
+[[screenshots.shot]]
+name = "downloaded-album"
+caption = "An album kept on the phone for offline listening"
+actions = ["app.show-album('al-195308cfb6d233b94d9b')", "app.download-album('al-195308cfb6d233b94d9b')"]

@@ -218,13 +218,22 @@ class Subsonic:
 
     # --- streaming ----------------------------------------------------
 
-    def stream_path(self, song_id, max_bitrate=0):
+    def stream_path(self, song_id, max_bitrate=0, fmt=""):
         """The path of a song's audio for the media proxy; credentials go
-        into the body (stream_body)."""
+        into the body (stream_body). `fmt` "raw" asks for the file as it
+        is."""
         query = {"id": song_id}
         if max_bitrate:
             query["maxBitRate"] = max_bitrate
+        if fmt:
+            query["format"] = fmt
         return "/rest/stream?" + urlencode(query)
+
+    def download_path(self, song_id):
+        """The path that sends a song's original file for offline use
+        (`download`, format raw; docs/subsonic-api.md). Navidrome answers
+        error 50 when its EnableDownloads is off."""
+        return "/rest/download?" + urlencode({"id": song_id, "format": "raw"})
 
     def stream_body(self):
         return self.form()

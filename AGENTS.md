@@ -22,7 +22,8 @@ in ../phosh-toolkit/AGENTS.md apply as well.
 - The password is a secret: keep it in the keyring, never in a settings
   file, a log line or a URL. Every API request is a `POST` with the
   credentials in the form body (OpenSubsonic `formPost`); the player
-  gets only local proxy URLs.
+  gets only local proxy URLs, or the `file://` URI of a downloaded song
+  ([offline](docs/offline.md)).
 - API facts come from Navidrome's source (`github.com/navidrome/navidrome`,
   `server/subsonic/`) at a recorded commit:
   [docs/subsonic-api.md](docs/subsonic-api.md). Navidrome's and the

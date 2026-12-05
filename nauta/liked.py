@@ -2,7 +2,7 @@
 from getStarred2 (docs/library.md)."""
 from gi.repository import Adw, Gtk
 
-from nauta import actions, text, widgets
+from nauta import actions, offline_button, text, widgets
 from nauta.pages import LoadingPage, header, page
 
 
@@ -25,6 +25,7 @@ class LikedPage(LoadingPage):
         total = sum(s.get("duration") or 0 for s in songs)
         body.append(header(window, None, "Liked Songs", None,
                            f"{text.songs(len(songs))} · {text.total(total)}", songs,
+                           start=offline_button.liked_button(window, found),
                            icon="starred-symbolic"))
         if songs:
             self.list = widgets.song_list(
