@@ -27,7 +27,8 @@ This Phone") in the header of every album, playlist and **Liked Songs**
 page keeps all its songs on the phone. Tapping it again takes them off
 at once; a toast offers Undo and the files go when the toast is gone.
 Undo also brings back songs another removal took meanwhile; a song
-whose file is gone by then is downloaded again.
+whose file is gone by then is downloaded again. A collection
+downloaded again before Undo stays as it is now.
 Song rows show a small download mark wherever the song appears, and a
 downloaded song plays from its file, with no request to the server.
 The Download button is part of the row under Play and Shuffle, next
@@ -73,6 +74,7 @@ carry their own tags, so ReplayGain works as when streaming
 | `offline_store` | The index: reference counts, snapshots, undo, stray files. Pure |
 | `offline_extras` | Cover and lyrics saved with each finished song, one song at a time |
 | `offline_sync` | What the server says a collection holds now (`Fresh`, `fetch`). Blocking |
+| `offline_updates` | `Updates`: one sync at a time, collection after collection; a sync asked for meanwhile follows with its kinds |
 | `offline_fetch` | The request for one song file, handed to the engine: `download`, else `stream` |
 | `offline` | `Offline`: joins engine, index, connection, network and timer; signals `changed`, `problem` |
 | `offline_button` | The Download button and the song row mark |
@@ -107,7 +109,8 @@ makes the request through the account's connection.
 
 # Keeping in sync
 
-`Offline.sync()` reads every downloaded collection and applies the
+`Offline.sync()` (run by `offline_updates.Updates`) reads every
+downloaded collection and applies the
 difference: new songs are queued, songs no collection holds any more
 are deleted. A song held by several collections is stored once and goes
 with the last one.
@@ -126,9 +129,10 @@ with the last one.
   mistaken deletion on the server does not empty the phone. A network
   error ends the sync; the next one catches up.
 - On start, files in `songs/` that the index does not hold (a removal
-  whose toast was never dismissed, a crash) are deleted, but not after
-  an index that could not be read (kept as `offline.bad`): its songs
-  may be downloaded again in that run and are then found on disk.
+  whose toast was never dismissed, a crash) are deleted, but not while
+  an index that could not be read is kept as `offline.bad`: its songs
+  may be downloaded again, in that run or a later one, and are then
+  found on disk.
 - Signing out (also from the preferences) closes `Offline`; the next
   sign-in opens the downloads of the account signed in.
 
@@ -141,7 +145,9 @@ network watcher or the metered flag changes, and tells the engine
 policy: in the Flatpak its first use goes through the network portal,
 which kept the demo (policy `any`, screenshots in CI) from showing a
 window where no portal answers. Not allowed: running downloads stop at the next chunk
-and keep their parts; the button says "Waiting for Wi-Fi". While the
+and keep their parts; the button says what it waits for: "Waiting for
+Wi-Fi", "Waiting for the home network" (policy `home`) or "Waiting for
+the server" (no route, no network). While the
 engine is `blocked` (signed out, certificate, proxy login) the button
 shows the warning state, not the spinner. Streaming is
 not affected.

@@ -45,13 +45,13 @@ def download_button(window, kind, item_id, fresh):
         _show(button, offline_module.NONE, 0, 0)
     else:
         def update(widget):
-            _show(widget, *manager.status(kind, item_id))
+            _show(widget, *manager.status(kind, item_id), manager.waiting_for)
         _follow(manager, button, update)
         update(button)
     return button
 
 
-def _show(button, state, done, total):
+def _show(button, state, done, total, waiting_for=""):
     button.remove_css_class("accent")
     icon, label = "folder-download-symbolic", LABEL
     if state == offline_module.FINISHED:
@@ -60,7 +60,7 @@ def _show(button, state, done, total):
     elif state == offline_module.WORKING:
         label = f"Downloading, {done} of {total} songs. Cancel"
     elif state == offline_module.WAITING:
-        label = (f"Waiting for Wi-Fi, {done} of {total} songs downloaded. "
+        label = (f"{waiting_for}, {done} of {total} songs downloaded. "
                  "Remove from This Phone")
     elif state == offline_module.FAILING:
         icon = "dialog-warning-symbolic"

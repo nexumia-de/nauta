@@ -54,9 +54,13 @@ class Store:
         self.index_file = self.root / "offline.json"
         self.collections = {}     # key -> {kind, id, name, songs, changed}
         self.songs = {}           # song id -> {suffix, size, cover, done}
-        # False when the index was there but could not be read.
+        # False when the index could not be read, in this run or an
+        # earlier one (offline.bad is there): song files not in the
+        # index may still be wanted, so none is deleted as stray.
         self.readable = True
         self.load()
+        if self.index_file.with_suffix(".bad").exists():
+            self.readable = False
 
     # --- disk ---------------------------------------------------------
 
@@ -116,10 +120,7 @@ class Store:
         delete)."""
         collection_key = key(kind, item_id)
         before = set(self.collections.get(collection_key, {}).get("songs", ()))
-        ids = []
-        for song in songs:
-            if song["id"] not in ids:
-                ids.append(song["id"])
+        ids = list(dict.fromkeys(song["id"] for song in songs))
         self.collections[collection_key] = {
             "kind": kind, "id": item_id, "name": name, "songs": ids,
             "changed": changed}
@@ -160,9 +161,12 @@ class Store:
     def restore(self, removal):
         """Undo remove_collection(). A song another removal took away
         in the meantime comes back too; one whose file is gone by now
-        is downloaded again."""
+        is downloaded again. A collection downloaded again before the
+        undo stays as it is now."""
         record = removal.record
         collection_key = key(record["kind"], record["id"])
+        if collection_key in self.collections:
+            return
         self.collections[collection_key] = record
         for song_id in record["songs"]:
             if song_id not in self.songs:

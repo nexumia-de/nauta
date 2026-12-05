@@ -46,8 +46,8 @@ def test_the_switch_downloads_an_album_and_takes_it_back(window):
     assert button.get_tooltip_text() == "Download to This Phone" and not marks(page)
 
     button.emit("clicked")
-    run_until(lambda: window.offline.status("album", ALBUM)[0] == offline.FINISHED, 30)
-    assert button.get_tooltip_text().startswith("Downloaded")
+    run_until(lambda: button.get_tooltip_text().startswith("Downloaded"), 30)
+    assert window.offline.status("album", ALBUM)[0] == offline.FINISHED
     assert button.has_css_class("accent")
     assert len(marks(page)) == len(songs)
     assert all(window.offline.path(s["id"]) for s in songs)

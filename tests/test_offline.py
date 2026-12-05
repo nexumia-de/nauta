@@ -3,13 +3,17 @@ connection and the demo server (docs/offline.md): collections are
 downloaded and shared, follow changes, can be taken back, fall back to
 `stream` where the server forbids downloads, and play from their file."""
 import json
+import threading
 
 import pytest
+from gi.repository import Gio, GLib
 from phosh_toolkit import router
+from phosh_toolkit.download_queue import DONE, Job
 
 from conftest import run_until
 from nauta import connection, offline, offline_sync, settings
 from nauta.demo import AUDIO_BYTES, PASSWORD
+from nauta.offline_fetch import Source
 from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST
 
 ALBUM_ID = "al-195308cfb6d233b94d9b"      # Low Tide, six songs
@@ -177,6 +181,7 @@ def test_nothing_downloads_on_a_metered_network(conn, demo, monkeypatch):
         manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
         state = manager.status(ALBUM, ALBUM_ID)
         assert state[0] == offline.WAITING and state[1] == 0
+        assert manager.waiting_for == "Waiting for Wi-Fi"
         monkeypatch.setattr(offline.download_network, "metered", lambda monitor=None: False)
         manager.update_network()
         run_until(finished(manager, ALBUM, ALBUM_ID), 30)
@@ -233,10 +238,14 @@ def test_a_broken_index_does_not_delete_the_songs(conn, tmp_path):
     files = sorted((tmp_path / "songs").iterdir())
     (tmp_path / "offline.json").write_text('{"version": 99}')
     again = offline.Offline(conn, root=tmp_path)
+    again.close()
+    # Not on the start after that either: nothing has brought the
+    # collections back yet.
+    third = offline.Offline(conn, root=tmp_path)
     try:
         assert sorted((tmp_path / "songs").iterdir()) == files
     finally:
-        again.close()
+        third.close()
 
 
 def test_the_network_monitor_is_asked_only_for_wifi(conn, monkeypatch):
@@ -285,7 +294,7 @@ def test_a_like_syncs_only_liked_songs(conn, demo):
     try:
         manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
         manager.download(LIKED, LIKED_ID, fetch(conn, LIKED, LIKED_ID))
-        run_until(lambda: not manager._syncing, 10)
+        run_until(lambda: not manager.updates.running, 10)
         demo.requests.clear()
         liked = manager.store.get(LIKED, LIKED_ID)["songs"]
         new = next(s for s in demo.songs if s not in liked)
@@ -302,4 +311,79 @@ def test_a_closed_manager_syncs_no_more(manager, conn, demo):
     manager.close()
     demo.requests.clear()
     manager.sync()
-    assert not manager._syncing and not demo.requests
+    assert not manager.updates.running and not demo.requests
+
+
+def test_without_a_route_the_button_waits_for_the_server(manager, conn, monkeypatch):
+    monkeypatch.setattr(conn, "state", "offline")
+    manager.update_network()
+    assert manager.waiting_for == "Waiting for the server"
+
+
+def test_the_refusal_is_told_once_when_both_workers_meet_it(conn):
+    """Both workers get error 50 at the same time."""
+    refused = json.dumps({"subsonic-response": {
+        "status": "failed", "error": {"code": 50, "message": "downloads are disabled"}}})
+    both = threading.Barrier(2, timeout=5)
+
+    def open_request(method, url, headers, body, content_type):
+        if "/rest/download" in url:
+            both.wait()
+            data, kind = refused.encode(), "application/json"
+        else:
+            data, kind = b"music", "audio/flac"
+        return 200, {"Content-Type": kind}, Gio.MemoryInputStream.new_from_bytes(
+            GLib.Bytes.new(data))
+
+    conn.api.http.open = open_request
+    told = []
+    source = Source(conn, lambda: told.append(True))
+    workers = [threading.Thread(target=source.open, args=(Job(i, "songs/" + i), {}))
+               for i in ("a", "b")]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(10)
+    assert told == [True] and source.streaming
+
+
+def test_a_sync_asked_for_during_another_keeps_its_kinds(manager, conn, demo):
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    manager.download(LIKED, LIKED_ID, fetch(conn, LIKED, LIKED_ID))
+    run_until(lambda: not manager.updates.running, 10)
+    demo.requests.clear()
+    manager.sync((ALBUM,))
+    manager.sync((LIKED,))      # waits for the album
+    run_until(lambda: not manager.updates.running
+              and [r for r in demo.requests if "/rest/getStarred2" in r[1]], 30)
+    assert len([r for r in demo.requests if "/rest/getAlbum" in r[1]]) == 1
+
+
+def test_queuing_a_collection_wakes_the_rows_once(manager, conn):
+    manager.downloader.set_allowed(False)
+    changes = []
+    manager.connect("changed", lambda m: changes.append(True))
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    context = GLib.MainContext.default()
+    while context.pending():
+        context.iteration(False)
+    # download() itself, then one for the six songs the engine queued.
+    assert len(changes) == 2
+
+
+@pytest.mark.parametrize("change", [{"suffix": "ogg"}, {"size": 12345}])
+def test_a_file_finished_after_the_song_was_replaced_does_not_count(
+        manager, conn, change):
+    """The old job's "done" was on its way when a sync saw the new file."""
+    manager.downloader.set_allowed(False)
+    fresh = fetch(conn, ALBUM, ALBUM_ID)
+    manager.download(ALBUM, ALBUM_ID, fresh)
+    song_id = fresh.songs[0]["id"]
+    entry = manager.store.songs[song_id]
+    old = Job(song_id, manager.store.target(song_id),
+              size=entry["size"] or None, state=DONE)
+    fresh.songs[0] = {**fresh.songs[0], **change}
+    manager.download(ALBUM, ALBUM_ID, fresh)
+    manager._on_job(old)
+    assert not manager.downloaded(song_id)
+    assert manager.downloader.get(song_id) is not None

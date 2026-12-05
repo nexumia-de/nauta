@@ -12,12 +12,13 @@ from gi.repository import Gio, GLib, GObject
 from phosh_toolkit import download_network, download_storage, route
 from phosh_toolkit.download_queue import DONE, FAILED, RUNNING, Job
 from phosh_toolkit.downloads import Downloader
-from phosh_toolkit.http import AUTH, SERVER
+from phosh_toolkit.http import AUTH
 
-from nauta import offline_sync, settings
+from nauta import settings
 from nauta.offline_extras import Extras
 from nauta.offline_fetch import Source
 from nauta.offline_store import LIKED, LIKED_ID, Store, target_for
+from nauta.offline_updates import Updates
 
 log = logging.getLogger("nauta.offline")
 
@@ -58,12 +59,15 @@ class Offline(GObject.Object):
             self.root, self._source.open,
             notify=lambda job: GLib.idle_add(self._on_job, job),
             workers=WORKERS)
-        self._syncing = False
-        self._sync_again = False
+        self._change_pending = False
+        # What WAITING waits for, for the Download button.
+        self.waiting_for = "Waiting for Wi-Fi"
         self._synced_once = False
         self._block_reported = False
         self._closed = False
         self.extras = Extras(connection, self.store)
+        self.updates = Updates(connection, self.store, self._apply,
+                               self._synced)
         self._handlers = []
         self._timer = 0
         if self.store.readable:
@@ -90,6 +94,7 @@ class Offline(GObject.Object):
         # the connection may be another account's by then.
         self._closed = True
         self.extras.closed = True
+        self.updates.closed = True
         for obj, handler in self._handlers:
             obj.disconnect(handler)
         self._handlers = []
@@ -163,46 +168,13 @@ class Offline(GObject.Object):
         """Compare the collections (of these kinds, all without) with
         the server and download what is new, delete what no collection
         holds any more."""
-        if self._closed:
-            return
-        if self._syncing:
-            self._sync_again = True
-            return
-        records = [r for r in self.store.collections.values()
-                   if kinds is None or r["kind"] in kinds]
-        if not records or not self.connection.signed_in:
-            return
-        self._syncing = True
-        self._sync_next(records)
+        if not self._closed:
+            self.updates.sync(kinds)
 
-    def _sync_next(self, records):
-        if self._closed:
-            return
-        if not records:
-            self._syncing = False
-            self.downloader.resume()
-            self._resume_queue()
-            self.extras.add_missing()
-            if self._sync_again:
-                self._sync_again = False
-                self.sync()
-            return
-        record = records.pop(0)
-        conn = self.connection
-        done, total = self.store.counts(record["kind"], record["id"])
-
-        def finished(fresh, error):
-            if error is not None:
-                log.info("sync %s: %s", record["kind"], error)
-                if getattr(error, "kind", None) not in (SERVER,):
-                    # No route, signed out: the rest would fail as well.
-                    self._syncing = False
-                    return
-            elif fresh is not None:
-                self._apply(record, fresh)
-            self._sync_next(records)
-        conn.call(lambda: offline_sync.fetch(conn.api, record, done == total),
-                  finished)
+    def _synced(self):
+        self.downloader.resume()
+        self._resume_queue()
+        self.extras.add_missing()
 
     def _apply(self, record, fresh):
         if self._closed or self.store.get(record["kind"], record["id"]) is None:
@@ -235,6 +207,12 @@ class Offline(GObject.Object):
         metered = policy not in (download_network.ANY, download_network.HOME) \
             and self._metered()
         allowed = download_network.allowed(policy, available, metered, kind)
+        if kind is None or not available:
+            self.waiting_for = "Waiting for the server"
+        elif policy == download_network.HOME:
+            self.waiting_for = "Waiting for the home network"
+        else:
+            self.waiting_for = "Waiting for Wi-Fi"
         was = self.downloader.allowed
         self.downloader.set_allowed(allowed)
         if kind is not None and (not self._synced_once or allowed and not was):
@@ -295,10 +273,13 @@ class Offline(GObject.Object):
             # song row listens to "changed".
             return GLib.SOURCE_REMOVE
         if job is not None and job.state == DONE:
-            if self.store.finish(job.id):
-                self.extras.add(job.id)
-            else:
+            entry = self.store.songs.get(job.id)
+            if entry is None or job.target != self.store.target(job.id):
+                # Nobody wants it, or the server replaced the song with
+                # another format while this file finished.
                 _unlink(self.root / job.target)
+            elif job.size == (entry["size"] or None) and self.store.finish(job.id):
+                self.extras.add(job.id)
         blocked = self.downloader.blocked
         if blocked is not None and not self._block_reported:
             self._block_reported = True
@@ -307,7 +288,17 @@ class Offline(GObject.Object):
                 else str(blocked)))
         elif blocked is None:
             self._block_reported = False
-        self.emit("changed")
+        # One "changed" for a burst of jobs (a whole collection queued):
+        # every song row and Download button listens to it.
+        if not self._change_pending:
+            self._change_pending = True
+            GLib.idle_add(self._emit_changed)
+        return GLib.SOURCE_REMOVE
+
+    def _emit_changed(self):
+        self._change_pending = False
+        if not self._closed:
+            self.emit("changed")
         return GLib.SOURCE_REMOVE
 
     def _on_streaming(self):

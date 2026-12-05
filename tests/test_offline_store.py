@@ -105,3 +105,13 @@ def test_undo_brings_back_a_song_another_removal_took(tmp_path):
     store.restore(album)
     assert store.counts(ALBUM, "al1") == (1, 2)
     assert store.is_done("a") and store.unfinished() == ["b"]
+
+
+def test_undo_after_downloading_again_keeps_the_new_download(tmp_path):
+    store = Store(tmp_path)
+    store.set_collection(PLAYLIST, "pl1", "List", [song("a")])
+    removal = store.remove_collection(PLAYLIST, "pl1")
+    store.set_collection(PLAYLIST, "pl1", "List", [song("a"), song("b")])
+    store.restore(removal)      # the toast of the first removal was still there
+    assert store.get(PLAYLIST, "pl1")["songs"] == ["a", "b"]
+    assert sorted(store.songs) == ["a", "b"]

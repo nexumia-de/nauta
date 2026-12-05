@@ -6,6 +6,7 @@ route, client certificate, credentials in the POST body); the engine
 never sees any of that. No GTK."""
 import json
 import logging
+import threading
 
 from phosh_toolkit.http import AUTH, NETWORK, SERVER, HttpError
 
@@ -28,6 +29,8 @@ class Source:
         self.connection = connection
         self.on_streaming = on_streaming
         self.streaming = False
+        # Two workers may meet the refusal at once; the user is told once.
+        self._switch = threading.Lock()
 
     def open(self, job, headers):
         """(status, headers, input stream) for the song with id `job.id`."""
@@ -39,10 +42,12 @@ class Source:
             answer = self._request(api, base, api.download_path(job.id), headers)
             if answer is not None:
                 return answer
-            self.streaming = True
-            log.info("downloads are disabled on the server, using stream")
-            if self.on_streaming:
-                self.on_streaming()
+            with self._switch:
+                told, self.streaming = self.streaming, True
+            if not told:
+                log.info("downloads are disabled on the server, using stream")
+                if self.on_streaming:
+                    self.on_streaming()
         answer = self._request(api, base, api.stream_path(job.id, fmt="raw"),
                                headers)
         if answer is None:
