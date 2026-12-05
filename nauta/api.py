@@ -26,6 +26,11 @@ API_KEY_EXTENSION = "apiKeyAuthentication"
 AUTH_ERRORS = (40, 41, 44)
 
 
+class SubsonicError(HttpError):
+    """A Subsonic error answer (`status: failed`): the server understood
+    the request and said no."""
+
+
 def extensions(answer):
     """Names of the OpenSubsonic extensions in a probe answer."""
     return {e.get("name") for e in answer.get("openSubsonicExtensions") or []}
@@ -216,6 +221,13 @@ class Subsonic:
         """Now playing (submission False) or played (True)."""
         self.call("scrobble", id=song_id, submission=submission)
 
+    def scrobble_many(self, plays):
+        """Plays made earlier: (song id, time in ms since the epoch)
+        pairs, each song with its own time (Navidrome refuses a different
+        number of ids and times)."""
+        self.call("scrobble", id=[i for i, _ in plays],
+                  time=[t for _, t in plays], submission=True)
+
     # --- streaming ----------------------------------------------------
 
     def stream_path(self, song_id, max_bitrate=0, fmt=""):
@@ -256,6 +268,6 @@ def _answer(body, allow_failed=False):
         code = error.get("code")
         message = error.get("message") or "Server error"
         if code in AUTH_ERRORS:
-            raise HttpError(AUTH, message)
-        raise HttpError(SERVER, message)
+            raise SubsonicError(AUTH, message)
+        raise SubsonicError(SERVER, message)
     return answer

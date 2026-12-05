@@ -97,7 +97,7 @@ found. Nauta treats 40, 41 and 44 as "signed out".
 | `getCoverArt` | `id`, `size` | image bytes |
 | `stream` | `id`, `maxBitRate` (kbit/s), `format` | audio bytes |
 | `download` | `id` (a song; an album, artist or playlist id sends a ZIP, not used), `format` (`raw` or a target format), `bitrate` (kbit/s) | the file, or error 50 |
-| `scrobble` | `id`, `submission` | – |
+| `scrobble` | `id` (repeatable), `time` (ms, one per `id`), `submission`, `position` | – |
 | `star`, `unstar` | `id`, `albumId`, `artistId` (each repeatable) | – |
 | `getStarred2` | – | `starred2` with `artist`, `album`, `song` |
 | `createPlaylist` | `name` or `playlistId` (replaces the songs), `songId` (repeatable) | `playlist` with `entry[]` |
@@ -136,7 +136,10 @@ wins over a player's forced transcoding. Where `EnableDownloads` is off
 it answers error 50 "downloads are disabled" (HTTP 200, JSON). Album,
 artist and playlist ids send a ZIP; Nauta downloads per song, so a
 broken download costs one song. `scrobble` takes a `time` (ms since the
-epoch) per id, which #57 uses for plays made offline.
+epoch) per id, which the [outbox](outbox.md) uses for plays made
+offline: several `id` with one `time` each in one call, and a different
+number of them is error 0 (read from `media_annotation.go` at `c18b046`).
+For a submission Navidrome logs a failure and still answers `ok`.
 
 [^nd-api]: Navidrome server/subsonic/api.go
 [^nd-mw]: Navidrome server/subsonic/middlewares.go

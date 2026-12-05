@@ -144,11 +144,39 @@ class AlbumPage(LoadingPage):
 class PlaylistPage(LoadingPage):
     def __init__(self, window, playlist):
         self.playlist = playlist
+        # The playlist as the server last answered, without waiting edits.
+        self.server_playlist = None
+        # Only the answer to the latest fetch is shown.
+        self._fetches = 0
         super().__init__(window, playlist.get("name") or "Playlist", "playlist")
 
     def fetch(self):
+        self._fetches += 1
+        if self.window.sender.offline and self.server_playlist is not None:
+            # The server can't be asked: what it last said, with the edits.
+            self.loaded(self._with_waiting_edits(self.server_playlist), None)
+            return
+        fetch = self._fetches
         conn = self.window.connection
-        conn.call(conn.api.playlist, self.loaded, self.playlist["id"])
+        conn.call(conn.api.playlist,
+                  lambda playlist, error: self._fetched(fetch, playlist, error),
+                  self.playlist["id"])
+
+    def _fetched(self, fetch, playlist, error):
+        if fetch != self._fetches:
+            return
+        if error is None:
+            self.server_playlist = playlist
+            playlist = self._with_waiting_edits(playlist)
+        self.loaded(playlist, error)
+
+    def _with_waiting_edits(self, playlist):
+        """The playlist with the edits that wait to be sent."""
+        outbox = self.window.sender.outbox
+        if not outbox.holds_playlist(playlist["id"]):
+            return playlist
+        name, songs = outbox.edited(playlist, playlist.get("entry") or [])
+        return {**playlist, "name": name, "entry": songs, "songCount": len(songs)}
 
     def build(self, playlist):
         self.playlist = playlist
@@ -163,7 +191,7 @@ class PlaylistPage(LoadingPage):
         extras = []
         if self.editable:
             extras = [("Rename…", lambda: playlist_edit.rename_playlist(
-                          window, playlist, lambda name: self.reload())),
+                          window, playlist)),
                       ("Delete Playlist…", lambda: playlist_edit.delete_playlist(
                           window, playlist, self._deleted))]
         self.menu = actions.menu_button(lambda: actions.collection_menu(
@@ -194,18 +222,8 @@ class PlaylistPage(LoadingPage):
             self.window.nav.pop_to_page(self.window.main)
 
     def _remove(self, index):
-        conn = self.window.connection
-        title = self.songs[index].get("title")
-
-        def done(result, error):
-            if error is not None:
-                self.window.toast(f"Can't remove the song: {error}")
-                return
-            self.window.toast(f"Removed “{title}”")
-            self.window.playlists_changed()
-            self.reload()
-        conn.call(lambda: conn.api.update_playlist(self.playlist["id"],
-                                                   remove=[index]), done)
+        playlist_edit.remove_song(self.window, self.playlist, index,
+                                  self.songs[index])
 
     def _move(self, index, to):
         if not 0 <= to < len(self.songs):

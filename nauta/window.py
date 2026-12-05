@@ -14,8 +14,10 @@ from nauta.library import MainPage
 from nauta.liked import LikedPage
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
-from nauta.offline import Offline
+from nauta.offline import Offline, connection_root
 from nauta.offline_store import PLAYLIST
+from nauta.outbox import Outbox
+from nauta.outbox_sender import Sender
 from nauta.pages import AlbumPage, PlaylistPage, SearchPage
 from nauta.player import Player
 from nauta.player_bar import PlayerBar
@@ -52,6 +54,8 @@ class Window(Adw.ApplicationWindow):
         self.sleep_timer = SleepTimer(self.player)
         # Music kept on the phone (docs/offline.md), once signed in.
         self.offline = None
+        # nauta.outbox_sender.Sender: sends what was done while offline.
+        self.sender = None
         self.queue_memory = None
         # Music goes on with the window closed and the screen off
         # (docs/playback.md): the app is held while something is loaded,
@@ -123,6 +127,7 @@ class Window(Adw.ApplicationWindow):
         # Signed out (also from the preferences): the next sign-in may
         # be another account with its own downloads.
         self._stop_offline()
+        self._stop_sender()
         self.main = None
         self.nav.replace([SetupPage(self)])
 
@@ -131,6 +136,24 @@ class Window(Adw.ApplicationWindow):
             self.offline = Offline(self.connection, self.favourites)
             self.offline.connect("problem", lambda o, message: self.toast(message))
             self.player.offline = self.offline
+
+    def _start_sender(self):
+        if self.sender is None:
+            self.sender = Sender(self.connection, Outbox(
+                connection_root(self.connection) / "outbox.json"))
+            self.sender.connect("problem", lambda s, message: self.toast(message))
+            self.sender.connect("star-refused", lambda s, kind, item, liked, message:
+                                self.toast(f"Can't save this: {message}"))
+            self.sender.connect("playlists-changed", lambda s: self.playlists_changed())
+            self.favourites.attach(self.sender)
+            self.player.sender = self.sender
+
+    def _stop_sender(self):
+        if self.sender is not None:
+            self.favourites.detach()
+            self.player.sender = None
+            self.sender.close()
+            self.sender = None
 
     def _stop_offline(self):
         if self.offline is not None:
@@ -141,6 +164,7 @@ class Window(Adw.ApplicationWindow):
     def show_library(self):
         self._start_memory()
         self._start_offline()
+        self._start_sender()
         self.main = MainPage(self)
         self.main.set_wide(self._wide)
         self.nav.replace([self.main])
@@ -168,8 +192,14 @@ class Window(Adw.ApplicationWindow):
             self.nav.push(LyricsPage(self))
 
     def playlists_changed(self):
+        """Playlists were edited here or the outbox sent or dropped edits:
+        open playlist pages show the server's new version and take its
+        `changed` time as the base of later offline edits."""
         if self.main is not None:
             self.main.playlists_changed()
+        for page in self.nav.get_navigation_stack():
+            if isinstance(page, PlaylistPage):
+                page.reload()
         if self.offline is not None:
             self.offline.sync((PLAYLIST,))
 
@@ -290,6 +320,7 @@ class Window(Adw.ApplicationWindow):
 
     def _on_destroy(self, *_):
         self._stop_offline()
+        self._stop_sender()
         self._close_controls()
 
     def _close_controls(self):
@@ -325,6 +356,7 @@ class Window(Adw.ApplicationWindow):
             self.queue_memory = None
         self.sleep_timer.close()
         self._stop_offline()
+        self._stop_sender()
         self._close_controls()
         self.player.clear()
         self.proxy.stop()
