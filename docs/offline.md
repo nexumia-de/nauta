@@ -244,8 +244,13 @@ Offline Mode too.
   (error "Offline Mode is on"), `resolve` and `call` answer with that
   error at once and `forward` (the media proxy) refuses, so no request
   leaves the app: not for pages, covers, lyrics, scrobbles, downloads or
-  the outbox, which keeps plays and likes ([outbox](outbox.md)). Ending
-  it resolves the route again and the outbox is sent.
+  the outbox, which keeps plays and likes ([outbox](outbox.md)). The
+  MusicBrainz client of the [discography](discography.md) has its own
+  `quiet` flag, set by the window: its calls and the Cover Art Archive's
+  covers raise the same error, and a refused cover is asked for again
+  later. The release page's Download searches YouTube Music through
+  `Downloads.search`, so it is refused too. Ending Offline Mode resolves
+  the route again and the outbox is sent.
 - **No connection** (neither address answers): the same route, no flag.
   `MainPage` shows an `AdwBanner`: "Offline · Playing downloads" with
   **Try Again**; with Offline Mode "Offline Mode · Playing downloads"
@@ -323,7 +328,9 @@ then switches it on (shot `offline`).
   playlists, search, an album, playing and the lyrics are used), greyed
   rows, the Downloaded toggle, the banner of a lost connection, the
   artist page; `tests/test_player.py`: skipping songs and the restored
-  queue offline.
+  queue offline; `tests/test_discography.py` and
+  `tests/test_discography_ui.py`: nothing goes to MusicBrainz, the Cover
+  Art Archive or YouTube Music in Offline Mode.
 - `tests/test_offline_settings.py`: converted files (Opus, the MP3
   fallback, `stream`), Download Again with Undo and after a restart,
   songs waiting for space and following a higher limit or a removal,

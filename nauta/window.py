@@ -119,6 +119,7 @@ class Window(Adw.ApplicationWindow):
             f"Can't download “{title}”: {message}"))
         self.connect("close-request", self._on_close)
         self.downloads.set_quiet(connection.account.offline_mode)
+        self.musicbrainz.quiet = connection.account.offline_mode
         connection.connect("state-changed", self._on_route)
         self._on_route()
         if connection.signed_in:
@@ -206,6 +207,7 @@ class Window(Adw.ApplicationWindow):
         self.connection.save()
         self.connection.set_quiet(on)
         self.downloads.set_quiet(on)
+        self.musicbrainz.quiet = on
         action = self.get_application().lookup_action("offline-mode")
         if action is not None:
             action.set_state(GLib.Variant.new_boolean(on))
