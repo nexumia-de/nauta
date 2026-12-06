@@ -5,6 +5,8 @@ from phosh_toolkit.style import style_row
 
 from nauta import loudness, settings
 from nauta.find import download_form, format_row
+from nauta.offline_list import DownloadedPage
+from nauta.offline_preferences import offline_page
 from nauta.setup import connection_form
 
 
@@ -82,9 +84,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         account_group.add(user)
         connection_page.add(account_group)
         self.add(connection_page)
-        offline_page = Adw.PreferencesPage(
-            title="Offline", icon_name="network-offline-symbolic")
-        offline = Adw.PreferencesGroup(
+        mode = Adw.PreferencesGroup(
             title="Offline Mode",
             description="Jukebox uses no network at all and plays only the "
                         "music downloaded to this phone, until you turn it "
@@ -92,11 +92,17 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.offline_row = Adw.SwitchRow(
             title="Offline Mode", active=account.offline_mode)
         self.offline_row.connect("notify::active", self._on_offline)
-        offline.add(self.offline_row)
-        offline_page.add(offline)
-        self.add(offline_page)
+        mode.add(self.offline_row)
+        self.offline_page = offline_page(self, window, first=mode)
+        self.add(self.offline_page)
         self.downloads_page = self._downloads_page()
         self.add(self.downloads_page)
+
+    def show_offline(self, downloaded=False):
+        """Open on Offline, or on its list of downloaded music."""
+        self.set_visible_page(self.offline_page)
+        if downloaded:
+            self.push_subpage(DownloadedPage(self, self.window))
 
     def _on_loudness(self, row, pspec, modes):
         account = self.window.connection.account

@@ -55,3 +55,13 @@ actions = ["app.show-album('al-195308cfb6d233b94d9b')", "app.download-album('al-
 name = "offline"
 caption = "Offline Mode: only the music kept on the phone, and no network used"
 actions = ["app.go-offline-with('al-195308cfb6d233b94d9b')"]
+
+[[screenshots.shot]]
+name = "offline-settings"
+caption = "Download quality, networks, space limit and storage"
+actions = ["app.download-album('al-195308cfb6d233b94d9b')", "app.show-offline-settings('')"]
+
+[[screenshots.shot]]
+name = "downloaded-music"
+caption = "What is on the phone, and what each album frees"
+actions = ["app.download-album('al-195308cfb6d233b94d9b')", "app.show-offline-settings('list')"]

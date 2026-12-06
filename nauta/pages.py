@@ -6,6 +6,7 @@ from phosh_toolkit.router import OFFLINE
 
 from nauta import (actions, favourites, offline_button, playlist_edit, text,
                    widgets)
+from nauta.offline_store import ALBUM, PLAYLIST
 
 COVER = 200
 
@@ -63,10 +64,11 @@ class LoadingPage(Adw.NavigationPage):
 
 
 def header(window, cover_id, title, subtitle_widget, details, songs,
-           start=None, end=None, icon="folder-music-symbolic"):
+           start=None, end=None, icon="folder-music-symbolic", note=None):
     """Cover, title, artist, details and Play / Shuffle buttons, with
     `start` and `end` widgets in a row below them (like and download
-    buttons, "⋮" menu)."""
+    buttons, "⋮" menu) and a `note` under that (a download that waits for
+    space)."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     cover = widgets.Cover(size=COVER, icon=icon)
     cover.set_halign(Gtk.Align.CENTER)
@@ -101,6 +103,8 @@ def header(window, cover_id, title, subtitle_widget, details, songs,
             if widget is not None:
                 more.append(widget)
         box.append(more)
+    if note is not None:
+        box.append(note)
     box.play_button = play
     return box
 
@@ -137,7 +141,8 @@ class AlbumPage(LoadingPage):
         start.append(self.download)
         self.header = header(window, album.get("coverArt"), album.get("name") or "",
                              artist, text.album_details(album), songs,
-                             start, self.menu)
+                             start, self.menu,
+                             note=offline_button.space_note(window, ALBUM, album["id"]))
         body.append(self.header)
         if songs:
             self.list = widgets.song_list(
@@ -204,7 +209,9 @@ class PlaylistPage(LoadingPage):
         self.download = offline_button.playlist_button(window, playlist, songs)
         body.append(header(window, playlist.get("coverArt"),
                            playlist.get("name") or "", None, details, songs,
-                           start=self.download, end=self.menu))
+                           start=self.download, end=self.menu,
+                           note=offline_button.space_note(
+                               window, PLAYLIST, playlist["id"])))
         if songs:
             song_extras = []
             if self.editable:

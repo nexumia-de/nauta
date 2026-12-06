@@ -4,6 +4,7 @@ from gi.repository import Adw, Gtk
 from phosh_toolkit.router import OFFLINE
 
 from nauta import actions, offline_button, text, widgets
+from nauta.offline_store import LIKED, LIKED_ID
 from nauta.pages import LoadingPage, header, page
 
 
@@ -61,7 +62,8 @@ class LikedPage(LoadingPage):
                            f"{text.songs(len(songs))} · {text.total(total)}", songs,
                            start=None if self.window.reader.phone(self.only_downloaded)
                            else offline_button.liked_button(window, found),
-                           icon="starred-symbolic"))
+                           icon="starred-symbolic",
+                           note=offline_button.space_note(window, LIKED, LIKED_ID)))
         if songs:
             self.list = widgets.song_list(
                 songs, lambda i: window.player.play(songs, i), covers=window.covers,

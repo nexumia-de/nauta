@@ -1,0 +1,127 @@
+"""The jobs of the download engine for the songs the index wants
+(docs/offline.md): what to ask the server for, in which format, and the
+files to delete when a song goes. A mixin of `nauta.offline.Offline`,
+which holds the engine (`downloader`), the index (`store`), the request
+source and the connection."""
+import logging
+import os
+import threading
+
+from gi.repository import GLib
+from phosh_toolkit.download_queue import Job
+
+from nauta import offline_quality
+from nauta.offline_store import entry_targets
+
+log = logging.getLogger("nauta.offline")
+
+
+class Jobs:
+    def _enqueue(self, song_ids):
+        for song_id in song_ids:
+            entry = self.store.songs.get(song_id)
+            if entry is None:
+                continue
+            quality = offline_quality.lookup(entry.get("quality"))
+            if quality.converted:
+                if not self._plan(song_id, quality):
+                    # The format is not known yet: a job for the quality
+                    # before would only fetch a file that is thrown away.
+                    self.downloader.cancel(song_id)
+                    continue
+                size, resumable = None, False
+                codec = "opus" if entry["ext"] == "opus" else "mp3"
+                self._source.formats[song_id] = (codec, quality.bitrate)
+            else:
+                size, resumable = entry["size"] or None, True
+                self._source.formats.pop(song_id, None)
+            job = Job(song_id, self.store.target(song_id), size=size,
+                      estimate=quality.estimate(entry.get("duration")) or None,
+                      resumable=resumable)
+            queued = self.downloader.get(song_id)
+            if queued is not None and (queued.target, queued.size) != \
+                    (job.target, job.size):
+                # The server replaced the file while the old one waited,
+                # or the quality changed.
+                self.downloader.cancel(song_id)
+            try:
+                self.downloader.add(job)
+            except ValueError as e:
+                log.warning("download %s: %s", song_id, e)
+        self._unlink_stale()
+
+    def _plan(self, song_id, quality):
+        """Whether the format of a conversion is known; if not, ask the
+        server once (on a thread) and queue again when it answered."""
+        entry = self.store.songs[song_id]
+        if entry.get("ext"):
+            return True
+        if self._codec is None:
+            if not self._probing and self.downloader.allowed:
+                self._probing = True
+                threading.Thread(
+                    target=self._probe, args=(song_id, quality.bitrate),
+                    daemon=True, name="download-format").start()
+            return False
+        self.store.plan(song_id, self._codec)
+        return True
+
+    def _probe(self, song_id, bitrate):
+        try:
+            codec = self._source.probe(song_id, bitrate)
+        except Exception as e:      # the next sync asks again
+            log.info("download format: %s", e)
+            codec = None
+        GLib.idle_add(self._probed, codec)
+
+    def _probed(self, codec):
+        self._probing = False
+        if self._closed:
+            return GLib.SOURCE_REMOVE
+        if codec is None:
+            # Ask again later, with growing pauses.
+            wait = min(30 * 2 ** self._probe_failures, 600)
+            self._probe_failures += 1
+            GLib.timeout_add_seconds(wait, self._probe_again)
+        else:
+            self._probe_failures = 0
+            self._codec = codec
+            self._resume_queue()
+        return GLib.SOURCE_REMOVE
+
+    def _probe_again(self):
+        if not self._closed:
+            self._resume_queue()
+        return GLib.SOURCE_REMOVE
+
+    def _resume_queue(self):
+        """Queue what the index wants and the queue does not have; drop
+        queued jobs nobody wants (also those of songs that are complete
+        again: Download Again was undone)."""
+        for job in self.downloader.jobs():
+            entry = self.store.songs.get(job.id)
+            if entry is None or entry["done"]:
+                self.downloader.cancel(job.id)
+        self._enqueue(self.store.unfinished())
+
+    def _discard(self, dropped):
+        """Delete the files of songs no collection holds."""
+        for song_id, entry in dropped.items():
+            self.downloader.cancel(song_id)
+            self._source.formats.pop(song_id, None)
+            for target in entry_targets(song_id, entry):
+                unlink(self.root / target)
+        self.extras.discard(dropped)
+
+    def _unlink_stale(self):
+        """Delete the files the index has left behind."""
+        for target in self.store.take_stale():
+            unlink(self.root / target)
+
+
+def unlink(path):
+    """Delete a file that may be gone."""
+    try:
+        os.unlink(path)
+    except OSError:
+        pass

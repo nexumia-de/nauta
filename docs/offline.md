@@ -1,10 +1,10 @@
 ---
 type: Concept
 title: Offline listening
-description: Albums, playlists and Liked Songs kept on the phone - what Download does, where the files and the index are, how collections are kept in sync, which network downloads use, what the server is asked for, and what the later offline issues add.
+description: Albums, playlists and Liked Songs kept on the phone - what Download does, where the files and the index are, how collections are kept in sync, the download settings (quality, networks, space limit, storage, Remove All), what the server is asked for, and what the later offline issues add.
 tags: [offline, downloads, sync, storage, navidrome, shared-code]
 resource: ../nauta/offline.py
-generated: { by: claude-code/2.1.332, at: 2026-12-02T04:00:00Z }
+generated: { by: claude-code/2.1.332, at: 2026-12-06T12:00:00Z }
 sources:
   - id: nauta-53
     resource: https://github.com/nexumia-de/nauta/issues/53
@@ -15,6 +15,9 @@ sources:
   - id: nauta-56
     resource: https://github.com/nexumia-de/nauta/issues/56
     title: Nauta, Offline mode - Downloaded filter, offline switch and playing without the server
+  - id: nauta-55
+    resource: https://github.com/nexumia-de/nauta/issues/55
+    title: Nauta, download settings and storage (quality, mobile data, space limit, remove all)
   - id: nd-stream
     resource: https://github.com/navidrome/navidrome/blob/c18b046/server/subsonic/stream.go
     title: Navidrome server/subsonic/stream.go (Stream, Download), main at c18b046 (2026-12-02)
@@ -41,15 +44,16 @@ Decisions (owner, delegated 2026-11-30, in nexumia-de/nauta#53)[^nauta-53]:
 
 | | |
 |---|---|
-| Quality | Original (`download`, `format=raw`); presets come with #55 |
-| Network | Wi-Fi only (not metered); `Account.download_on` is `wifi`, `home` or `any`; the preference comes with #55 |
+| Quality | Original (`download`, `format=raw`) unless the user picks a preset ([settings](#download-settings-55)) |
+| Network | Wi-Fi only (not metered) unless the user allows mobile data or restricts to home |
 | Collections | Album, playlist, Liked Songs; no single songs |
-| Space | A download never starts when it would leave less than 500 MB free (the engine's `RESERVE`); no limit; used space and Remove All come with #55 |
+| Space | A download never starts when it would leave less than 500 MB free (the engine's `RESERVE`); no limit unless the user sets one |
 
-What is **not** here yet, by issue: preferences and storage (#55), smart
-downloads (#58). Done: plays and likes made offline (#57,
-[outbox](outbox.md)); the Downloaded filter, Offline Mode and pages from
-the phone (#56, [below](#offline-mode-and-the-phone-as-library)).
+What is **not** here yet, by issue: smart downloads (#58; its row in
+the storage list comes with it). Done: plays and likes made offline
+(#57, [outbox](outbox.md)); the download settings (#55,
+[below](#download-settings-55)); the Downloaded filter, Offline Mode and
+pages from the phone (#56, [below](#offline-mode-and-the-phone-as-library)).
 
 # Where things are
 
@@ -60,8 +64,8 @@ another user or server has its own directory.
 
 | Path | Content |
 |---|---|
-| `offline.json` | The index: collections (kind, id, name, song ids, playlist `changed` time) and songs (suffix, size, cover id, `done`) |
-| `songs/<sha256 of the song id>.<suffix>` | The file, complete (written as `*.part` and renamed by the engine) |
+| `offline.json` | The index: collections (kind, id, name, song ids, playlist `changed` time) and songs (the server's suffix, size and duration, cover id, `done`, and the quality, format and size of the file on the phone) |
+| `songs/<sha256 of the song id>.<suffix>` | The file, complete (written as `*.part` and renamed by the engine); a conversion is named from the id, the quality and the original's size, with `.opus` or `.mp3` |
 | `collections/<hash>.json` | The page data of a collection (the album with `song`, the playlist with `entry`, Liked Songs as `song`/`album`/`artist`), including the songs' ReplayGain fields, for #56 |
 | `covers/<hash>.png` | The cover once per cover id, 400 px |
 | `lyrics/<hash>.json` | `getLyricsBySongId`'s `structuredLyrics`; an empty file where the server has none |
@@ -76,6 +80,9 @@ carry their own tags, so ReplayGain works as when streaming
 | Module | Job |
 |---|---|
 | `offline_store` | The index: reference counts, snapshots, undo, stray files. Pure |
+| `offline_entries` | Where an entry's file is (also in another quality), what it takes, what a removal or a change of quality keeps for undo. Pure |
+| `offline_requality` | The index's sizes (what a collection frees) and Download Again with undo. Pure; a mixin of the store |
+| `offline_quality` | The quality presets and the space limits. Pure |
 | `offline_extras` | Cover and lyrics saved with each finished song, one song at a time |
 | `offline_sync` | What the server says a collection holds now (`Fresh`, `fetch`). Blocking |
 | `offline_updates` | `Updates`: one sync at a time, collection after collection; a sync asked for meanwhile follows with its kinds |
@@ -85,12 +92,67 @@ carry their own tags, so ReplayGain works as when streaming
 | `quiet` | Offline Mode for a router: no request at all |
 | `stored` | The library as the phone holds it (the calls of `api.Subsonic`) |
 | `reader` | Where a page reads: server or phone |
+| `offline_jobs` | A mixin of `Offline`: the engine's jobs for the songs the index wants, the conversion's format, files to delete |
+| `offline_manage` | A mixin of `Offline`: quality, space limit, storage figures, Download Again, Remove All, pause and retry |
+| `offline_button` | The Download button, the line that says how much room is missing, and the song row mark |
+| `offline_preferences` | Preferences → Offline and its Undo toasts |
+| `offline_list` | The list of downloaded music (reached from the storage row) |
 
 The engine is `phosh_toolkit`'s `Downloader`
 ([downloads](../../phosh-toolkit/docs/downloads.md)): two songs at a
 time, saved queue, resume with `Range`, retry with backoff, room check.
 It never sees an address or credentials: `offline_fetch.Source.open`
 makes the request through the account's connection.
+
+# Download settings (#55)
+
+Preferences → **Offline** (`offline_preferences.py`)[^nauta-55]:
+
+- **Download Quality**, separate from the streaming qualities: *Original*
+  (the default), *Very High* (Opus 256 kbit/s, about 115 MB per hour),
+  *High* (Opus 160, about 72 MB) and *Normal* (Opus 96, about 43 MB); the
+  subtitle names the size per hour. The server converts
+  (`download?format=opus&bitrate=…`). Where it has no Opus transcoding
+  (the first conversion is a request that only reads the answer's
+  `Content-Type`, `ogg` or `opus` or not), the same bitrate is asked as
+  `mp3`. A conversion is saved as `songs/<hash of id, quality and the
+  original's size>.opus` (or `.mp3`): another quality is another file, and
+  a song the server replaced is not mistaken for a complete file (the
+  server announces no length for a conversion, so the engine's `Job.size`
+  is none, `resumable` is false and `estimate` is bitrate × duration).
+- A new quality applies to songs that are not downloaded yet. For the
+  finished ones a toast offers **Download Again**, which then says
+  "Downloading again" with Undo: the old files stay and play until each
+  new file is complete *and* the toast is gone (`Store.requalify`,
+  `Store.revert`, `Store.release_old`; the index keeps the old file's facts
+  in the entry's `old`). A restart ends the undo and removes the old files.
+- **Download Using Mobile Data** (off) and **Only at Home** are two
+  switches that set `Account.download_on` (`wifi`, `any`, `home`); *Only
+  at Home* wins and greys the other out. Mobile data means a metered
+  network ([Network](#network)).
+- **Space Limit**: no limit, 1, 2, 4, 8 or 16 GB (decimal, like the disk's
+  own figures), `Account.download_limit`; the engine's `limit` counts
+  everything the account's downloads keep (covers and lyrics too) and
+  never leaves less than 500 MB of the disk free. A collection that would
+  pass the limit is downloaded as far as it fits; the rest fails with
+  kind `space`, shown as "Waiting for space, 120 MB missing" on the
+  button, the collection's page and the list. Raising the limit, removing
+  a collection or tapping Retry queues them again (`retry_space`).
+- **Storage**: downloads, cache and free space with a bar each (their
+  share of the disk). The Downloads row opens the list. Smart downloads
+  get their row with #58.
+- **Remove All Downloads**: acts at once with an Undo toast ("Removed all
+  downloads"); the files go when the toast is gone, also when the dialog
+  closes.
+- **Downloaded Music** (`offline_list.py`): *In Progress* (downloading,
+  waiting for a network, paused, waiting for space or failing with the
+  reason, a progress bar, pause or resume, retry) and *Downloaded* with
+  the size removing the collection would free (songs another
+  collection holds do not count), sorted by size or by name, and a
+  button that removes a collection with an Undo toast. Pause, resume and
+  retry act on the songs of one collection; a sync or a network that comes
+  back retries failed songs but leaves paused ones paused
+  (`retry_unpaused`).
 
 # What the server is asked
 
@@ -108,8 +170,10 @@ makes the request through the account's connection.
   `stream` is an error too (a song gone, a changed password), never
   the song's file.
 - Converted formats (`format=opus&bitrate=…`, answered without `Range`
-  and with an estimated length) come with the quality setting (#55); the
-  engine's `Job.resumable=False` and `estimate` are for them.
+  and with an estimated length) are the quality presets
+  ([settings](#download-settings-55)); the engine's `Job.resumable=False`
+  and `estimate` are for them. Where `download` is off, the same
+  conversion comes from `stream?format=…&maxBitRate=…`.
 - Per song once it is on the phone: `getCoverArt` (400 px) and
   `getLyricsBySongId`, one song at a time so the pages' calls are not
   held up.
@@ -248,6 +312,14 @@ then switches it on (shot `offline`).
   rows, the Downloaded toggle, the banner of a lost connection, the
   artist page; `tests/test_player.py`: skipping songs and the restored
   queue offline.
+- `tests/test_offline_settings.py`: converted files (Opus, the MP3
+  fallback, `stream`), Download Again with Undo and after a restart,
+  songs waiting for space and following a higher limit or a removal,
+  what removing a collection frees, storage figures, Remove All with
+  Undo, pause and retry, and the index functions.
+- `tests/test_offline_settings_ui.py`: the switches, the quality and the
+  limit being saved, the toasts, the list (sorting, removing, progress)
+  and the note on an album that does not fit.
 - `tests/test_offline_ui.py`, `tests/test_player.py`: the button, the
   marks, playing from the file, signing out, row marks letting go of
   the manager (rows are removed, never destroyed: the marks follow
@@ -267,8 +339,21 @@ then switches it on (shot `offline`).
   the lock-screen controls ([owner checks](owner-checks.md#offline-mode-on-the-phone-56));
   the real Navidrome's data in the page snapshots (the demo's shapes were
   used).
+- Converted downloads against a real Navidrome ([owner
+  checks](owner-checks.md#download-settings-55)): the `Content-Type` of an
+  Opus conversion (`audio/ogg` in the source,
+  [Subsonic API](subsonic-api.md); the probe reads `ogg` or `opus`). The
+  probe asks for one song: where the server has no Opus and that song's
+  original is itself Ogg, the probe reads `ogg` and the songs are saved
+  as `.opus` though the server sends their originals. Whether a converted file
+  carries the tags (ReplayGain falls back to the stored
+  `replayGain` of the song's metadata if not), and that a conversion
+  cut short by a broken connection is not kept as a complete file (a
+  body without a length: toolkit [downloads](../../phosh-toolkit/docs/downloads.md)
+  lists it as not verified). The demo imitates the answers.
 
 [^nauta-53]: https://github.com/nexumia-de/nauta/issues/53#issuecomment-7279157929
 [^nauta-54]: https://github.com/nexumia-de/nauta/issues/54
+[^nauta-55]: https://github.com/nexumia-de/nauta/issues/55
 [^nd-stream]: Navidrome server/subsonic/stream.go
 [^nd-media-streamer]: Navidrome core/stream/media_streamer.go

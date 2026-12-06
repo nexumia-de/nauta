@@ -5,26 +5,26 @@ server and tells the pages what is there. The engine and the index know
 no GTK widgets; this class joins them to the connection and the main
 loop."""
 import logging
-import os
 from pathlib import Path
 
 from gi.repository import Gio, GLib, GObject
 from phosh_toolkit import download_network, download_storage, route
-from phosh_toolkit.download_queue import DONE, FAILED, RUNNING, Job
+from phosh_toolkit.download_fetch import SPACE
+from phosh_toolkit.download_queue import DONE, FAILED, PAUSED, RUNNING
 from phosh_toolkit.downloads import Downloader
 from phosh_toolkit.http import AUTH
 
-from nauta import settings
+from nauta import offline_quality, settings
 from nauta.offline_extras import Extras
 from nauta.offline_fetch import Source
-from nauta.offline_store import LIKED, LIKED_ID, Store, target_for
+from nauta.offline_jobs import Jobs, unlink
+from nauta.offline_manage import (FAILING, FINISHED, FULL, NONE, PAUSE, WAITING,  # noqa: F401
+                                  WORKING, Manage)
+from nauta.offline_store import LIKED, LIKED_ID, Store
 from nauta.offline_updates import Updates
 
 log = logging.getLogger("nauta.offline")
 
-# Download states of a collection, for the Download button.
-NONE, WORKING, WAITING, FAILING, FINISHED = (
-    "none", "working", "waiting", "failed", "done")
 # Seconds between two syncs while the app runs.
 SYNC_EVERY = 6 * 60 * 60
 # Songs are fetched this many at a time.
@@ -44,7 +44,7 @@ def connection_root(connection):
                 or account_root(connection.account))
 
 
-class Offline(GObject.Object):
+class Offline(Manage, Jobs, GObject.Object):
     """Signals: "changed" when a song finished, a collection was added,
     removed or brought up to date, or the network condition moved;
     "problem" (message) for something the user should read once."""
@@ -65,6 +65,12 @@ class Offline(GObject.Object):
             notify=lambda job: GLib.idle_add(self._on_job, job),
             workers=WORKERS)
         self._change_pending = False
+        # The change of quality the user may still undo, see Manage.
+        self._again = None
+        # "opus" or "mp3" once the server was asked what it converts to.
+        self._codec = None
+        self._probing = False
+        self._probe_failures = 0
         # What WAITING waits for, for the Download button.
         self.waiting_for = "Waiting for Wi-Fi"
         self._synced_once = False
@@ -75,10 +81,15 @@ class Offline(GObject.Object):
                                self._synced)
         self._handlers = []
         self._timer = 0
+        self.downloader.limit = offline_quality.limit_bytes(
+            connection.account.download_limit)
         if self.store.readable:
             # Not after a broken index: the files may still be wanted.
             for stray in self.store.stray_files():
-                _unlink(stray)
+                unlink(stray)
+        # A change of quality can't be undone after a restart.
+        self.store.release_old()
+        self._unlink_stale()
         self._resume_queue()
         self.downloader.start()
         self._connect(connection, "state-changed", lambda *_: self.update_network())
@@ -129,10 +140,15 @@ class Offline(GObject.Object):
         if done == total:
             return FINISHED, done, total
         mine = set(self.store.get(kind, item_id)["songs"])
+        jobs = [job for job in self.downloader.jobs() if job.id in mine]
+        failed = [job for job in jobs if job.state == FAILED]
         if self.downloader.blocked is not None or any(
-                job.state == FAILED and job.id in mine
-                for job in self.downloader.jobs()):
+                job.error != SPACE for job in failed):
             return FAILING, done, total
+        if failed:
+            return FULL, done, total
+        if jobs and all(job.state == PAUSED for job in jobs):
+            return PAUSE, done, total
         if not self.downloader.allowed:
             return WAITING, done, total
         return WORKING, done, total
@@ -142,7 +158,8 @@ class Offline(GObject.Object):
     def download(self, kind, item_id, fresh):
         """Keep a collection on the phone; `fresh` is offline_sync.Fresh."""
         wanted, dropped = self.store.set_collection(
-            kind, item_id, fresh.name, fresh.songs, fresh.changed, fresh.snapshot)
+            kind, item_id, fresh.name, fresh.songs, fresh.changed, fresh.snapshot,
+            self.quality.key)
         self._discard(dropped)
         self._enqueue(wanted)
         self.emit("changed")
@@ -166,6 +183,7 @@ class Offline(GObject.Object):
         """The user can no longer undo: delete the files nobody holds."""
         self._discard({i: e for i, e in removal.dropped.items()
                        if i not in self.store.songs})
+        self.retry_space()
 
     # --- keeping up to date -------------------------------------------
 
@@ -177,8 +195,8 @@ class Offline(GObject.Object):
             self.updates.sync(kinds)
 
     def _synced(self):
-        self.downloader.resume()
         self._resume_queue()
+        self.retry_unpaused()
         self.extras.add_missing()
 
     def _apply(self, record, fresh):
@@ -186,7 +204,7 @@ class Offline(GObject.Object):
             return      # removed while the answer was on its way
         wanted, dropped = self.store.set_collection(
             record["kind"], record["id"], fresh.name, fresh.songs, fresh.changed,
-            fresh.snapshot)
+            fresh.snapshot, self.quality.key)
         self._discard(dropped)
         self._enqueue(wanted)
         self.emit("changed")
@@ -238,38 +256,6 @@ class Offline(GObject.Object):
 
     # --- engine ---------------------------------------------------------
 
-    def _enqueue(self, song_ids):
-        for song_id in song_ids:
-            entry = self.store.songs.get(song_id)
-            if entry is None:
-                continue
-            job = Job(song_id, self.store.target(song_id),
-                      size=entry["size"] or None)
-            queued = self.downloader.get(song_id)
-            if queued is not None and (queued.target, queued.size) != \
-                    (job.target, job.size):
-                # The server replaced the file while the old one waited.
-                self.downloader.cancel(song_id)
-            try:
-                self.downloader.add(job)
-            except ValueError as e:
-                log.warning("download %s: %s", song_id, e)
-
-    def _resume_queue(self):
-        """Queue what the index wants and the queue does not have; drop
-        queued jobs nobody wants."""
-        for job in self.downloader.jobs():
-            if job.id not in self.store.songs:
-                self.downloader.cancel(job.id)
-        self._enqueue(self.store.unfinished())
-
-    def _discard(self, dropped):
-        """Delete the files of songs no collection holds."""
-        for song_id, entry in dropped.items():
-            self.downloader.cancel(song_id)
-            _unlink(self.root / target_for(song_id, entry["suffix"]))
-        self.extras.discard(dropped)
-
     def _on_job(self, job):
         if self._closed:
             return GLib.SOURCE_REMOVE
@@ -282,9 +268,12 @@ class Offline(GObject.Object):
             if entry is None or job.target != self.store.target(job.id):
                 # Nobody wants it, or the server replaced the song with
                 # another format while this file finished.
-                _unlink(self.root / job.target)
-            elif job.size == (entry["size"] or None) and self.store.finish(job.id):
+                unlink(self.root / job.target)
+            elif job.size == ((entry["size"] or None) if job.resumable else None) \
+                    and self.store.finish(job.id, job.done,
+                                          keep_old=self._again is not None):
                 self.extras.add(job.id)
+                self._unlink_stale()
         blocked = self.downloader.blocked
         if blocked is not None and not self._block_reported:
             self._block_reported = True
@@ -310,10 +299,3 @@ class Offline(GObject.Object):
         GLib.idle_add(self.emit, "problem",
                       "The server doesn't allow downloads. Songs are saved "
                       "through streaming instead.")
-
-
-def _unlink(path):
-    try:
-        os.unlink(path)
-    except OSError:
-        pass

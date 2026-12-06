@@ -81,12 +81,15 @@ class Application(Adw.Application):
         # and Playlists (2); show-album, play-album, download-album and
         # go-offline-with take an album id,
         # show-artist an artist id; find-music-for searches new music for
-        # a query.
+        # a query; show-offline-settings opens Preferences → Offline, with
+        # "list" the list of downloaded music.
         for name, kind, callback in (("show-view", "i", self._on_show_view),
                                      ("find-music-for", "s", self._on_find_music_for),
                                      ("show-album", "s", self._on_show_album),
                                      ("show-artist", "s", self._on_show_artist),
                                      ("download-album", "s", self._on_download_album),
+                                     ("show-offline-settings", "s",
+                                      self._on_show_offline_settings),
                                      ("play-album", "s", self._on_play_album),
                                      ("go-offline-with", "s", self._on_go_offline_with)):
             action = Gio.SimpleAction.new(name, GLib.VariantType(kind))
@@ -244,6 +247,14 @@ class Application(Adw.Application):
         if window and window.connection.signed_in:
             from nauta.preferences import PreferencesDialog
             PreferencesDialog(window).present(window)
+
+    def _on_show_offline_settings(self, action, where):
+        window = self._window()
+        if window and window.connection.signed_in:
+            from nauta.preferences import PreferencesDialog
+            dialog = PreferencesDialog(window)
+            dialog.show_offline(where.unpack() == "list")
+            dialog.present(window)
 
     def _on_about(self, *_):
         from phosh_toolkit import feedback
