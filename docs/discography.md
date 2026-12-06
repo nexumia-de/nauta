@@ -4,7 +4,7 @@ title: Artist discography (albums, singles and EPs)
 description: How the artist page shows the artist's whole discography from MusicBrainz like streaming apps do, marks what the library has, plays a single's song from the album that holds it, and downloads missing releases through the user's MeTube.
 tags: [discography, artist, musicbrainz, cover-art-archive, downloads, library]
 resource: ../nauta/discography_view.py
-generated: { by: claude-code/2.1.337, at: 2026-12-06T20:00:00Z }
+generated: { by: claude-code/2.1.337, at: 2026-12-06T21:30:00Z }
 sources:
   - id: mb-ws2
     resource: https://musicbrainz.org/doc/MusicBrainz_API
@@ -15,6 +15,9 @@ sources:
   - id: caa
     resource: https://musicbrainz.org/doc/Cover_Art_Archive/API
     title: Cover Art Archive API - /release-group/<mbid>/front-250 and front-500
+  - id: mb-licence
+    resource: https://musicbrainz.org/doc/About/Data_License
+    title: MusicBrainz data licence - core data CC0, cover art from the Cover Art Archive (read 2026-12-06)
   - id: navidrome-mbid
     resource: https://github.com/navidrome/navidrome/tree/master/server/subsonic
     title: Navidrome Subsonic responses - a song's musicBrainzId is its MusicBrainz recording id
@@ -63,7 +66,10 @@ with their songs (`getAlbum`). A release's track is in the library when:
   Brackets naming an edition or a featured artist (`Deluxe`, `Remastered`,
   `feat.`, …) and punctuation are ignored; "(Acoustic)" is kept.
 
-An album release is the library album of the same title. A single counts
+An album release is the library album of the same title. A single or EP
+is that only when the artist has no album release of the same title: a
+title-track single ("Low Tide" next to the album "Low Tide") has other
+songs (B-sides) and opens its own release page, not the album. A single counts
 as "In Library" when its title song is there, wherever it is. Library
 albums that are no release (own compilations, an "Einzeltitel" folder,
 albums MusicBrainz doesn't know) stay under Albums with "In Library".
@@ -90,7 +96,21 @@ album's file.
 Offline, in Offline Mode (nothing is sent: `MusicBrainz.quiet`,
 [offline](offline.md#offline-mode-and-the-phone-as-library)), when
 MusicBrainz is unreachable or doesn't know the artist, the section stays
-as before: heading **Albums** with the library albums.
+as before: heading **Albums** with the library albums and their year.
+Next to releases a library album says "<year> • In Library".
+
+The library albums' songs (`getAlbum` per album) and the MusicBrainz
+answers are fetched at the same time; the discography appears once both
+are there.
+
+## Licences
+
+The discography uses MusicBrainz core data (artists, release groups,
+releases, recordings, track lists), which is CC0 [^mb-licence]: no
+attribution is required. Covers come from the Cover Art Archive; the
+images belong to their rights holders and are shown, not stored beyond
+the cache. The About dialog credits both under **Discography**, as the
+firm's licensing rule asks for data sources.
 
 ## Hosts
 
@@ -107,4 +127,7 @@ the demo YouTube Music finds), the single "Beacon" whose song is on
 "Low Tide" songs of `library.json` carry recording ids. Tests:
 `tests/test_discography.py` (client and matching) and
 `tests/test_discography_ui.py` (tabs, release page, play from the album,
-download through the demo MeTube).
+download through the demo MeTube). An autouse fixture in
+`tests/conftest.py` points the real client at an address where nothing
+listens, so a window made without the stand-in (`test_ui.py` opens an
+artist page) never asks musicbrainz.org.

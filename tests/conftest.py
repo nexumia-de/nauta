@@ -29,6 +29,16 @@ def xdg(tmp_path, monkeypatch):
     keyring.DOWNLOADS.forget_memory()
 
 
+@pytest.fixture(autouse=True)
+def no_musicbrainz(monkeypatch):
+    """Tests never ask the real MusicBrainz or Cover Art Archive: a
+    window made without the demo stand-in (an artist page in test_ui.py)
+    gets an address where nothing listens, as offline."""
+    from nauta import musicbrainz
+    monkeypatch.setattr(musicbrainz, "BASE_URL", "http://127.0.0.1:9/ws/2")
+    monkeypatch.setattr(musicbrainz, "COVER_URL", "http://127.0.0.1:9")
+
+
 @pytest.fixture
 def demo():
     server = DemoServer(DEMO).start()
