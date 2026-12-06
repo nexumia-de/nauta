@@ -144,3 +144,39 @@ def test_download_a_missing_album_through_metube(app, demo, mb_server, metube,
         assert not release.download_button.get_sensitive()
     finally:
         window.destroy()
+
+
+def test_offline_mode_sends_nothing_from_the_release_page(app, demo, mb_server, metube,
+                                                          youtube_music, monkeypatch):
+    from nauta.release import ReleasePage
+    dl_store = settings.DownloadStore()
+    dl_account = dl_store.load()
+    dl_account.remote_url = metube.url
+    dl_store.save(dl_account)
+    dl = downloads.Downloads(dl_store, watch=False)
+    asked = []
+    monkeypatch.setattr(dl.youtube_music, "search", lambda *a: asked.append(a))
+    window = make_window(app, demo, mb_server, monkeypatch, dl)
+    try:
+        page, section = open_discography(window)
+        flow = section.body.get_last_child()
+        flow.emit("child-activated", flow.get_child_at_index(1))   # Saltwater Letters
+        release = visible(window)
+        assert isinstance(release, ReleasePage)
+        run_until(lambda: release.stack.get_visible_child_name() == "content")
+        window.set_offline_mode(True)
+        assert window.musicbrainz.quiet
+        mb_server.requests.clear()
+        release.download_button.emit("clicked")
+        run_until(lambda: any("Can't search YouTube Music" in t
+                              for t in window.toasts_seen))
+        assert asked == []
+        assert release.download_button.get_sensitive()
+        # Covers of releases: refused, not remembered as missing.
+        got = []
+        window.release_covers.load("mb:rg-beacon", 96, got.append)
+        run_until(lambda: got)
+        assert got == [None] and "rg-beacon-250" not in window.release_covers._missing
+        assert mb_server.requests == []
+    finally:
+        window.destroy()

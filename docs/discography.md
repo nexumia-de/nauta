@@ -87,8 +87,10 @@ album's file.
 
 ## Without MusicBrainz
 
-Offline, when MusicBrainz is unreachable or doesn't know the artist, the
-section stays as before: heading **Albums** with the library albums.
+Offline, in Offline Mode (nothing is sent: `MusicBrainz.quiet`,
+[offline](offline.md#offline-mode-and-the-phone-as-library)), when
+MusicBrainz is unreachable or doesn't know the artist, the section stays
+as before: heading **Albums** with the library albums.
 
 ## Hosts
 

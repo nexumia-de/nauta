@@ -9,6 +9,16 @@ from nauta.pages import LoadingPage, label, page
 
 # Popular songs shown.
 TOP = 5
+NOT_OFFLINE = "Not available offline"
+
+
+def unavailable(title):
+    """A row that says a part of the page needs the server."""
+    box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, sensitive=False,
+                      tooltip_text=NOT_OFFLINE)
+    box.add_css_class("boxed-list")
+    box.append(Adw.ActionRow(title=title, subtitle=NOT_OFFLINE))
+    return box
 
 
 class ArtistPage(LoadingPage):
@@ -17,8 +27,7 @@ class ArtistPage(LoadingPage):
         super().__init__(window, artist.get("name") or "Artist")
 
     def fetch(self):
-        conn = self.window.connection
-        conn.call(conn.api.artist, self._on_artist, self.artist["id"])
+        self.window.read("artist", self.latest(self._on_artist), self.artist["id"])
 
     def _on_artist(self, artist, error):
         """Then the popular songs and similar artists; a server without
@@ -27,6 +36,10 @@ class ArtistPage(LoadingPage):
         if error is not None:
             self.loaded(None, error)
             return
+        if self.window.reader.phone():
+            # Popular songs, radio and similar artists need the server.
+            self.loaded((artist, None, None), None)
+            return
         conn = self.window.connection
         extra = {}
 
@@ -34,6 +47,7 @@ class ArtistPage(LoadingPage):
             extra[key] = result if error is None else []
             if len(extra) == 2:
                 self.loaded((artist, extra["top"], extra["info"]), None)
+        got = self.latest(got)
         conn.call(conn.api.top_songs, lambda r, e: got("top", r, e),
                   artist.get("name") or "", TOP)
         conn.call(conn.api.artist_info, lambda r, e: got("info", r, e),
@@ -41,6 +55,7 @@ class ArtistPage(LoadingPage):
 
     def build(self, result):
         artist, top, info = result
+        offline = top is None
         self.artist = artist
         self.set_title(artist.get("name") or "Artist")
         window = self.window
@@ -59,9 +74,14 @@ class ArtistPage(LoadingPage):
         self.radio.connect("clicked", lambda b: actions.start_radio(
             window, artist["id"]))
         buttons.append(self.radio)
+        if offline:
+            self.radio.set_sensitive(False)
+            self.radio.set_tooltip_text(NOT_OFFLINE)
         body.append(buttons)
         self.top = top
-        if top:
+        if offline:
+            body.append(widgets.section("Popular", unavailable("Popular Songs")))
+        elif top:
             body.append(widgets.section("Popular", widgets.song_list(
                 top, lambda i: window.player.play(top, i), covers=window.covers,
                 actions=actions.SongActions(window))))
@@ -72,7 +92,10 @@ class ArtistPage(LoadingPage):
         similar = (info or {}).get("similarArtist") or []
         self.similar = similar
         self.similar_rows = []
-        if similar:
+        if offline:
+            body.append(widgets.section("Fans Also Like",
+                                        unavailable("Similar Artists")))
+        elif similar:
             box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
             box.add_css_class("boxed-list")
             for other in similar:

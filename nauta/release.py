@@ -10,6 +10,7 @@ from phosh_toolkit.connection_form import describe_error
 from nauta import actions, text, widgets
 from nauta.discography import songs_of, title_key
 from nauta.discography_view import PREFIX
+from nauta.metube import YOUTUBE_MUSIC
 from nauta.musicbrainz import norm
 from nauta.pages import header, label, page
 from nauta.ytmusic import ALBUMS
@@ -63,7 +64,8 @@ def download(window, button, artist, release):
             failed(f"“{title}” has no songs on YouTube Music")
             return
         find.download(window, button, url, title, songs, label="Downloading")
-    tasks.run(downloads.youtube_music.search, found, query, ALBUMS)
+    # Through Downloads: nothing is sent in Offline Mode.
+    downloads.search(query, YOUTUBE_MUSIC, ALBUMS, found)
 
 
 def missing_row(track, number):

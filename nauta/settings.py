@@ -51,6 +51,9 @@ class Account:
     # (phosh_toolkit.download_network): "wifi" (not metered), "home" or
     # "any" (Preferences → Offline).
     download_on: str = "wifi"
+    # Offline Mode: no request at all, only downloads (docs/offline.md).
+    # Kept across restarts.
+    offline_mode: bool = False
     # Quality of downloaded songs (nauta.offline_quality) and the most
     # space downloads may take, in GB (0: none).
     download_quality: str = "original"
