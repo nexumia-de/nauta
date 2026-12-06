@@ -45,6 +45,13 @@ Every page is pushed onto one `AdwNavigationView`, so the swipe back
 closes it. The player bar sits below the navigation view, outside the
 pages, and hides on Now Playing.
 
+Pages that can be opened more than once (album, artist, playlist,
+release, Now Playing, Search, …) carry no navigation tag:
+`AdwNavigationView` refuses to push a page whose tag is already on the
+stack (only an `Adwaita-CRITICAL` on stderr), so with a fixed tag
+"Fans Also Like" on an artist page did nothing (#85). Only the root
+pages (`main`, `setup`, `sign-in`) keep one.
+
 Song rows: "⋮" (`view-more-symbolic`, flat) at the end; a long press
 or right click opens the same `GtkPopoverMenu`. Swiping a row right to
 left uncovers an icon on `.nauta-swipe` (accent background); see

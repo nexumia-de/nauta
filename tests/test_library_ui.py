@@ -297,6 +297,46 @@ def test_artist_page_popular_radio_and_similar(window):
     assert window.player.song["artistId"] != "ar-0cc9bd8a19dfe4c22d8f"
 
 
+def test_similar_artist_opens_from_an_artist_page(window):
+    """Issue #85: a row under Fans Also Like opens that artist although
+    an artist page is already on the stack."""
+    from nauta.artist import ArtistPage
+    window.show_artist({"id": "ar-0cc9bd8a19dfe4c22d8f", "name": "Harbour Lights"})
+    first = visible(window)
+    run_until(lambda: first.stack.get_visible_child_name() == "content")
+    rows = first.similar_rows
+    assert [r.get_title() for r in rows] == ["The Copper Gulls", "Juniper Vale"]
+    rows[0].activate()
+    second = visible(window)
+    assert isinstance(second, ArtistPage) and second is not first
+    run_until(lambda: second.stack.get_visible_child_name() == "content")
+    assert second.artist["name"] == "The Copper Gulls"
+    # And back again, a third artist page on the same stack.
+    second.similar_rows[0].activate()
+    assert visible(window) not in (first, second)
+
+
+def test_pages_of_one_kind_open_twice(window):
+    """Album, artist, album again; Now Playing, then again from a page
+    opened above it: no page carries a tag AdwNavigationView would
+    refuse as a duplicate (#85)."""
+    from nauta.nowplaying import NowPlayingPage
+    from nauta.pages import AlbumPage
+    first = open_album(window)
+    window.show_artist({"id": first.album["artistId"]})
+    window.show_album({"id": ALBUM})
+    second = visible(window)
+    assert isinstance(second, AlbumPage) and second is not first
+    window.player.play(first.album["song"], 0)
+    window.show_now_playing()
+    playing = visible(window)
+    assert isinstance(playing, NowPlayingPage)
+    window.show_artist({"id": first.album["artistId"]})
+    window.show_now_playing()
+    assert isinstance(visible(window), NowPlayingPage)
+    assert visible(window) is not playing
+
+
 def test_album_order_is_kept(window):
     main = window.main
     albums = main.views["albums"]
