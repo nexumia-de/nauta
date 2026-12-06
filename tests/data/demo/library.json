@@ -193,7 +193,8 @@
    "bitRate": 900,
    "albumId": "al-195308cfb6d233b94d9b",
    "artistId": "ar-0cc9bd8a19dfe4c22d8f",
-   "type": "music"
+   "type": "music",
+   "musicBrainzId": "rec-lowtide-1"
   },
   {
    "id": "tr-dc5dc91c5b59e031a72f",
@@ -213,7 +214,8 @@
    "bitRate": 900,
    "albumId": "al-195308cfb6d233b94d9b",
    "artistId": "ar-0cc9bd8a19dfe4c22d8f",
-   "type": "music"
+   "type": "music",
+   "musicBrainzId": "rec-lowtide-2"
   },
   {
    "id": "tr-4fb022b42ccf667b765c",
@@ -233,7 +235,8 @@
    "bitRate": 900,
    "albumId": "al-195308cfb6d233b94d9b",
    "artistId": "ar-0cc9bd8a19dfe4c22d8f",
-   "type": "music"
+   "type": "music",
+   "musicBrainzId": "rec-lowtide-3"
   },
   {
    "id": "tr-1c7a26ca0c8757ce0d4a",
@@ -253,7 +256,8 @@
    "bitRate": 900,
    "albumId": "al-195308cfb6d233b94d9b",
    "artistId": "ar-0cc9bd8a19dfe4c22d8f",
-   "type": "music"
+   "type": "music",
+   "musicBrainzId": "rec-lowtide-4"
   },
   {
    "id": "tr-40055c99c1fb18b20af3",
@@ -273,7 +277,8 @@
    "bitRate": 900,
    "albumId": "al-195308cfb6d233b94d9b",
    "artistId": "ar-0cc9bd8a19dfe4c22d8f",
-   "type": "music"
+   "type": "music",
+   "musicBrainzId": "rec-lowtide-5"
   },
   {
    "id": "tr-9c175305da9d0c157e40",
@@ -293,7 +298,8 @@
    "bitRate": 900,
    "albumId": "al-195308cfb6d233b94d9b",
    "artistId": "ar-0cc9bd8a19dfe4c22d8f",
-   "type": "music"
+   "type": "music",
+   "musicBrainzId": "rec-lowtide-6"
   },
   {
    "id": "tr-6327e9c8a84bd4ce89a9",

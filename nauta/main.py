@@ -58,12 +58,24 @@ def demo_downloads():
     return dl
 
 
+def demo_musicbrainz():
+    """NAUTA_DEMO: MusicBrainz is nauta.demo_musicbrainz's stand-in with
+    the invented discography of the demo artist."""
+    from nauta.demo_musicbrainz import DemoMusicBrainz
+    from nauta.musicbrainz import MusicBrainz
+    server = DemoMusicBrainz(os.environ["NAUTA_DEMO"]).start()
+    mb = MusicBrainz(base_url=server.base_url, cover_url=server.url, interval=0)
+    mb.demo_server = server
+    return mb
+
+
 class Application(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID,
                          flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.connection = None
         self.downloads = None
+        self.musicbrainz = None
         for name, callback in (("about", self._on_about),
                                ("find-music", self._on_find_music),
                                ("preferences", self._on_preferences),
@@ -114,6 +126,7 @@ class Application(Adw.Application):
         if os.environ.get("NAUTA_DEMO"):
             self.connection = demo_connection()
             self.downloads = demo_downloads()
+            self.musicbrainz = demo_musicbrainz()
         else:
             from nauta.connection import Connection
             from nauta.downloads import Downloads
@@ -133,7 +146,7 @@ class Application(Adw.Application):
         # A window hidden while music plays is not "active" any more.
         window = self.props.active_window or next(iter(self.get_windows()), None)
         if window is None:
-            window = Window(self, self.connection, self.downloads)
+            window = Window(self, self.connection, self.downloads, self.musicbrainz)
             if os.environ.get("NAUTA_DEMO"):
                 window.maximize()
             if NIGHTLY:

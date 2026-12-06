@@ -17,6 +17,9 @@ Unreachable from the cloud environment on 2026-11-04 (proxy `403`):
 | `demo.navidrome.org` | Navidrome's public demo server, to check the client against a real server |
 | `www.subsonic.org` | Original Subsonic API reference |
 
+`musicbrainz.org` and `coverartarchive.org` are needed for the artist
+discography ([discography](discography.md)); tests use a stand-in.
+
 `music.youtube.com` and `www.youtube.com` were allowed by the owner on
 2026-11-04 and answer. But YouTube Music **does not serve its licensed
 catalogue to the cloud container**. Song and album searches answer "No
