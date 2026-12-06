@@ -92,7 +92,7 @@ Smart playlists and playlists of other users come with OpenSubsonic
 and are not listed in "Add to Playlist". Playlist folders, collaborative
 playlists and cover uploads are not in the API.
 
-# Album orders (`library.py`)
+# Album orders (`main_page.py`, `library.py`)
 
 The sort button in the header (Albums view only): Recently Added,
 Recently Played, Most Played, Name, Artist, Liked, Random

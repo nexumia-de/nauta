@@ -168,6 +168,8 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0):
     box.append(length)
     row.song = song
     row.title_label = title
+    if actions is not None:
+        offline_button.availability(actions.window, row, song["id"])
     if actions is None:
         row.set_child(box)
     else:

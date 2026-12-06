@@ -11,6 +11,7 @@ from phosh_toolkit.router import CONNECTING, OFFLINE, Router  # noqa: F401
 
 from nauta import keyring, settings
 from nauta.api import API_KEY_EXTENSION, Subsonic, extensions
+from nauta.quiet import MESSAGE, Quiet
 
 log = logging.getLogger("nauta.connection")
 
@@ -19,8 +20,9 @@ PASSWORD = "password"
 API_KEY = "api-key"
 
 
-class Connection(Router):
-    """state: "connecting", "local", "remote" or "offline"."""
+class Connection(Quiet, Router):
+    """state: "connecting", "local", "remote" or "offline" (also while
+    Offline Mode is on, `quiet`)."""
     __gsignals__ = {
         # The server refused the password or API key: the UI shows the
         # setup page.
@@ -50,6 +52,8 @@ class Connection(Router):
         self.proxy_cookies = CookieJar(keyring.KEYRING)
         self.proxy_credentials = ProxyCredentials(keyring.KEYRING)
         self.load_proxy_login()
+        if self.account.offline_mode:
+            self.set_quiet(True)
 
     def load_proxy_login(self):
         self.api.http.cookies = self.proxy_cookies.load()
@@ -122,6 +126,8 @@ class Connection(Router):
     def forward(self, path):
         """The media proxy's upstream for a server path: the current route,
         the credentials in a POST body (phosh_toolkit.proxy)."""
+        if self.quiet:
+            raise HttpError(NETWORK, MESSAGE)
         if not self.api.base_url:
             raise HttpError(NETWORK, "Not connected")
         return (self.api.http, self.api.base_url + path, {},

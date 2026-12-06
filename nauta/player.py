@@ -95,17 +95,22 @@ class Player(GObject.Object):
         songs = list(songs)
         if not songs:
             return
+        if not any(self.available(s) for s in songs):
+            self.emit("error", "None of these songs is downloaded")
+            return
         self._unshuffled = list(songs) if shuffle else None
         self.shuffled = shuffle
         if shuffle:
-            first = songs.pop(start) if start else None
+            first = songs.pop(start) if start and self.available(songs[start]) \
+                else None
             random.shuffle(songs)
             if first is not None:
                 songs.insert(0, first)
             start = 0
         self.queue = songs
         self.emit("queue-changed")
-        self._load(start)
+        first = self._playable(start, 1)
+        self._load(first if first is not None else self._playable(0, 1))
 
     def restore(self, songs, index, position=0):
         """Set the queue saved at the last run without playing; play or
@@ -227,12 +232,18 @@ class Player(GObject.Object):
 
     def play_index(self, index):
         if 0 <= index < len(self.queue):
+            if not self.available(self.queue[index]):
+                self.emit("error", "Not downloaded")
+                return
             self._load(index)
 
     def toggle(self):
         if self.media is None:
-            if self.song:
-                self._load(self.index)
+            first = self._playable(self.index, 1) if self.song else None
+            if first is not None:
+                self._load(first)
+            elif self.song:
+                self.emit("error", "None of the songs in the queue is downloaded")
             return
         self.media.set_playing(not self.media.get_playing())
 
@@ -241,18 +252,20 @@ class Player(GObject.Object):
             self.media.set_playing(False)
 
     def next(self):
-        if self.index + 1 < len(self.queue):
-            self._load(self.index + 1)
-        elif self.repeat != REPEAT_OFF and self.queue:
-            self._load(0)
+        following = self._playable(self.index + 1, 1)
+        if following is not None:
+            self._load(following)
+        elif self.repeat != REPEAT_OFF and self._playable(0, 1) is not None:
+            self._load(self._playable(0, 1))
         else:
             self.stop()
 
     def previous(self):
-        if self.position > RESTART_AFTER or self.index == 0:
+        earlier = self._playable(self.index - 1, -1)
+        if self.position > RESTART_AFTER or earlier is None:
             self.seek(0)
         else:
-            self._load(self.index - 1)
+            self._load(earlier)
 
     def seek(self, seconds):
         if self.media and self.media.is_seekable():
@@ -307,6 +320,20 @@ class Player(GObject.Object):
             self.connection.resolve(resolved)
             return
         self._start()
+
+    def available(self, song):
+        """Whether the song can play now: offline, only downloaded
+        songs can."""
+        return self.connection.state != OFFLINE or self._local_file(song) is not None
+
+    def _playable(self, index, step):
+        """The index of the first song from `index` on, in the direction
+        of `step`, that can play; None past either end."""
+        while 0 <= index < len(self.queue):
+            if self.available(self.queue[index]):
+                return index
+            index += step
+        return None
 
     def _local_file(self, song):
         """The file:// URI of a downloaded song, or None."""

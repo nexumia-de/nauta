@@ -55,6 +55,13 @@ nexumia-de/phosh-toolkit#34 Nauta could stay on the local address after
 leaving the home Wi-Fi (owner's report, 2026-11-04). Details:
 [toolkit](../../phosh-toolkit/docs/shared-connection.md#route-route-router).
 
+# Offline Mode
+
+`Account.offline_mode` makes `Connection` (and the MeTube router) quiet
+(`quiet.py`): the route is `offline` with the error "Offline Mode is on",
+`resolve` and `call` fail at once and the media proxy refuses, so no
+request is made ([offline](offline.md#offline-mode-and-the-phone-as-library)).
+
 # Proxy login
 
 Some reverse proxies have their own login in front of Navidrome

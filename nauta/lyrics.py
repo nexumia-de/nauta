@@ -65,9 +65,8 @@ class LyricsPage(Adw.NavigationPage):
         self.heading.set_subtitle(song.get("title") or "")
         self.stack.add_named(widgets.loading_page(), "loading")
         self.stack.set_visible_child_name("loading")
-        conn = self.window.connection
-        conn.call(conn.api.lyrics, lambda r, e, s=song: self._on_lyrics(s, r, e),
-                  song["id"])
+        self.window.read("lyrics", lambda r, e, s=song: self._on_lyrics(s, r, e),
+                         song["id"])
 
     def _status(self, title, description, retry=None):
         if retry is not None:

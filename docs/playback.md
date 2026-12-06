@@ -223,3 +223,7 @@ the current song kept, shuffle on and off, repeat all and one, the
 queue saved and resumed at its position, `rgvolume` in the pipeline
 with sound going through, the sleep timer. `tests/test_library_ui.py`:
 Next Up, repeat, shuffle, sleep timer and lyrics following the song.
+
+# Offline
+
+While the route is offline (also with Offline Mode on, [offline](offline.md#offline-mode-and-the-phone-as-library)) only downloaded songs play: next, previous, the end of a song, Play, Shuffle and a restored queue skip the others, and the player sends no stream request. "Now playing" is not sent; plays count into the [outbox](outbox.md).

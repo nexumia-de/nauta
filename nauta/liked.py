@@ -1,6 +1,7 @@
 """Liked Songs: the songs, albums and artists the user liked (starred),
 from getStarred2 (docs/library.md)."""
 from gi.repository import Adw, Gtk
+from phosh_toolkit.router import OFFLINE
 
 from nauta import actions, offline_button, text, widgets
 from nauta.pages import LoadingPage, header, page
@@ -8,14 +9,47 @@ from nauta.pages import LoadingPage, header, page
 
 class LikedPage(LoadingPage):
     def __init__(self, window):
+        # Only what is on the phone; always while offline.
+        self.only_downloaded = False
+        self._wanted = False
+        self._syncing = False
+        self._offline = window.connection.state == OFFLINE
         super().__init__(window, "Liked Songs", "liked")
         self._handler = window.favourites.connect("saved", self._on_changed)
+        self._route = window.connection.connect("state-changed", self._on_state)
+        self.downloaded = Gtk.ToggleButton(icon_name="folder-download-symbolic")
+        self.downloaded.connect("toggled", self._on_downloaded)
+        self.header_bar.pack_end(self.downloaded)
         self.connect("hidden", self._on_hidden)
         self.connect("shown", self._on_shown)
         self._stale = False
+        self._on_state()
+
+    def _on_downloaded(self, button):
+        if not self._syncing:
+            self._wanted = button.get_active()
+            self.only_downloaded = self._wanted
+            self.reload()
+
+    def _on_state(self, *_):
+        offline = self.window.connection.state == OFFLINE
+        self._syncing = True
+        self.downloaded.set_sensitive(not offline)
+        self.downloaded.set_active(True if offline else self._wanted)
+        self._syncing = False
+        label = "Downloads only while offline" if offline else "Downloaded Only"
+        self.downloaded.set_tooltip_text(label)
+        self.downloaded.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        self.only_downloaded = self.downloaded.get_active()
+        if offline != self._offline:
+            self._offline = offline
+            self.reload()
 
     def fetch(self):
-        self.window.favourites.load(self.loaded)
+        if self.window.reader.phone(self.only_downloaded):
+            self.window.read("starred", self.loaded, only_downloaded=True)
+        else:
+            self.window.favourites.load(self.loaded)
 
     def build(self, found):
         window = self.window
@@ -25,7 +59,8 @@ class LikedPage(LoadingPage):
         total = sum(s.get("duration") or 0 for s in songs)
         body.append(header(window, None, "Liked Songs", None,
                            f"{text.songs(len(songs))} · {text.total(total)}", songs,
-                           start=offline_button.liked_button(window, found),
+                           start=None if self.window.reader.phone(self.only_downloaded)
+                           else offline_button.liked_button(window, found),
                            icon="starred-symbolic"))
         if songs:
             self.list = widgets.song_list(
@@ -68,4 +103,5 @@ class LikedPage(LoadingPage):
     def _on_hidden(self, *_):
         if self.get_parent() is None and self._handler:
             self.window.favourites.disconnect(self._handler)
+            self.window.connection.disconnect(self._route)
             self._handler = 0
