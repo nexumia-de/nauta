@@ -18,7 +18,7 @@ def subtitle(count):
 class SmartPage(LoadingPage):
     def __init__(self, window):
         self._shown = None
-        super().__init__(window, NAME, "smart")
+        super().__init__(window, NAME)
         if window.offline is not None:
             follow(window.offline, self, SmartPage._on_changed)
 

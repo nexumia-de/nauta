@@ -41,7 +41,7 @@ class DownloadedPage(Adw.NavigationPage):
     """`dialog` is the preferences dialog, which shows the toasts."""
 
     def __init__(self, dialog, window):
-        super().__init__(title="Downloaded Music", tag="downloaded")
+        super().__init__(title="Downloaded Music")
         self.dialog, self.manager = dialog, window.offline
         self.sort = BY_SIZE
         self._pending = False

@@ -104,7 +104,7 @@ class DownloadSetupPage(Adw.NavigationPage):
     """Where the MeTube server is; shown before the first search."""
 
     def __init__(self, window, query=""):
-        super().__init__(title="Set Up Downloads", tag="download-setup")
+        super().__init__(title="Set Up Downloads")
         self.window = window
         self.query = query
         account = window.downloads.account
@@ -168,7 +168,7 @@ class FindMusicPage(Adw.NavigationPage):
     playlists) and download a result."""
 
     def __init__(self, window, query=""):
-        super().__init__(title="Find New Music", tag="find-music")
+        super().__init__(title="Find New Music")
         self.window = window
         dl = window.downloads
         self.entry = Gtk.SearchEntry(hexpand=True)
@@ -432,7 +432,7 @@ class DownloadsPage(Adw.NavigationPage):
     """MeTube's list: running downloads and finished ones."""
 
     def __init__(self, window):
-        super().__init__(title="Downloads", tag="downloads")
+        super().__init__(title="Downloads")
         self.window = window
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.stack.add_named(widgets.loading_page(), "loading")
