@@ -28,7 +28,7 @@ actions = ["app.play-album('al-195308cfb6d233b94d9b')"]
 
 [[screenshots.shot]]
 name = "artist"
-caption = "An artist with popular songs, artist radio and similar artists"
+caption = "An artist with popular songs, artist radio, the discography and similar artists"
 actions = ["app.show-artist('ar-0cc9bd8a19dfe4c22d8f')"]
 
 [[screenshots.shot]]

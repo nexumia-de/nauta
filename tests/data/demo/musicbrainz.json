@@ -1,0 +1,456 @@
+{
+ "_comment": "Invented MusicBrainz answers for the demo artist Harbour Lights (nauta.demo_musicbrainz): release groups and the tracks of one release each. Recording ids of 'Low Tide' are also in library.json, so the single 'Beacon' finds the album song by id; 'Last Ferry Home' on the EP is found by its title.",
+ "artists": [
+  {
+   "id": "mb-harbour-lights",
+   "name": "Harbour Lights",
+   "score": 100
+  }
+ ],
+ "release-groups": {
+  "mb-harbour-lights": [
+   {
+    "id": "rg-low-tide",
+    "title": "Low Tide",
+    "primary-type": "Album",
+    "secondary-types": [],
+    "first-release-date": "2025-03-14"
+   },
+   {
+    "id": "rg-beacon",
+    "title": "Beacon",
+    "primary-type": "Single",
+    "secondary-types": [],
+    "first-release-date": "2025-01-24"
+   },
+   {
+    "id": "rg-glass-acoustic",
+    "title": "Glass Harbour (Acoustic)",
+    "primary-type": "Single",
+    "secondary-types": [],
+    "first-release-date": "2025-06-06"
+   },
+   {
+    "id": "rg-salt-and-static",
+    "title": "Salt and Static",
+    "primary-type": "Album",
+    "secondary-types": [],
+    "first-release-date": "2024-05-10"
+   },
+   {
+    "id": "rg-saltwater-letters",
+    "title": "Saltwater Letters",
+    "primary-type": "Album",
+    "secondary-types": [],
+    "first-release-date": "2024-11-22"
+   },
+   {
+    "id": "rg-harbour-nights",
+    "title": "Harbour Nights",
+    "primary-type": "EP",
+    "secondary-types": [],
+    "first-release-date": "2022-09-02"
+   },
+   {
+    "id": "rg-lanterns",
+    "title": "Lanterns",
+    "primary-type": "Album",
+    "secondary-types": [],
+    "first-release-date": "2023-04-21"
+   },
+   {
+    "id": "rg-live-pier",
+    "title": "Live at the Pier",
+    "primary-type": "Album",
+    "secondary-types": [
+     "Live"
+    ],
+    "first-release-date": "2024-08-30"
+   }
+  ]
+ },
+ "releases": {
+  "rg-low-tide": [
+   {
+    "id": "re-low-tide",
+    "title": "",
+    "status": "Official",
+    "date": "2025-03-14",
+    "media": [
+     {
+      "position": 1,
+      "format": "Digital Media",
+      "tracks": [
+       {
+        "position": 1,
+        "title": "Morning Swell",
+        "length": 150000,
+        "recording": {
+         "id": "rec-lowtide-1",
+         "title": "Morning Swell"
+        }
+       },
+       {
+        "position": 2,
+        "title": "Glass Harbour",
+        "length": 203000,
+        "recording": {
+         "id": "rec-lowtide-2",
+         "title": "Glass Harbour"
+        }
+       },
+       {
+        "position": 3,
+        "title": "Weather Report",
+        "length": 256000,
+        "recording": {
+         "id": "rec-lowtide-3",
+         "title": "Weather Report"
+        }
+       },
+       {
+        "position": 4,
+        "title": "Sounding Line",
+        "length": 309000,
+        "recording": {
+         "id": "rec-lowtide-4",
+         "title": "Sounding Line"
+        }
+       },
+       {
+        "position": 5,
+        "title": "Beacon",
+        "length": 182000,
+        "recording": {
+         "id": "rec-lowtide-5",
+         "title": "Beacon"
+        }
+       },
+       {
+        "position": 6,
+        "title": "Last Ferry Home",
+        "length": 235000,
+        "recording": {
+         "id": "rec-lowtide-6",
+         "title": "Last Ferry Home"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "rg-beacon": [
+   {
+    "id": "re-beacon",
+    "title": "",
+    "status": "Official",
+    "date": "2025-01-24",
+    "media": [
+     {
+      "position": 1,
+      "format": "Digital Media",
+      "tracks": [
+       {
+        "position": 1,
+        "title": "Beacon",
+        "length": 233000,
+        "recording": {
+         "id": "rec-lowtide-5",
+         "title": "Beacon"
+        }
+       },
+       {
+        "position": 2,
+        "title": "Beacon (Night Version)",
+        "length": 251000,
+        "recording": {
+         "id": "rec-beacon-night",
+         "title": "Beacon (Night Version)"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "rg-glass-acoustic": [
+   {
+    "id": "re-glass-acoustic",
+    "title": "",
+    "status": "Official",
+    "date": "2025-06-06",
+    "media": [
+     {
+      "position": 1,
+      "format": "Digital Media",
+      "tracks": [
+       {
+        "position": 1,
+        "title": "Glass Harbour (Acoustic)",
+        "length": 204000,
+        "recording": {
+         "id": "rec-glass-acoustic",
+         "title": "Glass Harbour (Acoustic)"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "rg-salt-and-static": [
+   {
+    "id": "re-salt",
+    "title": "",
+    "status": "Official",
+    "date": "2024-05-10",
+    "media": [
+     {
+      "position": 1,
+      "format": "Digital Media",
+      "tracks": [
+       {
+        "position": 1,
+        "title": "Beacon",
+        "length": 261000,
+        "recording": {
+         "id": "rec-salt-1",
+         "title": "Beacon"
+        }
+       },
+       {
+        "position": 2,
+        "title": "Last Ferry Home",
+        "length": 314000,
+        "recording": {
+         "id": "rec-salt-2",
+         "title": "Last Ferry Home"
+        }
+       },
+       {
+        "position": 3,
+        "title": "Brine and Honey",
+        "length": 187000,
+        "recording": {
+         "id": "rec-salt-3",
+         "title": "Brine and Honey"
+        }
+       },
+       {
+        "position": 4,
+        "title": "Saltwind",
+        "length": 240000,
+        "recording": {
+         "id": "rec-salt-4",
+         "title": "Saltwind"
+        }
+       },
+       {
+        "position": 5,
+        "title": "Tidal Clock",
+        "length": 293000,
+        "recording": {
+         "id": "rec-salt-5",
+         "title": "Tidal Clock"
+        }
+       },
+       {
+        "position": 6,
+        "title": "Sea Glass",
+        "length": 166000,
+        "recording": {
+         "id": "rec-salt-6",
+         "title": "Sea Glass"
+        }
+       },
+       {
+        "position": 7,
+        "title": "Kelp Forest",
+        "length": 219000,
+        "recording": {
+         "id": "rec-salt-7",
+         "title": "Kelp Forest"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "rg-saltwater-letters": [
+   {
+    "id": "re-saltwater",
+    "title": "",
+    "status": "Official",
+    "date": "2024-11-22",
+    "media": [
+     {
+      "position": 1,
+      "format": "Digital Media",
+      "tracks": [
+       {
+        "position": 1,
+        "title": "Northern Tide",
+        "length": 215000,
+        "recording": {
+         "id": "rec-sl-1",
+         "title": "Northern Tide"
+        }
+       },
+       {
+        "position": 2,
+        "title": "Lanterns on the Pier",
+        "length": 198000,
+        "recording": {
+         "id": "rec-sl-2",
+         "title": "Lanterns on the Pier"
+        }
+       },
+       {
+        "position": 3,
+        "title": "Saltwater Letters",
+        "length": 242000,
+        "recording": {
+         "id": "rec-sl-3",
+         "title": "Saltwater Letters"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "rg-harbour-nights": [
+   {
+    "id": "re-nights",
+    "title": "",
+    "status": "Official",
+    "date": "2022-09-02",
+    "media": [
+     {
+      "position": 1,
+      "format": "Digital Media",
+      "tracks": [
+       {
+        "position": 1,
+        "title": "Harbour Nights",
+        "length": 226000,
+        "recording": {
+         "id": "rec-hn-1",
+         "title": "Harbour Nights"
+        }
+       },
+       {
+        "position": 2,
+        "title": "Last Ferry Home",
+        "length": 201000,
+        "recording": {
+         "id": "rec-hn-2",
+         "title": "Last Ferry Home"
+        }
+       },
+       {
+        "position": 3,
+        "title": "Fog Signal",
+        "length": 188000,
+        "recording": {
+         "id": "rec-hn-3",
+         "title": "Fog Signal"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "rg-lanterns": [
+   {
+    "id": "re-lanterns",
+    "title": "",
+    "status": "Official",
+    "date": "2023-04-21",
+    "media": [
+     {
+      "position": 1,
+      "format": "Digital Media",
+      "tracks": [
+       {
+        "position": 1,
+        "title": "Tidal Clock",
+        "length": 192000,
+        "recording": {
+         "id": "rec-lan-1",
+         "title": "Tidal Clock"
+        }
+       },
+       {
+        "position": 2,
+        "title": "Sea Glass",
+        "length": 245000,
+        "recording": {
+         "id": "rec-lan-2",
+         "title": "Sea Glass"
+        }
+       },
+       {
+        "position": 3,
+        "title": "Kelp Forest",
+        "length": 298000,
+        "recording": {
+         "id": "rec-lan-3",
+         "title": "Kelp Forest"
+        }
+       },
+       {
+        "position": 4,
+        "title": "Undertow",
+        "length": 171000,
+        "recording": {
+         "id": "rec-lan-4",
+         "title": "Undertow"
+        }
+       },
+       {
+        "position": 5,
+        "title": "Northern Current",
+        "length": 224000,
+        "recording": {
+         "id": "rec-lan-5",
+         "title": "Northern Current"
+        }
+       },
+       {
+        "position": 6,
+        "title": "Shoreline",
+        "length": 277000,
+        "recording": {
+         "id": "rec-lan-6",
+         "title": "Shoreline"
+        }
+       },
+       {
+        "position": 7,
+        "title": "Leeward",
+        "length": 150000,
+        "recording": {
+         "id": "rec-lan-7",
+         "title": "Leeward"
+        }
+       },
+       {
+        "position": 8,
+        "title": "Starboard",
+        "length": 203000,
+        "recording": {
+         "id": "rec-lan-8",
+         "title": "Starboard"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}
