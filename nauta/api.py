@@ -241,11 +241,15 @@ class Subsonic:
             query["format"] = fmt
         return "/rest/stream?" + urlencode(query)
 
-    def download_path(self, song_id):
-        """The path that sends a song's original file for offline use
-        (`download`, format raw; docs/subsonic-api.md). Navidrome answers
+    def download_path(self, song_id, fmt="raw", bitrate=0):
+        """The path that sends a song for offline use (`download`;
+        docs/subsonic-api.md): the original file (format raw) or one the
+        server converts to `fmt` at `bitrate` kbit/s. Navidrome answers
         error 50 when its EnableDownloads is off."""
-        return "/rest/download?" + urlencode({"id": song_id, "format": "raw"})
+        query = {"id": song_id, "format": fmt}
+        if bitrate:
+            query["bitrate"] = bitrate
+        return "/rest/download?" + urlencode(query)
 
     def stream_body(self):
         return self.form()

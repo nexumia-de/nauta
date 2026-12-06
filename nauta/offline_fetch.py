@@ -11,6 +11,7 @@ import threading
 from phosh_toolkit.http import AUTH, NETWORK, SERVER, HttpError
 
 from nauta.api import AUTH_ERRORS
+from nauta.offline_quality import RAW
 
 log = logging.getLogger("nauta.offline")
 
@@ -23,12 +24,15 @@ FORM = "application/x-www-form-urlencoded"
 
 class Source:
     """Opens song requests. `streaming` becomes true when the server
-    refused `download`; every later song then comes through `stream`."""
+    refused `download`; every later song then comes through `stream`.
+    `formats` says per song id what to ask for, (codec, kbit/s); a song
+    without an entry is the original file."""
 
     def __init__(self, connection, on_streaming=None):
         self.connection = connection
         self.on_streaming = on_streaming
         self.streaming = False
+        self.formats = {}
         # Two workers may meet the refusal at once; the user is told once.
         self._switch = threading.Lock()
 
@@ -38,8 +42,10 @@ class Source:
         base = api.base_url
         if not base:
             raise HttpError(NETWORK, "Not connected")
+        codec, bitrate = self.formats.get(job.id, (RAW, 0))
         if not self.streaming:
-            answer = self._request(api, base, api.download_path(job.id), headers)
+            answer = self._request(
+                api, base, api.download_path(job.id, codec, bitrate), headers)
             if answer is not None:
                 return answer
             with self._switch:
@@ -48,11 +54,33 @@ class Source:
                 log.info("downloads are disabled on the server, using stream")
                 if self.on_streaming:
                     self.on_streaming()
-        answer = self._request(api, base, api.stream_path(job.id, fmt="raw"),
-                               headers)
+        answer = self._request(
+            api, base, api.stream_path(job.id, bitrate, codec), headers)
         if answer is None:
             raise HttpError(SERVER, "The server doesn't allow this song to be saved")
         return answer
+
+    def probe(self, song_id, bitrate):
+        """"opus" when the server converts to Opus, else "mp3": the
+        answer's Content-Type tells (Navidrome sends the original file
+        for a format it has no transcoding for). Blocking; HttpError
+        when it can't be told."""
+        api = self.connection.api
+        base = api.base_url
+        if not base:
+            raise HttpError(NETWORK, "Not connected")
+        paths = [api.stream_path(song_id, bitrate, "opus")] if self.streaming \
+            else [api.download_path(song_id, "opus", bitrate),
+                  api.stream_path(song_id, bitrate, "opus")]
+        for path in paths:
+            answer = self._request(api, base, path, {})
+            if answer is None:
+                continue
+            _status, received, stream = answer
+            stream.close(None)
+            kind = _content_type(received)
+            return "opus" if "ogg" in kind or "opus" in kind else "mp3"
+        raise HttpError(SERVER, "The server doesn't allow this song to be saved")
 
     def _request(self, api, base, path, headers):
         """The answer, or None when the server said the call is not

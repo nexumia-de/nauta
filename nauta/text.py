@@ -45,3 +45,17 @@ def song_subtitle(song, with_album=True):
 
 def albums(count):
     return "1 album" if count == 1 else f"{count or 0} albums"
+
+
+def size(count):
+    """"850 kB", "84 MB", "1.2 GB": decimal units, like the disk's own
+    figures."""
+    count = max(0, int(count or 0))
+    if count < 1000:
+        return f"{count} bytes"
+    value = float(count)
+    for unit in ("kB", "MB", "GB", "TB"):
+        value /= 1000
+        if value < 1000 or unit == "TB":
+            return f"{value:.0f} {unit}" if value >= 100 or unit == "kB" \
+                else f"{value:.1f} {unit}"

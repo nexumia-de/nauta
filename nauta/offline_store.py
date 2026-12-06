@@ -10,6 +10,11 @@ from pathlib import Path
 
 from phosh_toolkit import download_storage
 
+from nauta.offline_entries import (Removal, entry_target,  # noqa: F401
+                                   entry_targets, old_target, target_for)
+from nauta.offline_quality import ORIGINAL
+from nauta.offline_requality import Requality
+
 log = logging.getLogger("nauta.offline")
 
 ALBUM, PLAYLIST, LIKED = "album", "playlist", "liked"
@@ -22,29 +27,7 @@ def key(kind, item_id):
     return f"{kind}:{item_id}"
 
 
-def target_for(song_id, suffix):
-    """The path of a song's file below the root: from a hash of the id,
-    so the server never picks a path."""
-    return "songs/" + download_storage.file_name(song_id, suffix)
-
-
-class Removal:
-    """A collection taken out of the index: what undoing it needs
-    (`record`, its `snapshot`, the index `entries` of all its songs)
-    and the songs only it held (`dropped`: id → index entry), whose
-    files are deleted once the user can no longer undo."""
-
-    def __init__(self, record, dropped, snapshot, entries):
-        self.record = record
-        self.dropped = dropped
-        self.snapshot = snapshot
-        self.entries = entries
-
-    def targets(self):
-        return [target_for(i, e["suffix"]) for i, e in self.dropped.items()]
-
-
-class Store:
+class Store(Requality):
     """`root` is the directory of one account's downloads; the index is
     root/offline.json, song files are below root/songs, snapshots of
     the collections (what the pages show) below root/collections."""
@@ -53,7 +36,10 @@ class Store:
         self.root = Path(root)
         self.index_file = self.root / "offline.json"
         self.collections = {}     # key -> {kind, id, name, songs, changed}
-        self.songs = {}           # song id -> {suffix, size, cover, done}
+        self.songs = {}           # song id -> entry, see set_collection()
+        # Files an entry has left behind (another quality, a song the
+        # server replaced); the caller deletes them (take_stale()).
+        self.stale = []
         # False when the index could not be read, in this run or an
         # earlier one (offline.bad is there): song files not in the
         # index may still be wanted, so none is deleted as stray.
@@ -112,12 +98,18 @@ class Store:
         return self.collections.get(key(kind, item_id))
 
     def set_collection(self, kind, item_id, name, songs, changed="",
-                       snapshot=None):
+                       snapshot=None, quality=ORIGINAL):
         """Add a collection or bring it up to date: `songs` are the
         server's song dicts. Returns (wanted, dropped): ids of songs to
         download (new, or not finished), and {id: entry} of songs no
         collection holds any more (their files are for the caller to
-        delete)."""
+        delete). New and unfinished songs are wanted in `quality`; one
+        that is on the phone keeps the quality it has.
+
+        An entry is {suffix, size, duration (the server's), cover, done,
+        quality, ext (of the file: the original's suffix, or the
+        conversion's format), bytes (the finished file's), old (the file
+        of the quality before, until the new one is complete)}."""
         collection_key = key(kind, item_id)
         before = set(self.collections.get(collection_key, {}).get("songs", ()))
         ids = list(dict.fromkeys(song["id"] for song in songs))
@@ -125,20 +117,42 @@ class Store:
             "kind": kind, "id": item_id, "name": name, "songs": ids,
             "changed": changed}
         for song in songs:
-            entry = self.songs.setdefault(
-                song["id"], {"suffix": "", "size": 0, "cover": "", "done": False})
-            # The server's description wins; a file the server replaced
-            # (new size or format) is downloaded again.
-            suffix, size = song.get("suffix") or "", song.get("size") or 0
-            if (entry["suffix"], entry["size"]) != (suffix, size):
-                entry["done"] = False
-            entry.update(suffix=suffix, size=size,
-                         cover=song.get("coverArt") or "")
+            entry = self.songs.get(song["id"])
+            if entry is None:
+                entry = self.songs[song["id"]] = {
+                    "suffix": "", "size": 0, "duration": 0, "cover": "",
+                    "done": False, "quality": quality, "ext": "", "bytes": 0}
+            self._update(song["id"], entry, song, quality)
         dropped = self._forget_unreferenced(before - set(ids))
         if snapshot is not None:
             self._write_snapshot(collection_key, snapshot)
         self.save()
         return [i for i in ids if not self.songs[i]["done"]], dropped
+
+    def _update(self, song_id, entry, song, quality):
+        """The server's description of a song wins; a file the server
+        replaced (new size or format) is downloaded again."""
+        suffix, size = song.get("suffix") or "", song.get("size") or 0
+        known = bool(entry["suffix"] or entry["size"])
+        was = entry_target(song_id, entry) if known else None
+        if known and (entry["suffix"], entry["size"]) != (suffix, size):
+            entry["done"] = False
+            if entry.get("old"):
+                self.stale.append(old_target(song_id, entry))
+                del entry["old"]
+        entry.update(suffix=suffix, size=size, cover=song.get("coverArt") or "",
+                     duration=song.get("duration") or 0)
+        if not entry["done"] and entry.get("quality") != quality:
+            entry["quality"], entry["ext"] = quality, ""
+        now = entry_target(song_id, entry)
+        if was is not None and was != now:
+            self.stale.append(was)
+
+    def take_stale(self):
+        """The files (paths below the root) left behind since the last
+        call; the caller deletes them."""
+        stale, self.stale = self.stale, []
+        return stale
 
     def remove_collection(self, kind, item_id):
         """Drop a collection. Returns a Removal (what restore() needs,
@@ -171,8 +185,12 @@ class Store:
         for song_id in record["songs"]:
             if song_id not in self.songs:
                 entry = dict(removal.entries[song_id])
-                entry["done"] = entry["done"] and (
-                    self.root / target_for(song_id, entry["suffix"])).is_file()
+                current = entry_target(song_id, entry)
+                entry["done"] = entry["done"] and current is not None and (
+                    self.root / current).is_file()
+                old = old_target(song_id, entry)
+                if old is not None and not (self.root / old).is_file():
+                    del entry["old"]
                 self.songs[song_id] = entry
         if removal.snapshot is not None:
             self._write_snapshot(collection_key, removal.snapshot)
@@ -199,30 +217,62 @@ class Store:
 
     def target(self, song_id):
         """The path of a song's file below root (what a download job
-        is told)."""
-        return target_for(song_id, self.songs[song_id]["suffix"])
+        is told); None for a conversion whose format is not known yet
+        (plan() sets it)."""
+        return entry_target(song_id, self.songs[song_id])
+
+    def plan(self, song_id, ext):
+        """The format of a conversion about to be downloaded (its
+        file's suffix). The path of a file never changes once chosen."""
+        entry = self.songs[song_id]
+        if not entry.get("ext"):
+            entry["ext"] = ext
+            self.save()
 
     def path(self, song_id):
-        """The file of a downloaded song, or None."""
+        """The file of a downloaded song, or None. While a song is
+        downloaded again in another quality, the old file plays."""
         entry = self.songs.get(song_id)
-        if entry is None or not entry["done"]:
+        if entry is None:
             return None
-        path = self.root / self.target(song_id)
-        return path if path.is_file() else None
+        for target in (entry_target(song_id, entry) if entry["done"] else None,
+                       old_target(song_id, entry)):
+            if target is not None and (self.root / target).is_file():
+                return self.root / target
+        return None
 
     def is_done(self, song_id):
         """Cheap check for rows and markers; path() looks at the disk."""
         entry = self.songs.get(song_id)
-        return entry is not None and entry["done"]
+        return entry is not None and bool(entry["done"] or entry.get("old"))
 
-    def finish(self, song_id):
-        """The file is complete. False for a song nobody wants any more."""
+    def finish(self, song_id, size=None, keep_old=False):
+        """The file is complete, `size` bytes. False for a song nobody
+        wants any more. The file of the quality before goes to `stale`
+        unless `keep_old`: the user may still undo the change."""
         entry = self.songs.get(song_id)
         if entry is None:
             return False
         entry["done"] = True
+        entry["bytes"] = size or entry["size"] or 0
+        if entry.get("old") and not keep_old:
+            self.stale.append(old_target(song_id, entry))
+            del entry["old"]
         self.save()
         return True
+
+    def release_old(self):
+        """The user can no longer undo a change of quality: the old
+        files of songs that are complete in their new quality go to
+        `stale`."""
+        released = False
+        for song_id, entry in self.songs.items():
+            if entry.get("old") and entry["done"]:
+                self.stale.append(old_target(song_id, entry))
+                del entry["old"]
+                released = True
+        if released:
+            self.save()
 
     def counts(self, kind, item_id):
         """(songs on the phone, songs in the collection); (0, 0) for a
@@ -240,7 +290,7 @@ class Store:
     def stray_files(self):
         """Song files no collection holds: left over by a removal that
         was undone too late, or by a crash."""
-        wanted = {self.target(i) for i in self.songs}
+        wanted = {t for i, e in self.songs.items() for t in entry_targets(i, e)}
         found = []
         folder = self.root / "songs"
         if folder.is_dir():

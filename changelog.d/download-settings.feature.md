@@ -1,0 +1,1 @@
+Download settings in Preferences → Offline: a download quality (original or Opus), downloads over mobile data or only at home, a space limit, the space downloads take, and Remove All Downloads, with a list of downloaded music.

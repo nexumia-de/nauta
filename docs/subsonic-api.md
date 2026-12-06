@@ -135,7 +135,13 @@ with another `format` and `bitrate` a conversion; an explicit `format`
 wins over a player's forced transcoding. Where `EnableDownloads` is off
 it answers error 50 "downloads are disabled" (HTTP 200, JSON). Album,
 artist and playlist ids send a ZIP; Nauta downloads per song, so a
-broken download costs one song. `scrobble` takes a `time` (ms since the
+broken download costs one song. The download quality presets ask
+`format=opus&bitrate=<kbit/s>` and read the answer's `Content-Type`
+(`ogg` or `opus`) to know whether the server has an Opus transcoding;
+otherwise `format=mp3` ([offline listening](offline.md#download-settings-55)).
+That a server without the transcoding answers with the original file, and
+the `Content-Type` of an Opus conversion, are assumptions from the
+transcoding code, not read from the source or tried against a real server. `scrobble` takes a `time` (ms since the
 epoch) per id, which the [outbox](outbox.md) uses for plays made
 offline: several `id` with one `time` each in one call, and a different
 number of them is error 0 (read from `media_annotation.go` at `c18b046`).

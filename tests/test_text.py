@@ -21,3 +21,9 @@ def test_song_subtitle():
     assert text.song_subtitle(song) == "Juniper Vale · Northbound"
     assert text.song_subtitle(song, with_album=False) == "Juniper Vale"
     assert text.song_subtitle({}) == "Unknown Artist"
+
+
+def test_sizes():
+    assert [text.size(n) for n in (0, 999, 1000, 850_000, 84_300_000, 120_000_000,
+                                   1_240_000_000)] == [
+        "0 bytes", "999 bytes", "1 kB", "850 kB", "84.3 MB", "120 MB", "1.2 GB"]
