@@ -165,6 +165,64 @@ def test_the_connection_lost_shows_the_phone_with_a_banner(window, demo):
     assert window.main.banner.get_button_label() == "Try Again"
     window.main.views["albums"].load()
     assert albums_shown(window) == ["Low Tide"]
+    # Offline Mode turned on now: the banner says so.
+    window.set_offline_mode(True)
+    assert window.main.banner.get_title() == "Offline Mode · Playing downloads"
+    assert window.main.banner.get_button_label() == "Go Online"
+
+
+def test_offline_mode_stops_youtube_music_searches(window, demo, monkeypatch):
+    from nauta.metube import YOUTUBE_MUSIC
+    asked, answers = [], []
+    dl = window.downloads
+    monkeypatch.setattr(dl.youtube_music, "search", lambda *a: asked.append(a))
+    monkeypatch.setattr(dl.youtube_music, "playlist_url", lambda *a: asked.append(a))
+    window.set_offline_mode(True)
+    dl.search("tide", YOUTUBE_MUSIC, "albums", lambda r, e: answers.append(e))
+    dl.browse("https://music.youtube.com/browse/x", lambda r, e: answers.append(e))
+    run_until(lambda: len(answers) == 2)
+    assert all(e is not None and e.kind == "network" for e in answers)
+    assert asked == []
+
+
+def test_the_phone_lists_every_album_past_one_page(window, demo, monkeypatch):
+    from nauta import library
+    page = open_album(window)
+    download_album(window, page)
+    window.nav.pop_to_page(window.main)
+    window.show_album({"id": OTHER})
+    other = visible(window)
+    run_until(lambda: other.stack.get_visible_child_name() == "content")
+    other.download.emit("clicked")
+    run_until(lambda: window.offline.status("album", OTHER)[0] == offline.FINISHED, 30)
+    window.nav.pop_to_page(window.main)
+    monkeypatch.setattr(library, "PAGE", 1)
+    window.main.downloaded.set_active(True)
+    run_until(lambda: len(albums_shown(window)) == 2, 15)
+
+
+def test_an_older_answer_never_replaces_a_newer_one(window, monkeypatch):
+    asked = []
+    monkeypatch.setattr(window, "read", lambda method, done, *a, **k: asked.append(done))
+    view = window.main.views["artists"]
+    view.load()
+    view.load()
+    asked[-1]([{"id": "ar-new", "name": "New"}], None)
+    asked[-2]([{"id": "ar-old", "name": "Old"}], None)
+    assert len(list(view)) == 2         # loading and one content
+    window.show_album({"id": ALBUM})
+    album = visible(window)
+    album.reload()
+    asked[-1]({"id": ALBUM, "name": "New", "song": []}, None)
+    asked[-2]({"id": ALBUM, "name": "Old", "song": []}, None)
+    assert album.album["name"] == "New"
+    # A search answered after the entry was cleared stays away.
+    window.show_search()
+    search = visible(window)
+    search.search("tide")
+    search.search("")
+    asked[-1]({"song": [], "album": [], "artist": []}, None)
+    assert search.stack.get_visible_child_name() == "start"
 
 
 def test_an_artist_page_offline_says_what_needs_the_server(window, demo):

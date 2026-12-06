@@ -255,16 +255,23 @@ Offline Mode too.
   page's **Downloaded** toggle is on. `Stored` builds its index from the
   collections' page data (`collections/*.json`) of songs that are
   finished: the albums with a song on the phone (also an album only a
-  playlist brought: its songs on the phone), the artists of those albums,
-  playlists as downloaded, Liked Songs (the liked ids when known, else
-  as downloaded), search over title, artist and album (every word must
-  occur), lyrics and covers saved with the songs. Albums are listed by
+  playlist brought: its songs on the phone), the artists of those albums
+  (a guest artist of a song is not listed but its page opens, with the
+  albums that hold its songs), playlists as downloaded, Liked Songs (the
+  liked ids when known, else as downloaded), search over title, artist
+  and album (every word must occur), lyrics and covers saved with the
+  songs. Lyrics that are not on the phone are an error with Try Again,
+  not "No Lyrics". The index is built in a worker from a copy of the
+  collections and not kept when the downloads changed meanwhile. Albums are listed by
   name: the server's orders need its play counts, so the sort button is
   hidden. A downloaded album or playlist page shows its songs as
   downloaded, the ones not on the phone yet greyed out.
 - **Downloaded toggle**: a button in the header of the main page (one
   state for Albums, Artists and Playlists), of search and of Liked Songs.
-  Offline it is on and cannot be turned off.
+  Offline it is on and cannot be turned off. While a route is searched
+  for ("Connecting…") the pages and the toggle stay with the source they
+  show; an answer to an earlier load or search never replaces a later
+  one (also when it comes from the other source).
 - **Greyed out**: while offline a song row that is not downloaded gets
   `dim-label`, the tooltip "Not downloaded" and cannot be activated
   (`offline_button.availability`). The player skips such songs for next,
@@ -278,7 +285,9 @@ Offline Mode too.
   has no tooltip: it is only greyed. The Download button says "Go online to
   download" for something that is not downloaded.
 - **Covers** come from the cover saved with each song (400 px), also for
-  other sizes; a cover that is not saved stays the placeholder.
+  other sizes; a cover that is not saved stays the placeholder. They are
+  cached under their own key (`-phone`), so the server's sizes replace
+  them once online.
 - A downloaded song plays from its file online too (since #54); scrobbles
   and Now Playing go to the server as always.
 - Not changed: the player has no gapless mode of its own; the file and

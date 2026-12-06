@@ -128,7 +128,7 @@ class Downloads(Quiet, Router):
         (nauta.ytmusic)."""
         if source == YOUTUBE or kind == SONGS:
             self.call(self.api.search, done, query, source)
-        else:
+        elif not self.refused(done):
             tasks.run(self.youtube_music.search, done, query, kind)
 
     def browse(self, url, done):
@@ -143,7 +143,8 @@ class Downloads(Quiet, Router):
                 done(None, error)
                 return
             self.call(self.api.browse, lambda r, e: listed(r, e, playlist), playlist)
-        tasks.run(self.youtube_music.playlist_url, resolved, url)
+        if not self.refused(done):
+            tasks.run(self.youtube_music.playlist_url, resolved, url)
 
     def add(self, url, title, done, songs=None):
         """Queue `url` in the chosen format; done(answer, error). Its end

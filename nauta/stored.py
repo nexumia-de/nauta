@@ -17,19 +17,22 @@ class Index:
     and the albums and artists they belong to. Built once per change."""
 
     def __init__(self, store):
+        # Built in a worker while the main loop may add or remove
+        # collections: a copy (one step under the GIL).
+        self.collections = collections = dict(store.collections)
         self.snapshots = {}
-        for collection_key in store.collections:
+        for collection_key in collections:
             self.snapshots[collection_key] = store.snapshot(collection_key) or {}
         self.songs = {}
         for kind, field in ((ALBUM, "song"), (PLAYLIST, "entry"), (LIKED, "song")):
-            for collection_key, record in store.collections.items():
+            for collection_key, record in collections.items():
                 if record["kind"] != kind:
                     continue
                 for song in self.snapshots[collection_key].get(field) or []:
                     if store.is_done(song["id"]):
                         self.songs.setdefault(song["id"], song)
         self.albums = {}
-        for collection_key, record in store.collections.items():
+        for collection_key, record in collections.items():
             data = self.snapshots[collection_key]
             if record["kind"] == ALBUM and any(
                     s["id"] in self.songs for s in data.get("song") or []):
@@ -52,6 +55,15 @@ class Index:
                 "id": artist_id, "name": album.get("artist") or "",
                 "albumCount": 0})
             artist["albumCount"] += 1
+        # Artists of songs on another artist's album (a compilation, a
+        # guest): not listed, as on the server, but Go to Artist works.
+        self.song_artists = {}
+        for song in self.songs.values():
+            artist_id = song.get("artistId")
+            if artist_id and artist_id not in self.artists:
+                self.song_artists[artist_id] = {
+                    "id": artist_id, "name": song.get("artist") or "",
+                    "albumCount": 0}
 
     def album_songs(self, album_id):
         songs = [s for s in self.songs.values() if s.get("albumId") == album_id]
@@ -68,18 +80,25 @@ class Stored:
         self.extras = extras
         self.liked = liked
         self._index = None
+        self._changes = 0
         self._lock = threading.Lock()
 
     def invalidate(self):
         """The downloads changed: read the page data again at the next
         call."""
+        self._changes += 1
         self._index = None
 
     def index(self):
         with self._lock:
-            if self._index is None:
-                self._index = Index(self.store)
-            return self._index
+            if self._index is not None:
+                return self._index
+            changes = self._changes
+            index = Index(self.store)
+            # Not kept when the downloads changed while it was built.
+            if changes == self._changes:
+                self._index = index
+            return index
 
     # --- the calls of nauta.api.Subsonic --------------------------------
 
@@ -96,10 +115,15 @@ class Stored:
 
     def artist(self, artist_id):
         index = self.index()
-        artist = index.artists.get(artist_id)
+        artist = index.artists.get(artist_id) or index.song_artists.get(artist_id)
         if artist is None:
             raise HttpError(SERVER, NOT_HERE)
+        # Their own albums; for a guest, the albums with a song of theirs.
         albums = [a for a in index.albums.values() if a.get("artistId") == artist_id]
+        if not albums:
+            ids = {s.get("albumId") for s in index.songs.values()
+                   if s.get("artistId") == artist_id}
+            albums = [a for a in index.albums.values() if a["id"] in ids]
         return {**artist, "album": albums}
 
     def album(self, album_id):
@@ -118,11 +142,12 @@ class Stored:
                 "duration": sum(s.get("duration") or 0 for s in songs)}
 
     def playlists(self):
+        index = self.index()
         found = []
-        for collection_key, record in self.store.collections.items():
+        for collection_key, record in index.collections.items():
             if record["kind"] != PLAYLIST:
                 continue
-            data = self.index().snapshots[collection_key]
+            data = index.snapshots.get(collection_key) or {}
             found.append({**{k: v for k, v in data.items() if k != "entry"},
                           "id": record["id"], "name": record["name"],
                           "changed": record.get("changed"),
@@ -178,11 +203,15 @@ class Stored:
 
     def lyrics(self, song_id):
         """The lyrics saved with the song; none where the server had
-        none."""
+        none. A song without saved lyrics (not downloaded) is an error,
+        not "no lyrics"."""
         try:
             data = self.extras.lyrics_path(song_id).read_bytes()
+        except OSError:
+            raise HttpError(NETWORK, "Lyrics not on this phone") from None
+        try:
             return json.loads(data) if data else []
-        except (OSError, ValueError):
+        except ValueError:
             return []
 
     def cover(self, cover_id, size):

@@ -33,6 +33,7 @@ class View(Gtk.Stack):
         super().__init__(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.window = window
         self.loaded = False
+        self._generation = 0
         # Show only what is on the phone (MainPage's Downloaded toggle).
         self.only_downloaded = False
 
@@ -42,9 +43,16 @@ class View(Gtk.Stack):
         return self.window.reader.phone(self.only_downloaded)
 
     def read(self, method, done, *args):
-        self.window.read(method, done, *args, only_downloaded=self.only_downloaded)
+        """Ask the server or the phone; the answer is dropped when the
+        view loaded again meanwhile (its source may have changed, and the
+        older answer may come last)."""
+        generation = self._generation
+        self.window.read(method,
+                         lambda r, e: generation == self._generation and done(r, e),
+                         *args, only_downloaded=self.only_downloaded)
 
     def load(self):
+        self._generation += 1
         self.loaded = True
         for child in list(self):
             self.remove(child)
@@ -79,15 +87,10 @@ class AlbumsView(View):
     def fetch(self):
         self.store = Gio.ListStore.new(widgets.Entry)
         self._offset = 0
-        self._generation = getattr(self, "_generation", 0) + 1
         self._next_page()
 
     def _next_page(self):
-        generation = self._generation
-        # Random answers different albums on every page: one page only.
-        self.read("albums",
-                  lambda r, e: generation == self._generation and self._on_page(r, e),
-                  self.sort, PAGE, self._offset)
+        self.read("albums", self._on_page, self.sort, PAGE, self._offset)
 
     def _on_page(self, albums, error):
         if error is not None:
@@ -113,8 +116,10 @@ class AlbumsView(View):
             self.show_content(Gtk.ScrolledWindow(
                 child=grid, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True))
         self._offset += len(albums)
+        # Random answers different albums on every page: one page only.
+        # The phone answers by name whatever the order.
         if len(albums) == PAGE and self._offset < MAX_ALBUMS and \
-                self.sort != "random" and not self.phone:
+                (self.sort != "random" or self.phone):
             self._next_page()
 
 

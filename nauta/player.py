@@ -239,7 +239,13 @@ class Player(GObject.Object):
 
     def toggle(self):
         if self.media is None:
-            first = self._playable(self.index, 1) if self.song else None
+            first = None
+            if self.song:
+                # The restored song, or the first one after it (or from
+                # the start) that can play.
+                first = self._playable(self.index, 1)
+                if first is None:
+                    first = self._playable(0, 1)
             if first is not None:
                 self._load(first)
             elif self.song:

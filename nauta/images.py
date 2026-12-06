@@ -31,10 +31,16 @@ class Covers:
             return self.stored.cover(cover_id, size)
         return self.connection.api.cover(cover_id, size)
 
+    def _name(self, cover_id, size):
+        """The cache key. The phone keeps one size of each cover: kept
+        apart, so the server's own size replaces it once online."""
+        name = f"{cover_id}-{size}"
+        return name + "-phone" if self.connection.state == OFFLINE else name
+
     def path(self, cover_id, size):
         """Where the cover's file is once loaded (for MPRIS): named after
         a hash of the key, as ImageCache stores it."""
-        return self._cache.directory / file_name(f"{cover_id}-{size}")
+        return self._cache.directory / file_name(self._name(cover_id, size))
 
     def load(self, cover_id, size, done):
         """done(texture or None) on the main loop. `size` in logical
@@ -42,6 +48,6 @@ class Covers:
         if not cover_id:
             done(None)
             return
-        name = f"{cover_id}-{size}"
+        name = self._name(cover_id, size)
         self._cache.load(name, lambda: self._fetch(cover_id, size * 2),
                          done)

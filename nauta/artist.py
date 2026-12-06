@@ -25,7 +25,7 @@ class ArtistPage(LoadingPage):
         super().__init__(window, artist.get("name") or "Artist", "artist")
 
     def fetch(self):
-        self.window.read("artist", self._on_artist, self.artist["id"])
+        self.window.read("artist", self.latest(self._on_artist), self.artist["id"])
 
     def _on_artist(self, artist, error):
         """Then the popular songs and similar artists; a server without
@@ -45,6 +45,7 @@ class ArtistPage(LoadingPage):
             extra[key] = result if error is None else []
             if len(extra) == 2:
                 self.loaded((artist, extra["top"], extra["info"]), None)
+        got = self.latest(got)
         conn.call(conn.api.top_songs, lambda r, e: got("top", r, e),
                   artist.get("name") or "", TOP)
         conn.call(conn.api.artist_info, lambda r, e: got("info", r, e),

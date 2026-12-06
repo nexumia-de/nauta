@@ -2,7 +2,7 @@
 search. Every one closes with the swipe back. The artist page is in
 artist.py, Liked Songs in liked.py."""
 from gi.repository import Adw, Gtk, Pango
-from phosh_toolkit.router import OFFLINE
+from phosh_toolkit.router import CONNECTING, OFFLINE
 
 from nauta import (actions, favourites, offline_button, playlist_edit, text,
                    widgets)
@@ -42,11 +42,23 @@ class LoadingPage(Adw.NavigationPage):
         self.reload()
 
     def reload(self):
+        self._fetch_id = getattr(self, "_fetch_id", 0) + 1
         for child in list(self.stack):
             self.stack.remove(child)
         self.stack.add_named(widgets.loading_page(), "loading")
         self.stack.set_visible_child_name("loading")
         self.fetch()
+
+    def latest(self, callback):
+        """`callback` for an answer of this fetch: dropped once a reload
+        asked again (the source may have changed between server and
+        phone, and the older answer may come last)."""
+        fetch_id = self._fetch_id
+
+        def answer(*args):
+            if fetch_id == self._fetch_id:
+                callback(*args)
+        return answer
 
     def loaded(self, result, error):
         # An answer to an earlier fetch may come after a reload.
@@ -115,7 +127,7 @@ class AlbumPage(LoadingPage):
         super().__init__(window, album.get("name") or "Album", "album")
 
     def fetch(self):
-        self.window.read("album", self.loaded, self.album["id"])
+        self.window.read("album", self.latest(self.loaded), self.album["id"])
 
     def build(self, album):
         self.album = album
@@ -274,6 +286,7 @@ class SearchPage(Adw.NavigationPage):
         view.add_top_bar(header)
         self.set_child(view)
         self._query = ""
+        self._searches = 0
         self._wanted = False        # the toggle as the user left it
         self._syncing = False
         self._offline = False
@@ -299,7 +312,10 @@ class SearchPage(Adw.NavigationPage):
     def _on_state(self, *_):
         """Offline: only the phone is searched, and new music can't be
         found."""
-        offline = self.window.connection.state == OFFLINE
+        state = self.window.connection.state
+        # While a route is searched for, the page and the toggle stay
+        # with the source they show.
+        offline = self._offline if state == CONNECTING else state == OFFLINE
         self._syncing = True
         self.downloaded.set_sensitive(not offline)
         self.downloaded.set_active(True if offline else self._wanted)
@@ -320,16 +336,19 @@ class SearchPage(Adw.NavigationPage):
     def _on_changed(self, entry):
         query = entry.get_text().strip()
         self._query = query
+        # Every change ends the searches before it, also an empty entry.
+        self._searches += 1
         if not query:
             self.stack.set_visible_child_name("start")
             return
         self.stack.set_visible_child_name("loading")
-        self.window.read("search", lambda r, e, q=query: self._on_results(q, r, e),
+        self.window.read("search",
+                         lambda r, e, q=query, n=self._searches: self._on_results(q, n, r, e),
                          query, only_downloaded=self.only_downloaded)
 
-    def _on_results(self, query, found, error):
-        if query != self._query:
-            return   # an older search
+    def _on_results(self, query, search, found, error):
+        if search != self._searches:
+            return   # an older search, or the same one from the other source
         old = self.stack.get_child_by_name("results")
         if old is not None:
             self.stack.remove(old)

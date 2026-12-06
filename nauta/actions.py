@@ -119,7 +119,7 @@ class SongActions:
         go = Gio.Menu()
         go.append("Song Radio", "item.radio")
         actions["radio"] = lambda: start_radio(window, song["id"], song)
-        offline_only = ["radio"]
+        needs_server = ["radio"]
         if song.get("albumId"):
             go.append("Go to Album", "item.album")
             actions["album"] = lambda: window.show_album(
@@ -129,7 +129,7 @@ class SongActions:
             actions["artist"] = lambda: window.show_artist(
                 {"id": song["artistId"], "name": song.get("artist")})
         menu.append_section(None, go)
-        return menu, _group(actions, window, offline_only)
+        return menu, _group(actions, window, needs_server)
 
     def open(self, anchor, song, index):
         return popup(anchor, *self.song_menu(song, index))

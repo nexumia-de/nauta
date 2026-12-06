@@ -1,7 +1,7 @@
 """Liked Songs: the songs, albums and artists the user liked (starred),
 from getStarred2 (docs/library.md)."""
 from gi.repository import Adw, Gtk
-from phosh_toolkit.router import OFFLINE
+from phosh_toolkit.router import CONNECTING, OFFLINE
 
 from nauta import actions, offline_button, text, widgets
 from nauta.offline_store import LIKED, LIKED_ID
@@ -33,7 +33,10 @@ class LikedPage(LoadingPage):
             self.reload()
 
     def _on_state(self, *_):
-        offline = self.window.connection.state == OFFLINE
+        state = self.window.connection.state
+        # While a route is searched for, the page and the toggle stay
+        # with the source they show.
+        offline = self._offline if state == CONNECTING else state == OFFLINE
         self._syncing = True
         self.downloaded.set_sensitive(not offline)
         self.downloaded.set_active(True if offline else self._wanted)
@@ -48,9 +51,9 @@ class LikedPage(LoadingPage):
 
     def fetch(self):
         if self.window.reader.phone(self.only_downloaded):
-            self.window.read("starred", self.loaded, only_downloaded=True)
+            self.window.read("starred", self.latest(self.loaded), only_downloaded=True)
         else:
-            self.window.favourites.load(self.loaded)
+            self.window.favourites.load(self.latest(self.loaded))
 
     def build(self, found):
         window = self.window

@@ -141,7 +141,9 @@ class MainPage(Adw.NavigationPage):
 
     def _on_state(self, conn, *_):
         self.title.set_subtitle(route_label(conn))
-        offline = conn.state == OFFLINE
+        # While a route is searched for, the views and the toggle stay
+        # with the source they show.
+        offline = self._phone if conn.state == CONNECTING else conn.state == OFFLINE
         self._banner(conn)
         # Offline, the views show the phone and the toggle says so.
         self._syncing = True

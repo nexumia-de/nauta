@@ -11,7 +11,7 @@ from phosh_toolkit.router import CONNECTING, OFFLINE, Router  # noqa: F401
 
 from nauta import keyring, settings
 from nauta.api import API_KEY_EXTENSION, Subsonic, extensions
-from nauta.quiet import MESSAGE, Quiet
+from nauta.quiet import Quiet, refusal
 
 log = logging.getLogger("nauta.connection")
 
@@ -127,7 +127,7 @@ class Connection(Quiet, Router):
         """The media proxy's upstream for a server path: the current route,
         the credentials in a POST body (phosh_toolkit.proxy)."""
         if self.quiet:
-            raise HttpError(NETWORK, MESSAGE)
+            raise refusal()
         if not self.api.base_url:
             raise HttpError(NETWORK, "Not connected")
         return (self.api.http, self.api.base_url + path, {},

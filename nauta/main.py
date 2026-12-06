@@ -214,6 +214,7 @@ class Application(Adw.Application):
                 manager.disconnect(handler)
                 window.set_offline_mode(True)
         handler = manager.connect("changed", finished)
+        finished()
 
     def _on_quit(self, *_):
         window = next(iter(self.get_windows()), None)

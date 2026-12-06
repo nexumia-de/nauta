@@ -10,6 +10,10 @@ from phosh_toolkit.router import OFFLINE
 MESSAGE = "Offline Mode is on"
 
 
+def refusal():
+    return HttpError(NETWORK, MESSAGE)
+
+
 class Quiet:
     """Put before Router in the base classes."""
 
@@ -21,9 +25,14 @@ class Quiet:
             return
         self.quiet = quiet
         if quiet:
-            self.error = HttpError(NETWORK, MESSAGE)
+            self.error = refusal()
             self.base_url = ""
-            self._set_state(OFFLINE)
+            if self.state == OFFLINE:
+                # Offline already: the banner and the pages still need
+                # to learn that it is Offline Mode now.
+                self.emit("state-changed")
+            else:
+                self._set_state(OFFLINE)
         else:
             self.error = None
             self.resolve()
@@ -34,16 +43,30 @@ class Quiet:
         if not self.quiet or state == OFFLINE:
             super()._set_state(state)
 
+    def _on_found(self, result, error):
+        # A route search that was running when Offline Mode began: its
+        # answer is thrown away, and whoever waited for it gets the
+        # refusal instead of a route.
+        if self.quiet:
+            self._again = False
+            result, error = None, refusal()
+        super()._on_found(result, error)
+
+    def refused(self, done):
+        """While quiet: done(None, refusal) from the main loop, and True."""
+        if not self.quiet:
+            return False
+        error = refusal()
+        GLib.idle_add(lambda: (done(None, error), GLib.SOURCE_REMOVE)[1])
+        return True
+
     def resolve(self, done=None):
         if self.quiet:
             if done is not None:
-                done(self.error)
+                done(refusal())
             return
         super().resolve(done)
 
     def call(self, fn, done, *args):
-        if self.quiet:
-            error = self.error
-            GLib.idle_add(lambda: (done(None, error), GLib.SOURCE_REMOVE)[1])
-            return
-        super().call(fn, done, *args)
+        if not self.refused(done):
+            super().call(fn, done, *args)
