@@ -125,6 +125,13 @@ JSON field names (struct tags)[^nd-resp]: songs (`Child`) have `id`,
 `artistId`, `coverArt`, `songCount`, `duration`, `year`,
 `created`; artists `id`, `name`, `coverArt`, `albumCount`.
 
+Play counts ([smart downloads](smart-downloads.md)), read from `main` at
+`c18b046`[^nd-resp]: every song (`Child`) and album carries
+`playCount` (the signed-in user's plays, left out when 0) and
+OpenSubsonic `played` (time of the last play). `getAlbumList2`
+`type=frequent` lists albums by play count, `type=recent` by the time
+they were last played[^nd-lists].
+
 `stream` serves files with Go's `http.ServeContent`[^nd-stream], so
 `Range` works (for POST too); transcoded streams answer
 `Accept-Ranges: none`.
@@ -142,7 +149,8 @@ broken download costs one song. The download quality presets ask
 `format=opus&bitrate=<kbit/s>` and read the answer's `Content-Type`
 (`ogg` or `opus`) to know whether the server has an Opus transcoding;
 otherwise `format=mp3` ([offline listening](offline.md#download-settings-55)).
-Read from the source at `6f1a644`[^nd-convert]: a format the server
+Read from the source at `6f1a644`[^nd-lists]: Navidrome server/subsonic/album_lists.go (getAlbumList2) at c18b046
+[^nd-convert]: a format the server
 can't convert to falls back to its `DefaultDownsamplingFormat`, then to
 the original file; the `Content-Type` is the MIME type of the format sent
 (`.opus` is `audio/ogg`), and an original already in the asked format is

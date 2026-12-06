@@ -9,6 +9,7 @@ from phosh_toolkit.download_fetch import SPACE
 from phosh_toolkit.download_queue import FAILED, PAUSED
 
 from nauta import offline_quality, settings
+from nauta.offline_store import SMART, SMART_ID
 
 # Download states of a collection, for the Download button: waiting for
 # a network, for room (FULL), paused by the user, or failing.
@@ -54,7 +55,9 @@ class Manage:
         """Bytes: what the downloads of this account take on disk, what
         the cache takes, what is free and the disk's size."""
         usage = shutil.disk_usage(self.root)
-        return {"downloads": download_storage.used(self.root),
+        smart = self.store.freed_by(SMART, SMART_ID)
+        return {"downloads": max(0, download_storage.used(self.root) - smart),
+                "smart": smart,
                 "cache": download_storage.used(settings.cache_dir()),
                 "free": usage.free, "total": usage.total}
 
@@ -98,12 +101,18 @@ class Manage:
 
     # --- what is there ------------------------------------------------------
 
+    def own_collections(self):
+        """The collection records the user downloaded: not the smart
+        downloads, which have their own switch."""
+        return [record for record in self.store.collections.values()
+                if record["kind"] != SMART]
+
     def remove_all(self):
-        """Take every collection off the phone at once. Returns the
-        removals for undo_all() or finish_all(); the files stay until
-        then."""
+        """Take every collection the user downloaded off the phone at
+        once. Returns the removals for undo_all() or finish_all(); the
+        files stay until then."""
         removals = [self.remove(record["kind"], record["id"])
-                    for record in list(self.store.collections.values())]
+                    for record in self.own_collections()]
         return [r for r in removals if r is not None]
 
     def undo_all(self, removals):
@@ -121,7 +130,7 @@ class Manage:
         name, songs, done, bytes (what removing it frees), state, the
         reason of a failure, bytes missing."""
         found = []
-        for record in list(self.store.collections.values()):
+        for record in self.own_collections():
             kind, item_id = record["kind"], record["id"]
             state, done, total = self.status(kind, item_id)
             found.append({

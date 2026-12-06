@@ -57,6 +57,11 @@ caption = "Download quality, networks, space limit and storage"
 actions = ["app.download-album('al-195308cfb6d233b94d9b')", "app.show-offline-settings('')"]
 
 [[screenshots.shot]]
+name = "smart-downloads"
+caption = "Smart Downloads: what you play most, kept on the phone by itself"
+actions = ["app.smart-downloads"]
+
+[[screenshots.shot]]
 name = "downloaded-music"
 caption = "What is on the phone, and what each album frees"
 actions = ["app.download-album('al-195308cfb6d233b94d9b')", "app.show-offline-settings('list')"]

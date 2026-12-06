@@ -40,10 +40,15 @@ class DemoServer:
         """tls: (server cert file, key file, CA file for client
         certificates) for HTTPS that requires a client certificate."""
         self.library = json.loads((Path(directory) / "library.json").read_text())
+        self.albums = {a["id"]: a for a in self.library["albums"]}
         for song in self.library["songs"]:
             song["size"] = AUDIO_BYTES
+            # Played albums: their first songs most (Navidrome's
+            # `playCount`, for smart downloads).
+            played = self.albums[song["albumId"]]["playCount"] - 3 * (song["track"] - 1)
+            if played > 0:
+                song["playCount"] = played
         self.songs = {s["id"]: s for s in self.library["songs"]}
-        self.albums = {a["id"]: a for a in self.library["albums"]}
         self.artists = {a["id"]: a for a in self.library["artists"]}
         self.requests = []     # (method, path, form) seen
         self.scrobbles = []    # (song id, submission)

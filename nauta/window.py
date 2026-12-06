@@ -26,6 +26,7 @@ from nauta.player_bar import PlayerBar
 from nauta.resume import QueueMemory
 from nauta.setup import SetupPage
 from nauta.sleep import SleepTimer
+from nauta.smart_page import SmartPage
 
 log = logging.getLogger("nauta.window")
 
@@ -191,6 +192,9 @@ class Window(Adw.ApplicationWindow):
 
     def show_liked(self):
         self.nav.push(LikedPage(self))
+
+    def show_smart(self):
+        self.nav.push(SmartPage(self))
 
     def show_lyrics(self):
         if self.player.song is not None:
