@@ -4,7 +4,7 @@ again in another quality while the old files stay until the new ones are
 complete. A mixin of `nauta.offline_store.Store`, which holds `songs`,
 `collections`, `stale` and `save()`."""
 from nauta.offline_entries import (Change, entry_bytes, entry_target,
-                                   entry_targets, expected_bytes)
+                                   entry_targets, expected_bytes, old_target)
 from nauta.offline_quality import ORIGINAL
 
 
@@ -70,6 +70,9 @@ class Requality:
                                           if entry.get("old") else {})}
             was = entry_target(song_id, entry)
             if entry["done"]:
+                if entry.get("old"):
+                    # A third quality: the file before last goes.
+                    self.stale.append(old_target(song_id, entry))
                 entry["old"] = {"quality": entry.get("quality") or ORIGINAL,
                                 "ext": entry.get("ext") or entry["suffix"],
                                 "size": entry["size"],

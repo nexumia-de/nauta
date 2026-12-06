@@ -14,7 +14,7 @@ import gi  # noqa: E402
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402
 
-from nauta import offline  # noqa: E402
+from nauta import offline, offline_sync, text  # noqa: E402
 from nauta.demo import AUDIO_BYTES  # noqa: E402
 from nauta.offline_list import DownloadedPage  # noqa: E402
 from nauta.preferences import PreferencesDialog  # noqa: E402
@@ -138,6 +138,18 @@ def test_the_list_shows_the_size_and_removes_with_undo(window, prefs):
     assert window.offline.status("album", ALBUM)[0] == offline.FINISHED
 
 
+def test_the_list_total_counts_a_song_two_collections_hold(window, prefs, demo):
+    download_album(window)
+    manager = window.offline
+    shared = window.connection.api.album(ALBUM)["song"][0]["id"]
+    demo.playlists[0]["entries"] = [shared]
+    manager.download("playlist", demo.playlists[0]["id"], offline_sync.playlist(
+        window.connection.api.playlist(demo.playlists[0]["id"])))
+    page = DownloadedPage(prefs, window)
+    # Neither row counts the shared song; the total does.
+    assert f"{text.size(6 * AUDIO_BYTES)} on this phone" in labels(page)
+
+
 def test_the_list_sorts_by_size_and_name(window, prefs):
     download_album(window)
     window.offline.download("playlist", "pl-evening", offline_sync_playlist(window))
@@ -201,7 +213,9 @@ def test_an_album_that_does_not_fit_says_how_much_is_missing(window):
              and w.has_css_class("warning")]
     assert notes and not notes[0].get_visible()
     page.download.emit("clicked")
-    run_until(lambda: notes[0].get_visible(), 30)
+    # Both read the engine's live state on the same "changed": a song
+    # that fails between the two updates shows on the button one later.
+    run_until(lambda: notes[0].get_visible() and page.download.get_tooltip_text()
+              .startswith("Waiting for space, "), 30)
     assert notes[0].get_label().startswith("Waiting for space, ")
     assert "missing" in notes[0].get_label()
-    assert page.download.get_tooltip_text().startswith("Waiting for space, ")

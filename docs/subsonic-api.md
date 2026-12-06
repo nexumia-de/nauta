@@ -21,6 +21,9 @@ sources:
   - id: nd-stream
     resource: https://github.com/navidrome/navidrome/blob/7c1e68a1e4e68e7257affba4f25cd9cb545c7016/core/stream/media_streamer.go
     title: Navidrome core/stream/media_streamer.go (http.ServeContent)
+  - id: nd-convert
+    resource: https://github.com/navidrome/navidrome/blob/6f1a64467477b0fd97cd053db996838e64b18dbd/core/stream/legacy_client.go
+    title: Navidrome core/stream/legacy_client.go (ResolveRequest), with media_streamer.go (ContentType) and resources/mime_types.yaml at the same commit
 ---
 
 # Source
@@ -139,9 +142,11 @@ broken download costs one song. The download quality presets ask
 `format=opus&bitrate=<kbit/s>` and read the answer's `Content-Type`
 (`ogg` or `opus`) to know whether the server has an Opus transcoding;
 otherwise `format=mp3` ([offline listening](offline.md#download-settings-55)).
-That a server without the transcoding answers with the original file, and
-the `Content-Type` of an Opus conversion, are assumptions from the
-transcoding code, not read from the source or tried against a real server. `scrobble` takes a `time` (ms since the
+Read from the source at `6f1a644`[^nd-convert]: a format the server
+can't convert to falls back to its `DefaultDownsamplingFormat`, then to
+the original file; the `Content-Type` is the MIME type of the format sent
+(`.opus` is `audio/ogg`), and an original already in the asked format is
+sent as it is. Not tried against a real server. `scrobble` takes a `time` (ms since the
 epoch) per id, which the [outbox](outbox.md) uses for plays made
 offline: several `id` with one `time` each in one call, and a different
 number of them is error 0 (read from `media_annotation.go` at `c18b046`).
@@ -153,3 +158,4 @@ For a submission Navidrome logs a failure and still answers `ok`.
 [^nd-resp]: Navidrome server/subsonic/responses
 [^nd-stream]: Navidrome core/stream/media_streamer.go
 [^nd-download]: Navidrome server/subsonic/stream.go (Download) at c18b046
+[^nd-convert]: Navidrome core/stream/legacy_client.go (ResolveRequest) at 6f1a644

@@ -261,7 +261,11 @@ screenshots (`release.toml` shot `downloaded-album`).
   ([owner checks](owner-checks.md#download-a-large-playlist-54)).
 - Converted downloads against a real Navidrome ([owner
   checks](owner-checks.md#download-settings-55)): the `Content-Type` of an
-  Opus conversion (the probe reads `ogg` or `opus`), whether its file
+  Opus conversion (`audio/ogg` in the source,
+  [Subsonic API](subsonic-api.md); the probe reads `ogg` or `opus`). The
+  probe asks for one song: where the server has no Opus and that song's
+  original is itself Ogg, the probe reads `ogg` and the songs are saved
+  as `.opus` though the server sends their originals. Whether a converted file
   carries the tags (ReplayGain falls back to the stored
   `replayGain` of the song's metadata if not), and that a conversion
   cut short by a broken connection is not kept as a complete file (a

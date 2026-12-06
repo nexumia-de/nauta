@@ -107,7 +107,9 @@ class DownloadedPage(Adw.NavigationPage):
             self.stack.set_visible_child_name("empty")
             return
         self.stack.set_visible_child_name("list")
-        total = sum(c["bytes"] for c in found)
+        # Not the sum of the rows: a song two collections hold is in
+        # neither row's size.
+        total = self.manager.store.total_bytes()
         summary = Gtk.Label(label=f"{text.size(total)} on this phone", xalign=0)
         summary.add_css_class("dimmed")
         self.body.append(summary)

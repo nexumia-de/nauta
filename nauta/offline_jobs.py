@@ -93,9 +93,11 @@ class Jobs:
 
     def _resume_queue(self):
         """Queue what the index wants and the queue does not have; drop
-        queued jobs nobody wants."""
+        queued jobs nobody wants (also those of songs that are complete
+        again: Download Again was undone)."""
         for job in self.downloader.jobs():
-            if job.id not in self.store.songs:
+            entry = self.store.songs.get(job.id)
+            if entry is None or entry["done"]:
                 self.downloader.cancel(job.id)
         self._enqueue(self.store.unfinished())
 
@@ -112,7 +114,6 @@ class Jobs:
         """Delete the files the index has left behind."""
         for target in self.store.take_stale():
             unlink(self.root / target)
-
 
 
 def unlink(path):

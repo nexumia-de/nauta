@@ -125,6 +125,22 @@ def test_undoing_download_again_brings_the_old_quality_back(manager, conn):
     assert not manager.store.other_quality("original")
 
 
+def test_undoing_download_again_stops_the_new_downloads(manager, conn):
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    run_until(finished(manager, ALBUM, ALBUM_ID), 30)
+    manager.downloader.set_allowed(False)
+    manager.update_network = lambda: None
+    manager._codec = "opus"         # asked before
+    use(conn, "opus-96")
+    manager.apply_quality()
+    change = manager.download_again()
+    assert len(manager.downloader.jobs()) == 6
+    manager.undo_again(change)
+    # The songs are complete again: their jobs would only fetch files
+    # that are thrown away.
+    assert manager.downloader.jobs() == []
+
+
 def test_a_restart_makes_download_again_final(conn, demo):
     first = offline.Offline(conn)
     try:
@@ -151,7 +167,14 @@ def test_songs_that_do_not_fit_wait_for_space_and_follow_a_higher_limit(
         manager, conn, demo):
     manager.downloader.limit = 3 * AUDIO_BYTES + 1000
     manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
-    run_until(lambda: manager.status(ALBUM, ALBUM_ID)[0] == offline.FULL, 30)
+    # Until the songs that fit are complete and counted: a song can wait
+    # for space while two others are still on their way.
+    def settled():
+        state, done, total = manager.status(ALBUM, ALBUM_ID)
+        jobs = manager.downloader.jobs()
+        return state == offline.FULL and done + len(jobs) == total and all(
+            job.state == FAILED for job in jobs)
+    run_until(settled, 30)
 
     state, done, total = manager.status(ALBUM, ALBUM_ID)
     # The limit counts everything the downloads keep (covers, lyrics).
@@ -318,6 +341,19 @@ def test_requalify_revert_and_release(tmp_path):
     store.release_old()
     assert target_for("a", "flac") in store.take_stale()
     assert store.total_bytes() == 40 and "old" not in store.songs["a"]
+
+
+def test_a_third_quality_lets_the_file_before_last_go(tmp_path):
+    store = Store(tmp_path)
+    store.set_collection(ALBUM, "al", "A", [song("a")])
+    store.finish("a", 100)
+    store.requalify("opus-96")
+    store.plan("a", "opus")
+    store.finish("a", 40, keep_old=True)      # the first toast is still there
+    store.take_stale()
+    store.requalify("opus-160")
+    assert store.take_stale() == [target_for("a", "flac")]
+    assert store.songs["a"]["old"]["quality"] == "opus-96"
 
 
 def test_strays_do_not_include_the_files_a_song_keeps(tmp_path):
