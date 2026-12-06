@@ -1,8 +1,10 @@
-"""The artist page: popular songs, artist radio, albums and similar
-artists in the library (docs/library.md)."""
+"""The artist page: popular songs, artist radio, the discography (albums,
+singles and EPs, marked when in the library) and similar artists
+(docs/library.md, docs/discography.md)."""
 from gi.repository import Adw, Gtk
 
 from nauta import actions, favourites, text, widgets
+from nauta.discography_view import DiscographySection
 from nauta.pages import LoadingPage, label, page
 
 # Popular songs shown.
@@ -63,10 +65,10 @@ class ArtistPage(LoadingPage):
             body.append(widgets.section("Popular", widgets.song_list(
                 top, lambda i: window.player.play(top, i), covers=window.covers,
                 actions=actions.SongActions(window))))
-        if albums:
-            body.append(widgets.section("Albums", widgets.album_box(
-                window.covers, albums, window.show_album,
-                subtitle=lambda a: str(a.get("year") or ""))))
+        # The library albums, replaced by the whole discography once
+        # MusicBrainz answers (docs/discography.md).
+        self.discography = DiscographySection(window, artist, albums)
+        body.append(self.discography)
         similar = (info or {}).get("similarArtist") or []
         self.similar = similar
         if similar:

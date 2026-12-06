@@ -100,22 +100,6 @@ def _scrolled(child):
                               hscrollbar_policy=Gtk.PolicyType.NEVER)
 
 
-def _linked_toggles(choices, active, toggled):
-    """A row of linked toggle buttons, one of them active; returns the box
-    and {value: button}."""
-    box = Gtk.Box(halign=Gtk.Align.CENTER, homogeneous=True)
-    box.add_css_class("linked")
-    buttons = {}
-    group = None
-    for value, name in choices:
-        button = Gtk.ToggleButton(label=name, group=group, active=value == active)
-        button.connect("toggled", lambda b, v: b.get_active() and toggled(v), value)
-        group = group or button
-        box.append(button)
-        buttons[value] = button
-    return box, buttons
-
-
 class DownloadSetupPage(Adw.NavigationPage):
     """Where the MeTube server is; shown before the first search."""
 
@@ -202,9 +186,9 @@ class FindMusicPage(Adw.NavigationPage):
 
         # Where to search: YouTube Music or YouTube; on YouTube Music also
         # what: songs, albums or playlists.
-        sources, self.source_buttons = _linked_toggles(
+        sources, self.source_buttons = widgets.linked_toggles(
             metube.SOURCES, dl.account.source, self._on_source)
-        kinds, self.kind_buttons = _linked_toggles(
+        kinds, self.kind_buttons = widgets.linked_toggles(
             metube.KINDS, dl.account.kind, self._on_kind)
         kinds.set_margin_top(6)
         self.kinds = Gtk.Revealer(child=kinds)

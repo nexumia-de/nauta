@@ -57,15 +57,16 @@ class LoadingPage(Adw.NavigationPage):
 
 
 def header(window, cover_id, title, subtitle_widget, details, songs,
-           start=None, end=None, icon="folder-music-symbolic", note=None):
+           start=None, end=None, icon="folder-music-symbolic", note=None,
+           covers=None):
     """Cover, title, artist, details and Play / Shuffle buttons, with
     `start` and `end` widgets in a row below them (like and download
     buttons, "⋮" menu) and a `note` under that (a download that waits for
-    space)."""
+    space). `covers` loads the cover (default: the music server's)."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     cover = widgets.Cover(size=COVER, icon=icon)
     cover.set_halign(Gtk.Align.CENTER)
-    cover.show(window.covers, cover_id, COVER)
+    cover.show(covers or window.covers, cover_id, COVER)
     box.append(cover)
     title_label = label(title, ("title-2",))
     title_label.set_margin_top(12)
