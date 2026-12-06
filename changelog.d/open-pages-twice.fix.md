@@ -1,1 +1,1 @@
-Artists under "Fans Also Like" open again, and so do albums, Now Playing and other pages opened a second time from a page above them.
+Tapping an artist under "Fans Also Like" now opens that artist, and albums, Now Playing and other pages open even when the same kind of page is already open below.
