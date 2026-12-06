@@ -21,7 +21,7 @@ REPEAT = {player_module.REPEAT_OFF: ("media-playlist-repeat-symbolic", "Repeat")
 
 class NowPlayingPage(Adw.NavigationPage):
     def __init__(self, window):
-        super().__init__(title="Now Playing", tag="now-playing")
+        super().__init__(title="Now Playing")
         self.window = window
         player = window.player
         self.player = player

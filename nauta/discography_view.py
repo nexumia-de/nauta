@@ -204,7 +204,7 @@ class DiscographyPage(Adw.NavigationPage):
     """Every release of a tab, on a page of its own."""
 
     def __init__(self, window, artist, library, releases, tab):
-        super().__init__(title=artist.get("name") or "Discography", tag="discography")
+        super().__init__(title=artist.get("name") or "Discography")
         self.window, self.artist = window, artist
         self.library, self.releases = library, releases
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)

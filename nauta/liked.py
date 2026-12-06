@@ -9,7 +9,7 @@ from nauta.pages import LoadingPage, header, page
 
 class LikedPage(LoadingPage):
     def __init__(self, window):
-        super().__init__(window, "Liked Songs", "liked")
+        super().__init__(window, "Liked Songs")
         self._handler = window.favourites.connect("saved", self._on_changed)
         self.connect("hidden", self._on_hidden)
         self.connect("shown", self._on_shown)

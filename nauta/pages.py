@@ -30,8 +30,11 @@ def label(value, css=(), wrap=True):
 class LoadingPage(Adw.NavigationPage):
     """A page that loads its content through the connection."""
 
-    def __init__(self, window, title, tag):
-        super().__init__(title=title, tag=tag)
+    def __init__(self, window, title):
+        # No tag: AdwNavigationView refuses to push a page whose tag is
+        # already on the stack, and these pages repeat (artist, album,
+        # artist again; issue #85).
+        super().__init__(title=title)
         self.window = window
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         view = Adw.ToolbarView(content=self.stack)
@@ -106,7 +109,7 @@ def header(window, cover_id, title, subtitle_widget, details, songs,
 class AlbumPage(LoadingPage):
     def __init__(self, window, album):
         self.album = album
-        super().__init__(window, album.get("name") or "Album", "album")
+        super().__init__(window, album.get("name") or "Album")
 
     def fetch(self):
         conn = self.window.connection
@@ -154,7 +157,7 @@ class PlaylistPage(LoadingPage):
         self.server_playlist = None
         # Only the answer to the latest fetch is shown.
         self._fetches = 0
-        super().__init__(window, playlist.get("name") or "Playlist", "playlist")
+        super().__init__(window, playlist.get("name") or "Playlist")
 
     def fetch(self):
         self._fetches += 1
@@ -243,7 +246,7 @@ class PlaylistPage(LoadingPage):
 
 class SearchPage(Adw.NavigationPage):
     def __init__(self, window):
-        super().__init__(title="Search", tag="search")
+        super().__init__(title="Search")
         self.window = window
         self.entry = Gtk.SearchEntry(placeholder_text="Artists, albums, songs",
                                      hexpand=True)

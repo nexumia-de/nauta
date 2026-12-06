@@ -14,7 +14,7 @@ TOP = 5
 class ArtistPage(LoadingPage):
     def __init__(self, window, artist):
         self.artist = artist
-        super().__init__(window, artist.get("name") or "Artist", "artist")
+        super().__init__(window, artist.get("name") or "Artist")
 
     def fetch(self):
         conn = self.window.connection
@@ -71,6 +71,7 @@ class ArtistPage(LoadingPage):
         body.append(self.discography)
         similar = (info or {}).get("similarArtist") or []
         self.similar = similar
+        self.similar_rows = []
         if similar:
             box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
             box.add_css_class("boxed-list")
@@ -81,6 +82,7 @@ class ArtistPage(LoadingPage):
                                       cover_id=other.get("coverArt"),
                                       icon="avatar-default-symbolic")
                 row.connect("activated", lambda r, a=other: window.show_artist(a))
+                self.similar_rows.append(row)
                 box.append(row)
             body.append(widgets.section("Fans Also Like", box))
         return page(body)

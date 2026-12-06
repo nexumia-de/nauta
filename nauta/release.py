@@ -108,7 +108,7 @@ def details(release, tracks, have):
 
 class ReleasePage(Adw.NavigationPage):
     def __init__(self, window, artist, release, library):
-        super().__init__(title=release["title"], tag="release")
+        super().__init__(title=release["title"])
         self.window, self.artist = window, artist
         self.release, self.library = release, library
         self.download_button = None
