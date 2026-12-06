@@ -56,6 +56,7 @@ def size(count):
     value = float(count)
     for unit in ("kB", "MB", "GB", "TB"):
         value /= 1000
-        if value < 1000 or unit == "TB":
-            return f"{value:.0f} {unit}" if value >= 100 or unit == "kB" \
-                else f"{value:.1f} {unit}"
+        # Rounded first: 999.6 kB is "1.0 MB", 99.96 MB is "100 MB".
+        shown = f"{value:.0f}" if value >= 99.95 or unit == "kB" else f"{value:.1f}"
+        if float(shown) < 1000 or unit == "TB":
+            return f"{shown} {unit}"

@@ -2,7 +2,7 @@
 downloads through the real engine, connection and demo server
 (docs/offline.md): converted files, Download Again with Undo, songs
 waiting for space, the sizes and removing everything."""
-from phosh_toolkit.download_queue import FAILED
+from phosh_toolkit.download_queue import FAILED, PAUSED
 
 from conftest import run_until
 from nauta import offline, offline_jobs, offline_quality
@@ -139,6 +139,77 @@ def test_undoing_download_again_stops_the_new_downloads(manager, conn):
     # The songs are complete again: their jobs would only fetch files
     # that are thrown away.
     assert manager.downloader.jobs() == []
+
+
+def held(manager, conn):
+    """Album and playlist queued, nothing running."""
+    manager.downloader.set_allowed(False)
+    manager.update_network = lambda: None
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    manager.download(PLAYLIST, PLAYLIST_ID, fetch(conn, PLAYLIST, PLAYLIST_ID))
+
+
+def states(manager, kind, item_id):
+    mine = set(manager.store.get(kind, item_id)["songs"])
+    return {job.state for job in manager.downloader.jobs() if job.id in mine}
+
+
+def test_a_sync_keeps_what_the_user_paused(manager, conn):
+    held(manager, conn)
+    manager.pause_collection(ALBUM, ALBUM_ID)
+    manager._synced()
+    assert states(manager, ALBUM, ALBUM_ID) == {PAUSED}
+    assert manager.status(ALBUM, ALBUM_ID)[0] == offline.PAUSE
+
+
+def test_resuming_one_collection_leaves_the_other_paused(manager, conn):
+    held(manager, conn)
+    manager.pause_collection(ALBUM, ALBUM_ID)
+    manager.pause_collection(PLAYLIST, PLAYLIST_ID)
+    manager.resume_collection(ALBUM, ALBUM_ID)
+    assert PAUSED not in states(manager, ALBUM, ALBUM_ID)
+    album = set(manager.store.get(ALBUM, ALBUM_ID)["songs"])
+    # The songs only the playlist holds stay paused.
+    assert {job.state for job in manager.downloader.jobs()
+            if job.id not in album} == {PAUSED}
+
+
+def test_a_new_quality_stops_the_old_download_before_the_format_is_known(
+        manager, conn):
+    manager.downloader.set_allowed(False)       # no probe either
+    manager.update_network = lambda: None
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    assert len(manager.downloader.jobs()) == 6
+    use(conn, "opus-96")
+    manager.apply_quality()
+    assert manager.downloader.jobs() == []
+
+
+def test_an_earlier_toast_does_not_release_what_a_later_undo_needs(manager, conn):
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    run_until(finished(manager, ALBUM, ALBUM_ID), 30)
+    song_id = conn.api.album(ALBUM_ID)["song"][0]["id"]
+    manager.downloader.set_allowed(False)
+    manager.update_network = lambda: None
+    manager._codec = "opus"
+    store = manager.store
+
+    def complete():      # the song's new file arrives while Undo is offered
+        (manager.root / store.target(song_id)).write_bytes(b"x" * 40)
+        store.finish(song_id, 40, keep_old=True)
+        return manager.root / store.target(song_id)
+    use(conn, "opus-96")
+    manager.apply_quality()
+    first = manager.download_again()
+    second_best = complete()
+    use(conn, "opus-160")
+    manager.apply_quality()
+    second = manager.download_again()
+    complete()
+    manager.finish_again(first)                 # the first toast goes
+    assert second_best.exists()
+    manager.undo_again(second)
+    assert manager.path(song_id) == second_best
 
 
 def test_a_restart_makes_download_again_final(conn, demo):
@@ -351,9 +422,20 @@ def test_a_third_quality_lets_the_file_before_last_go(tmp_path):
     store.plan("a", "opus")
     store.finish("a", 40, keep_old=True)      # the first toast is still there
     store.take_stale()
-    store.requalify("opus-160")
+    second = store.requalify("opus-160")
     assert store.take_stale() == [target_for("a", "flac")]
     assert store.songs["a"]["old"]["quality"] == "opus-96"
+    store.revert(second)
+    # Its "old" was the file deleted above: not counted, not kept.
+    assert "old" not in store.songs["a"] and store.total_bytes() == 40
+
+
+def test_a_legacy_entry_without_a_quality_is_not_retargeted(tmp_path):
+    store = Store(tmp_path)
+    store.set_collection(ALBUM, "al", "A", [song("a")])
+    del store.songs["a"]["quality"]        # an index from before #55
+    store.retarget_unfinished("original")
+    assert store.take_stale() == []
 
 
 def test_strays_do_not_include_the_files_a_song_keeps(tmp_path):

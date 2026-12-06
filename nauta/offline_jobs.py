@@ -25,7 +25,10 @@ class Jobs:
             quality = offline_quality.lookup(entry.get("quality"))
             if quality.converted:
                 if not self._plan(song_id, quality):
-                    continue    # the format is not known yet
+                    # The format is not known yet: a job for the quality
+                    # before would only fetch a file that is thrown away.
+                    self.downloader.cancel(song_id)
+                    continue
                 size, resumable = None, False
                 codec = "opus" if entry["ext"] == "opus" else "mp3"
                 self._source.formats[song_id] = (codec, quality.bitrate)

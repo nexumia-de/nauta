@@ -51,7 +51,7 @@ class Requality:
         """Songs that are not complete are wanted in this quality now
         (their parts are the engine's to drop)."""
         for song_id, entry in self.songs.items():
-            if not entry["done"] and entry.get("quality") != quality:
+            if not entry["done"] and (entry.get("quality") or ORIGINAL) != quality:
                 was = entry_target(song_id, entry)
                 entry["quality"], entry["ext"] = quality, ""
                 if was is not None:
@@ -87,7 +87,8 @@ class Requality:
 
     def revert(self, change):
         """Undo requalify(): the songs are as they were. A song removed
-        meanwhile stays removed."""
+        meanwhile stays removed; an old file deleted meanwhile (a third
+        quality) is forgotten."""
         for song_id, entry in change.saved.items():
             current = self.songs.get(song_id)
             if current is None:
@@ -95,5 +96,8 @@ class Requality:
             kept = entry_targets(song_id, entry)
             self.stale += [t for t in entry_targets(song_id, current)
                            if t not in kept]
+            old = old_target(song_id, entry)
+            if old is not None and not (self.root / old).is_file():
+                del entry["old"]
             self.songs[song_id] = entry
         self.save()

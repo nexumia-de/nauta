@@ -195,8 +195,8 @@ class Offline(Manage, Jobs, GObject.Object):
             self.updates.sync(kinds)
 
     def _synced(self):
-        self.downloader.resume()
         self._resume_queue()
+        self.retry_unpaused()
         self.extras.add_missing()
 
     def _apply(self, record, fresh):

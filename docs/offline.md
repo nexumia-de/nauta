@@ -142,7 +142,9 @@ Preferences → **Offline** (`offline_preferences.py`)[^nauta-55]:
   the size removing the collection would free (songs another
   collection holds do not count), sorted by size or by name, and a
   button that removes a collection with an Undo toast. Pause, resume and
-  retry act on the songs of one collection.
+  retry act on the songs of one collection; a sync or a network that comes
+  back retries failed songs but leaves paused ones paused
+  (`retry_unpaused`).
 
 # What the server is asked
 

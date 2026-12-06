@@ -87,8 +87,11 @@ class Manage:
         self.emit("changed")
 
     def finish_again(self, change):
-        if self._again is change:
-            self._again = None
+        if self._again is not change:
+            # A newer Download Again holds the old files for its Undo;
+            # its own toast releases them.
+            return
+        self._again = None
         self.store.release_old()
         self._unlink_stale()
         self.emit("changed")
@@ -144,13 +147,19 @@ class Manage:
         self.emit("changed")
 
     def resume_collection(self, kind, item_id):
-        """Run the paused and failed songs again."""
+        """Run the paused, failed and waiting songs again; a resume()
+        of any of them also clears `blocked`. Only these: resume()
+        without an id would also run what other collections paused."""
         for job in self._jobs_of(kind, item_id):
-            if job.state in (PAUSED, FAILED):
-                self.downloader.resume(job.id)
-        if self.downloader.blocked is not None:
-            self.downloader.resume()
+            self.downloader.resume(job.id)
         self.emit("changed")
+
+    def retry_unpaused(self):
+        """Run the failed and waiting songs again at once and clear
+        `blocked`, but leave the songs the user paused."""
+        for job in self.downloader.jobs():
+            if job.state != PAUSED:
+                self.downloader.resume(job.id)
 
     def _jobs_of(self, kind, item_id):
         mine = set(self.store.get(kind, item_id)["songs"])
