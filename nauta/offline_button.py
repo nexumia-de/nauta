@@ -1,6 +1,7 @@
 """The Download switch in the header of an album, a playlist and Liked
 Songs (docs/offline.md), and the "downloaded" mark of song rows."""
 from gi.repository import Adw, Gtk
+from phosh_toolkit.router import OFFLINE
 
 from nauta import offline as offline_module
 from nauta import offline_sync, text
@@ -25,6 +26,9 @@ def download_button(window, kind, item_id, fresh):
         if manager is None:
             return
         if manager.status(kind, item_id)[0] == offline_module.NONE:
+            if window.connection.state == OFFLINE:
+                window.toast("Go online to download")
+                return
             manager.download(kind, item_id, fresh())
             window.toast("Downloading to this phone")
             return
@@ -156,3 +160,25 @@ def mark(window, song_id):
     follow(manager, image, update)
     update(image)
     return image
+
+
+def availability(window, row, song_id):
+    """Grey out a song row while offline when the song is not on the
+    phone: it can't be started (docs/offline.md)."""
+    manager = window.offline
+    if manager is None:
+        return
+
+    def update(widget):
+        missing = window.connection.state == OFFLINE \
+            and not manager.downloaded(song_id)
+        widget.set_activatable(not missing)
+        widget.set_tooltip_text("Not downloaded" if missing else None)
+        if missing:
+            widget.add_css_class("dimmed")
+            widget.add_css_class("dim-label")
+        else:
+            widget.remove_css_class("dimmed")
+            widget.remove_css_class("dim-label")
+    follow(manager, row, update)
+    update(row)

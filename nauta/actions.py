@@ -3,6 +3,7 @@ playlist (docs/library.md): play next, add to the queue, like, add to a
 playlist, radio, go to the album or artist. The menus are built when
 they open, so "Like" or "Unlike" is current."""
 from gi.repository import Gio, GLib, Gtk
+from phosh_toolkit.router import OFFLINE
 
 from nauta import favourites, playlist_edit
 
@@ -24,12 +25,15 @@ def _unparent(popover):
     return GLib.SOURCE_REMOVE
 
 
-def _group(actions):
-    """A Gio.SimpleActionGroup of name → callback."""
+def _group(actions, window=None, needs_server=()):
+    """A Gio.SimpleActionGroup of name → callback; the actions in
+    `needs_server` are off while offline."""
     group = Gio.SimpleActionGroup()
+    offline = window is not None and window.connection.state == OFFLINE
     for name, callback in actions.items():
         action = Gio.SimpleAction.new(name, None)
         action.connect("activate", lambda a, p, cb=callback: cb())
+        action.set_enabled(not (offline and name in needs_server))
         group.add_action(action)
     return group
 
@@ -115,6 +119,7 @@ class SongActions:
         go = Gio.Menu()
         go.append("Song Radio", "item.radio")
         actions["radio"] = lambda: start_radio(window, song["id"], song)
+        needs_server = ["radio"]
         if song.get("albumId"):
             go.append("Go to Album", "item.album")
             actions["album"] = lambda: window.show_album(
@@ -124,7 +129,7 @@ class SongActions:
             actions["artist"] = lambda: window.show_artist(
                 {"id": song["artistId"], "name": song.get("artist")})
         menu.append_section(None, go)
-        return menu, _group(actions)
+        return menu, _group(actions, window, needs_server)
 
     def open(self, anchor, song, index):
         return popup(anchor, *self.song_menu(song, index))
@@ -161,7 +166,7 @@ def collection_menu(window, songs, kind=None, item=None, extras=()):
         actions["artist"] = lambda: window.show_artist(
             {"id": item["artistId"], "name": item.get("artist")})
         menu.append_section(None, go)
-    return menu, _group(actions)
+    return menu, _group(actions, window, ("radio",))
 
 
 def menu_button(build, tooltip="More"):

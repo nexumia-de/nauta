@@ -46,8 +46,11 @@ class ReleaseCovers:
         if self._cache is None:
             self._cache = ImageCache(settings.cache_dir() / "releases", tasks.run)
 
+        quiet = self.musicbrainz.quiet
+
         def loaded(texture):
-            if texture is None:
+            # Refused in Offline Mode: asked again once it ends.
+            if texture is None and not quiet:
                 self._missing.add(name)
             done(texture)
         self._cache.load(name, lambda: self.musicbrainz.cover(group, pixels), loaded)

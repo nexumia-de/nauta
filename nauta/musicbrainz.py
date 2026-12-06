@@ -26,6 +26,7 @@ from urllib.parse import quote, urlencode
 from phosh_toolkit.http import SERVER, Client, HttpError
 
 from nauta import USER_AGENT
+from nauta.quiet import refusal
 
 BASE_URL = "https://musicbrainz.org/ws/2"
 COVER_URL = "https://coverartarchive.org"
@@ -127,6 +128,9 @@ class MusicBrainz:
         self.interval = interval
         self.base_url = base_url or BASE_URL
         self.cover_url = cover_url or COVER_URL
+        # Offline Mode (docs/offline.md): every call raises the refusal
+        # and nothing is sent. Set by the window.
+        self.quiet = False
         self._lock = threading.Lock()
         self._last = 0.0
         self._artists = {}
@@ -152,6 +156,8 @@ class MusicBrainz:
 
     def _request(self, url, timeout):
         """One request, at least `interval` seconds after the one before."""
+        if self.quiet:
+            raise refusal()
         with self._lock:
             wait = self._last + self.interval - time.monotonic()
             if wait > 0:
@@ -203,6 +209,8 @@ class MusicBrainz:
 
     def cover(self, group_id, size=250, timeout=30):
         """The front cover of a release group (250 or 500 px), as bytes."""
+        if self.quiet:
+            raise refusal()
         response = self.http.request(
             "GET", f"{self.cover_url}/release-group/{quote(group_id, safe='')}/front-{size}",
             {"Accept": "image/*"}, timeout=timeout)

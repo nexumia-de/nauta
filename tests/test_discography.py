@@ -106,6 +106,21 @@ def test_library_finds_songs_by_recording_or_title(mb):
     assert [s is not None for _, s in nights] == [False, True, False]
 
 
+def test_offline_mode_sends_nothing_to_musicbrainz(mb, mb_server):
+    mb.quiet = True
+    for call in (lambda: mb.artist_id("Harbour Lights"),
+                 lambda: mb.releases("mb-harbour-lights"),
+                 lambda: mb.tracks("rg-beacon"),
+                 lambda: mb.cover("rg-beacon")):
+        with pytest.raises(HttpError) as raised:
+            call()
+        assert raised.value.kind == "network"
+    assert mb_server.requests == []
+    # A refusal is not an answer: asked again once Offline Mode ends.
+    mb.quiet = False
+    assert mb.artist_id("Harbour Lights") == "mb-harbour-lights"
+
+
 def test_library_albums_and_tabs(mb):
     library = Library(library_albums())
     releases = mb.releases("mb-harbour-lights")

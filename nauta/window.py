@@ -11,8 +11,8 @@ from nauta.artist import ArtistPage
 from nauta.favourites import Favourites
 from nauta.discography_view import ReleaseCovers
 from nauta.images import Covers
+from nauta.main_page import MainPage
 from nauta.musicbrainz import MusicBrainz
-from nauta.library import MainPage
 from nauta.liked import LikedPage
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
@@ -23,9 +23,11 @@ from nauta.outbox_sender import Sender
 from nauta.pages import AlbumPage, PlaylistPage, SearchPage
 from nauta.player import Player
 from nauta.player_bar import PlayerBar
+from nauta.reader import Reader
 from nauta.resume import QueueMemory
 from nauta.setup import SetupPage
 from nauta.sleep import SleepTimer
+from nauta.stored import Stored
 from nauta.smart_page import SmartPage
 
 log = logging.getLogger("nauta.window")
@@ -60,6 +62,10 @@ class Window(Adw.ApplicationWindow):
         self.sleep_timer = SleepTimer(self.player)
         # Music kept on the phone (docs/offline.md), once signed in.
         self.offline = None
+        # nauta.stored.Stored: the library as the phone holds it; pages
+        # read it through `read` while offline.
+        self.library = None
+        self.reader = Reader(self)
         # nauta.outbox_sender.Sender: sends what was done while offline.
         self.sender = None
         self.queue_memory = None
@@ -112,6 +118,10 @@ class Window(Adw.ApplicationWindow):
         self.downloads.connect("failed", lambda d, title, message: self.toast(
             f"Can't download “{title}”: {message}"))
         self.connect("close-request", self._on_close)
+        self.downloads.set_quiet(connection.account.offline_mode)
+        self.musicbrainz.quiet = connection.account.offline_mode
+        connection.connect("state-changed", self._on_route)
+        self._on_route()
         if connection.signed_in:
             self._start_memory()
             self.show_library()
@@ -142,6 +152,11 @@ class Window(Adw.ApplicationWindow):
             self.offline = Offline(self.connection, self.favourites)
             self.offline.connect("problem", lambda o, message: self.toast(message))
             self.player.offline = self.offline
+            self.library = Stored(
+                self.offline.store, self.offline.extras,
+                lambda: self.favourites.ids if self.favourites.loaded else None)
+            self.covers.stored = self.library
+            self.offline.connect("changed", lambda o: self.library.invalidate())
 
     def _start_sender(self):
         if self.sender is None:
@@ -165,6 +180,7 @@ class Window(Adw.ApplicationWindow):
         if self.offline is not None:
             self.offline.close()
             self.offline = None
+            self.library = self.covers.stored = None
             self.player.offline = None
 
     def show_library(self):
@@ -175,6 +191,26 @@ class Window(Adw.ApplicationWindow):
         self.main.set_wide(self._wide)
         self.nav.replace([self.main])
         self.favourites.load()
+
+    def read(self, method, done, *args, only_downloaded=False):
+        """Ask for library data from the server or the phone
+        (nauta.reader)."""
+        self.reader.read(method, done, *args, only_downloaded=only_downloaded)
+
+    def set_offline_mode(self, on):
+        """Offline Mode (docs/offline.md): no request at all, only
+        downloads; kept across restarts."""
+        account = self.connection.account
+        if on == account.offline_mode:
+            return
+        account.offline_mode = on
+        self.connection.save()
+        self.connection.set_quiet(on)
+        self.downloads.set_quiet(on)
+        self.musicbrainz.quiet = on
+        action = self.get_application().lookup_action("offline-mode")
+        if action is not None:
+            action.set_state(GLib.Variant.new_boolean(on))
 
     def show_view(self, index):
         if self.main is not None:
@@ -283,6 +319,14 @@ class Window(Adw.ApplicationWindow):
                                     "MeTube's proxy didn't accept its user name "
                                     "and password. Check Proxy Login in "
                                     "Preferences → Downloads."))
+
+    def _on_route(self, *_):
+        """Finding new music needs the network: off while offline."""
+        app = self.get_application()
+        for name in ("find-music", "find-music-for"):
+            action = app.lookup_action(name) if app is not None else None
+            if action is not None:
+                action.set_enabled(self.connection.state != connection_module.OFFLINE)
 
     def _on_signed_out(self, *_):
         self.player.clear()

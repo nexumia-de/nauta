@@ -91,7 +91,8 @@ class Application(Adw.Application):
             self.add_action(action)
         # App actions with parameters, so screenshots can open states over
         # D-Bus (release.toml): show-view(n) for Albums (0), Artists (1)
-        # and Playlists (2); show-album, play-album and download-album take an album id,
+        # and Playlists (2); show-album, play-album, download-album and
+        # go-offline-with take an album id,
         # show-artist an artist id; find-music-for searches new music for
         # a query; show-offline-settings opens Preferences → Offline, with
         # "list" the list of downloaded music.
@@ -102,7 +103,8 @@ class Application(Adw.Application):
                                      ("download-album", "s", self._on_download_album),
                                      ("show-offline-settings", "s",
                                       self._on_show_offline_settings),
-                                     ("play-album", "s", self._on_play_album)):
+                                     ("play-album", "s", self._on_play_album),
+                                     ("go-offline-with", "s", self._on_go_offline_with)):
             action = Gio.SimpleAction.new(name, GLib.VariantType(kind))
             action.connect("activate", callback)
             self.add_action(action)
@@ -133,6 +135,12 @@ class Application(Adw.Application):
             from nauta.downloads import Downloads
             self.connection = Connection()
             self.downloads = Downloads()
+        # Offline Mode (docs/offline.md): a checkmark in the main menu.
+        action = Gio.SimpleAction.new_stateful(
+            "offline-mode", None,
+            GLib.Variant.new_boolean(self.connection.account.offline_mode))
+        action.connect("change-state", self._on_offline_mode)
+        self.add_action(action)
         from phosh_toolkit import feedback, style
         style.apply(self.connection.account.style)
         # Report a Problem: no `client`, the connection's own one carries
@@ -154,6 +162,12 @@ class Application(Adw.Application):
                 # libadwaita's striped header bar for development builds.
                 window.add_css_class("devel")
         window.present()
+
+    def _on_offline_mode(self, action, value):
+        # A window hidden while music plays is not "active".
+        window = self._window() or next(iter(self.get_windows()), None)
+        if window is not None:
+            window.set_offline_mode(value.get_boolean())
 
     def _window(self):
         return self.props.active_window
@@ -209,6 +223,22 @@ class Application(Adw.Application):
             if error is None and window.offline is not None:
                 window.offline.download("album", album["id"], offline_sync.album(album))
         self.connection.call(self.connection.api.album, done, album_id.unpack())
+
+    def _on_go_offline_with(self, action, album_id):
+        """Keep an album on the phone, then turn Offline Mode on
+        (screenshots of the offline state)."""
+        window = self._window()
+        if window is None or window.offline is None:
+            return
+        self._on_download_album(action, album_id)
+        manager, wanted = window.offline, album_id.unpack()
+
+        def finished(*_):
+            if manager.status("album", wanted)[0] == "done":
+                manager.disconnect(handler)
+                window.set_offline_mode(True)
+        handler = manager.connect("changed", finished)
+        finished()
 
     def _on_quit(self, *_):
         window = next(iter(self.get_windows()), None)

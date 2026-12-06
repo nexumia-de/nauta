@@ -180,6 +180,26 @@ has been run by an agent. Details: [outbox](outbox.md#not-verified).
 - [ ] `scrobble` with several `id` and `time` is accepted by the
   installed Navidrome (the play counts rise by the number of plays).
 
+# Offline Mode on the phone (#56)
+
+On the phone with the Flatpak and the owner's Navidrome; nothing here
+has been run by an agent. Details: [offline](offline.md#offline-mode-and-the-phone-as-library).
+
+- [ ] Download a playlist and an album. Switch on flight mode, turn the
+  screen off and play the playlist: the lock-screen controls (play,
+  pause, next, previous, the cover) work and the songs go on one after
+  the other.
+- [ ] Start the app in flight mode: the banner says "Offline · Playing
+  downloads", Try Again after switching flight mode off finds the
+  server, the albums, artists and playlists are the downloaded ones.
+- [ ] Offline Mode on with Wi-Fi on: nothing reaches the server (look at
+  Navidrome's log), the banner says "Offline Mode · Playing downloads",
+  and after quitting and starting the app it is still on.
+- [ ] Offline, a song that is not downloaded is greyed out and skipped
+  in a queue made online.
+- [ ] Downloaded toggle online (albums, artists, playlists, Liked Songs,
+  search) shows only what is on the phone.
+
 # Adopt phosh-toolkit v0.8.1
 
 Done on 2026-11-22: pinned to `v0.8.1` (commit `1910057`), which adds

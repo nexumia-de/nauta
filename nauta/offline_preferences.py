@@ -36,9 +36,12 @@ def remove_with_undo(dialog, manager, removal):
              lambda: manager.undo(removal), lambda: manager.finish_removal(removal))
 
 
-def offline_page(dialog, window):
-    """The page for `dialog` (nauta.preferences.PreferencesDialog)."""
+def offline_page(dialog, window, first=None):
+    """The page for `dialog` (nauta.preferences.PreferencesDialog), with
+    the group `first` (Offline Mode) on top."""
     page = Adw.PreferencesPage(title="Offline", icon_name="drive-harddisk-symbolic")
+    if first is not None:
+        page.add(first)
     manager = window.offline
     if manager is None:
         return page

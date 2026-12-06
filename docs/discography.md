@@ -93,9 +93,11 @@ album's file.
 
 ## Without MusicBrainz
 
-Offline, when MusicBrainz is unreachable or doesn't know the artist, the
-section stays as before: heading **Albums** with the library albums and
-their year. Next to releases a library album says "<year> • In Library".
+Offline, in Offline Mode (nothing is sent: `MusicBrainz.quiet`,
+[offline](offline.md#offline-mode-and-the-phone-as-library)), when
+MusicBrainz is unreachable or doesn't know the artist, the section stays
+as before: heading **Albums** with the library albums and their year.
+Next to releases a library album says "<year> • In Library".
 
 The library albums' songs (`getAlbum` per album) and the MusicBrainz
 answers are fetched at the same time; the discography appears once both
