@@ -28,7 +28,7 @@ pytestmark = pytest.mark.usefixtures("quiet")
 
 
 def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
-    from nauta.library import MainPage
+    from nauta.main_page import MainPage
     from nauta.nowplaying import NowPlayingPage
     from nauta.artist import ArtistPage
     from nauta.pages import AlbumPage, PlaylistPage, SearchPage

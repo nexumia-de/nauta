@@ -82,6 +82,19 @@ class PreferencesDialog(Adw.PreferencesDialog):
         account_group.add(user)
         connection_page.add(account_group)
         self.add(connection_page)
+        offline_page = Adw.PreferencesPage(
+            title="Offline", icon_name="network-offline-symbolic")
+        offline = Adw.PreferencesGroup(
+            title="Offline Mode",
+            description="Jukebox uses no network at all and plays only the "
+                        "music downloaded to this phone, until you turn it "
+                        "off. Plays and likes are sent afterwards.")
+        self.offline_row = Adw.SwitchRow(
+            title="Offline Mode", active=account.offline_mode)
+        self.offline_row.connect("notify::active", self._on_offline)
+        offline.add(self.offline_row)
+        offline_page.add(offline)
+        self.add(offline_page)
         self.downloads_page = self._downloads_page()
         self.add(self.downloads_page)
 
@@ -89,6 +102,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
         account = self.window.connection.account
         account.replay_gain = modes[row.get_selected()]
         self.window.connection.save()
+
+    def _on_offline(self, row, pspec):
+        self.window.set_offline_mode(row.get_active())
 
     def _on_background(self, row, pspec):
         self.window.connection.account.play_in_background = row.get_active()

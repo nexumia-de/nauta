@@ -13,6 +13,7 @@ from phosh_toolkit.router import Router
 from nauta import keyring, settings
 from nauta.keyring import CREDENTIALS
 from nauta.metube import ACTIVE, SONGS, YOUTUBE, MeTube, matches
+from nauta.quiet import Quiet
 from nauta.ytmusic import YouTubeMusic
 
 log = logging.getLogger("nauta.downloads")
@@ -22,7 +23,7 @@ log = logging.getLogger("nauta.downloads")
 POLL = 2
 
 
-class Downloads(Router):
+class Downloads(Quiet, Router):
     __gsignals__ = {
         # MeTube's list ({"queue", "pending", "done"}) after each look.
         "history": (GObject.SignalFlags.RUN_FIRST, None, (object,)),

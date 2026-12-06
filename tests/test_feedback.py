@@ -27,7 +27,7 @@ def test_report_problem_action_is_installed(app):
 
 
 def test_menu_offers_report_a_problem_next_to_about(app, demo, monkeypatch):
-    from nauta.library import MainPage
+    from nauta.main_page import MainPage
     from nauta.window import Window
     monkeypatch.setattr(router.network, "current_ssids", lambda: None)
     store = settings.Store()

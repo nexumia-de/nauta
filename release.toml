@@ -50,3 +50,8 @@ actions = ["app.find-music-for('https://music.youtube.com/browse/MPREb_demoHarbo
 name = "downloaded-album"
 caption = "An album kept on the phone for offline listening"
 actions = ["app.show-album('al-195308cfb6d233b94d9b')", "app.download-album('al-195308cfb6d233b94d9b')"]
+
+[[screenshots.shot]]
+name = "offline"
+caption = "Offline Mode: only the music kept on the phone, and no network used"
+actions = ["app.go-offline-with('al-195308cfb6d233b94d9b')"]

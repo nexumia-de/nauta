@@ -268,3 +268,79 @@ def test_sleep_timer(player, demo):
     run_until(lambda: not player.playing, 5)
     assert player.index == 1 and not timer.active
     timer.close()
+
+
+class Phone:
+    """Which songs are downloaded, as nauta.offline.Offline says it."""
+
+    def __init__(self, *ids):
+        self.ids = set(ids)
+
+    def uri(self, song_id):
+        return f"file:///phone/{song_id}.wav" if song_id in self.ids else None
+
+
+def test_offline_only_downloaded_songs_play(player, demo):
+    songs = album(demo)
+    errors = []
+    player.connect("error", lambda p, message: errors.append(message))
+    player.offline = Phone(songs[1]["id"], songs[3]["id"])
+    player.connection.state = router.OFFLINE
+    seen = []
+    player.connect("song-changed", lambda *_: seen.append(player.index))
+
+    # Play starts at the first song that can play.
+    player.make_media = _Stub
+    player.play(songs, 0)
+    assert player.index == 1 and player.media.url == "file:///phone/%s.wav" % songs[1]["id"]
+    # Next and previous skip what is not on the phone.
+    player.next()
+    assert player.index == 3
+    player.next()           # nothing downloaded after it: stops, queue stays
+    assert player.media is None and player.index == 3
+    player.previous()
+    assert player.index == 1
+    # A song that is not on the phone can't be picked.
+    player.play_index(2)
+    assert player.index == 1 and errors == ["Not downloaded"]
+    # Nothing at all downloaded: the queue is left alone.
+    player.offline = Phone()
+    player.play(songs[:2])
+    assert player.queue == songs and errors[-1] == "None of these songs is downloaded"
+    # No request went to the server.
+    assert not [r for r in demo.requests if "/rest/stream" in r[1]]
+
+
+class _Stub:
+    """A stand-in for Media that only remembers its url."""
+
+    def __init__(self, url):
+        self.url = url
+
+    def connect(self, *args):
+        return 0
+
+    def play(self):
+        pass
+
+    def stop(self):
+        pass
+
+    def get_playing(self):
+        return True
+
+    def get_timestamp(self):
+        return 0
+
+    def get_duration(self):
+        return 0
+
+
+def test_the_restored_queue_starts_at_a_downloaded_song_offline(player, demo):
+    songs = album(demo)
+    player.make_media = _Stub
+    player.offline = Phone(songs[2]["id"])
+    player.connection.state = router.OFFLINE
+    player.restore(songs, 0, 12)        # as resume.py does at the next start
+    player.toggle()
+    assert player.index == 2 and player.media.url.endswith(songs[2]["id"] + ".wav")

@@ -2,6 +2,7 @@
 search. Every one closes with the swipe back. The artist page is in
 artist.py, Liked Songs in liked.py."""
 from gi.repository import Adw, Gtk, Pango
+from phosh_toolkit.router import OFFLINE
 
 from nauta import (actions, favourites, offline_button, playlist_edit, text,
                    widgets)
@@ -34,7 +35,8 @@ class LoadingPage(Adw.NavigationPage):
         self.window = window
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         view = Adw.ToolbarView(content=self.stack)
-        view.add_top_bar(Adw.HeaderBar())
+        self.header_bar = Adw.HeaderBar()
+        view.add_top_bar(self.header_bar)
         self.set_child(view)
         self.reload()
 
@@ -46,6 +48,11 @@ class LoadingPage(Adw.NavigationPage):
         self.fetch()
 
     def loaded(self, result, error):
+        # An answer to an earlier fetch may come after a reload.
+        for name in ("content", "error"):
+            old = self.stack.get_child_by_name(name)
+            if old is not None:
+                self.stack.remove(old)
         if error is not None:
             self.stack.add_named(widgets.error_page(
                 "Can't Load This", str(error), self.reload), "error")
@@ -104,8 +111,7 @@ class AlbumPage(LoadingPage):
         super().__init__(window, album.get("name") or "Album", "album")
 
     def fetch(self):
-        conn = self.window.connection
-        conn.call(conn.api.album, self.loaded, self.album["id"])
+        self.window.read("album", self.loaded, self.album["id"])
 
     def build(self, album):
         self.album = album
@@ -157,10 +163,9 @@ class PlaylistPage(LoadingPage):
             self.loaded(self._with_waiting_edits(self.server_playlist), None)
             return
         fetch = self._fetches
-        conn = self.window.connection
-        conn.call(conn.api.playlist,
-                  lambda playlist, error: self._fetched(fetch, playlist, error),
-                  self.playlist["id"])
+        self.window.read("playlist",
+                         lambda playlist, error: self._fetched(fetch, playlist, error),
+                         self.playlist["id"])
 
     def _fetched(self, fetch, playlist, error):
         if fetch != self._fetches:
@@ -242,13 +247,17 @@ class SearchPage(Adw.NavigationPage):
         self.entry.connect("search-changed", self._on_changed)
         header = Adw.HeaderBar(title_widget=Adw.Clamp(child=self.entry,
                                                       maximum_size=500))
+        # Only what is on the phone; always on while offline.
+        self.downloaded = Gtk.ToggleButton(icon_name="folder-download-symbolic")
+        self.downloaded.connect("toggled", self._on_downloaded)
+        header.pack_end(self.downloaded)
         self.stack = Gtk.Stack()
         self.stack.add_named(Adw.StatusPage(
             icon_name="system-search-symbolic", title="Search the Library",
             description="Find artists, albums and songs"), "start")
         self.stack.add_named(widgets.loading_page(), "loading")
         # Not in the library: look for it with MeTube (docs/downloads.md).
-        find = Gtk.Button(label="Find New Music", halign=Gtk.Align.CENTER)
+        self.find = find = Gtk.Button(label="Find New Music", halign=Gtk.Align.CENTER)
         find.add_css_class("pill")
         find.connect("clicked", lambda *_: window.show_find_music(self._query))
         self.stack.add_named(Adw.StatusPage(
@@ -258,7 +267,44 @@ class SearchPage(Adw.NavigationPage):
         view.add_top_bar(header)
         self.set_child(view)
         self._query = ""
+        self._wanted = False        # the toggle as the user left it
+        self._syncing = False
+        self._offline = False
+        self._handler = window.connection.connect("state-changed", self._on_state)
+        self.connect("hidden", self._on_hidden)
+        self._on_state()
         self.connect("shown", lambda *_: self.entry.grab_focus())
+
+    def _on_hidden(self, *_):
+        if self.get_parent() is None and self._handler:
+            self.window.connection.disconnect(self._handler)
+            self._handler = 0
+
+    @property
+    def only_downloaded(self):
+        return self.downloaded.get_active()
+
+    def _on_downloaded(self, button):
+        if not self._syncing:
+            self._wanted = button.get_active()
+            self._on_changed(self.entry)
+
+    def _on_state(self, *_):
+        """Offline: only the phone is searched, and new music can't be
+        found."""
+        offline = self.window.connection.state == OFFLINE
+        self._syncing = True
+        self.downloaded.set_sensitive(not offline)
+        self.downloaded.set_active(True if offline else self._wanted)
+        self._syncing = False
+        label = "Downloads only while offline" if offline else "Downloaded Only"
+        self.downloaded.set_tooltip_text(label)
+        self.downloaded.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        self.find.set_sensitive(not offline)
+        self.find.set_tooltip_text("Not available offline" if offline else None)
+        if offline != self._offline:
+            self._offline = offline
+            self._on_changed(self.entry)
 
     def search(self, query):
         self.entry.set_text(query)
@@ -271,9 +317,8 @@ class SearchPage(Adw.NavigationPage):
             self.stack.set_visible_child_name("start")
             return
         self.stack.set_visible_child_name("loading")
-        conn = self.window.connection
-        conn.call(conn.api.search, lambda r, e, q=query: self._on_results(q, r, e),
-                  query)
+        self.window.read("search", lambda r, e, q=query: self._on_results(q, r, e),
+                         query, only_downloaded=self.only_downloaded)
 
     def _on_results(self, query, found, error):
         if query != self._query:

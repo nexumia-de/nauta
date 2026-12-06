@@ -1,0 +1,1 @@
+Offline Mode and a Downloaded filter: switch Offline Mode on (main menu or Preferences) to use no network at all and play only the music downloaded to the phone, or turn on Downloaded in the library, search and Liked Songs to see only what is on it; without a connection the app does the same by itself and says so in a banner.

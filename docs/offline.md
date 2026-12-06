@@ -12,6 +12,9 @@ sources:
   - id: nauta-54
     resource: https://github.com/nexumia-de/nauta/issues/54
     title: Nauta, download albums, playlists and Liked Songs and keep them in sync
+  - id: nauta-56
+    resource: https://github.com/nexumia-de/nauta/issues/56
+    title: Nauta, Offline mode - Downloaded filter, offline switch and playing without the server
   - id: nd-stream
     resource: https://github.com/navidrome/navidrome/blob/c18b046/server/subsonic/stream.go
     title: Navidrome server/subsonic/stream.go (Stream, Download), main at c18b046 (2026-12-02)
@@ -43,9 +46,10 @@ Decisions (owner, delegated 2026-11-30, in nexumia-de/nauta#53)[^nauta-53]:
 | Collections | Album, playlist, Liked Songs; no single songs |
 | Space | A download never starts when it would leave less than 500 MB free (the engine's `RESERVE`); no limit; used space and Remove All come with #55 |
 
-What is **not** here yet, by issue: preferences and storage (#55), the
-Downloaded filter, offline mode and pages from the store (#56), plays
-and likes made offline (done in #57: [outbox](outbox.md)), smart downloads (#58).
+What is **not** here yet, by issue: preferences and storage (#55), smart
+downloads (#58). Done: plays and likes made offline (#57,
+[outbox](outbox.md)); the Downloaded filter, Offline Mode and pages from
+the phone (#56, [below](#offline-mode-and-the-phone-as-library)).
 
 # Where things are
 
@@ -77,7 +81,10 @@ carry their own tags, so ReplayGain works as when streaming
 | `offline_updates` | `Updates`: one sync at a time, collection after collection; a sync asked for meanwhile follows with its kinds |
 | `offline_fetch` | The request for one song file, handed to the engine: `download`, else `stream` |
 | `offline` | `Offline`: joins engine, index, connection, network and timer; signals `changed`, `problem` |
-| `offline_button` | The Download button and the song row mark |
+| `offline_button` | The Download button, the song row mark and the greyed rows while offline |
+| `quiet` | Offline Mode for a router: no request at all |
+| `stored` | The library as the phone holds it (the calls of `api.Subsonic`) |
+| `reader` | Where a page reads: server or phone |
 
 The engine is `phosh_toolkit`'s `Downloader`
 ([downloads](../../phosh-toolkit/docs/downloads.md)): two songs at a
@@ -159,6 +166,60 @@ not affected.
 plays when the route is not resolved yet; plays are kept for later while
 the server cannot be reached ([outbox](outbox.md)).
 
+# Offline Mode and the phone as library
+
+(#56.) One rule: the code that copes with a missing server copes with
+Offline Mode too.
+
+- **Offline Mode** (main menu `app.offline-mode`, Preferences → Offline,
+  `Account.offline_mode`, kept across restarts): `quiet.Quiet` is a mixin
+  of `Connection` and `Downloads`. While quiet, the route is `offline`
+  (error "Offline Mode is on"), `resolve` and `call` answer with that
+  error at once and `forward` (the media proxy) refuses, so no request
+  leaves the app: not for pages, covers, lyrics, scrobbles, downloads or
+  the outbox, which keeps plays and likes ([outbox](outbox.md)). Ending
+  it resolves the route again and the outbox is sent.
+- **No connection** (neither address answers): the same route, no flag.
+  `MainPage` shows an `AdwBanner`: "Offline · Playing downloads" with
+  **Try Again**; with Offline Mode "Offline Mode · Playing downloads"
+  with **Go Online**. Without downloads the banner says what went wrong,
+  as before. A page that asked the server a moment before the connection
+  was lost reads the phone instead of showing an error
+  (`Reader.read`), when there are downloads.
+- **Pages read through `Window.read`** (`reader.Reader`): from
+  `nauta.api.Subsonic`, or from `stored.Stored` while offline or when a
+  page's **Downloaded** toggle is on. `Stored` builds its index from the
+  collections' page data (`collections/*.json`) of songs that are
+  finished: the albums with a song on the phone (also an album only a
+  playlist brought: its songs on the phone), the artists of those albums,
+  playlists as downloaded, Liked Songs (the liked ids when known, else
+  as downloaded), search over title, artist and album (every word must
+  occur), lyrics and covers saved with the songs. Albums are listed by
+  name: the server's orders need its play counts, so the sort button is
+  hidden. A downloaded album or playlist page shows its songs as
+  downloaded, the ones not on the phone yet greyed out.
+- **Downloaded toggle**: a button in the header of the main page (one
+  state for Albums, Artists and Playlists), of search and of Liked Songs.
+  Offline it is on and cannot be turned off.
+- **Greyed out**: while offline a song row that is not downloaded gets
+  `dim-label`, the tooltip "Not downloaded" and cannot be activated
+  (`offline_button.availability`). The player skips such songs for next,
+  previous, the end of a song, Play and Shuffle; the restored queue starts
+  at the first downloaded song; a play with none downloaded says so
+  ("None of these songs is downloaded").
+- **Not available offline**: Find New Music (the menu item and the
+  button of an empty search are off), Song Radio and the album's Radio
+  (menu items off), the artist page's Artist Radio, Popular and Fans Also
+  Like (rows with the tooltip "Not available offline"). A GTK menu item
+  has no tooltip: it is only greyed. The Download button says "Go online to
+  download" for something that is not downloaded.
+- **Covers** come from the cover saved with each song (400 px), also for
+  other sizes; a cover that is not saved stays the placeholder.
+- A downloaded song plays from its file online too (since #54); scrobbles
+  and Now Playing go to the server as always.
+- Not changed: the player has no gapless mode of its own; the file and
+  the proxy URL are both handled by playbin like before.
+
 # Demo and tests
 
 `nauta.demo.DemoServer` serves `download` (and `stream`) with
@@ -166,7 +227,9 @@ the server cannot be reached ([outbox](outbox.md)).
 playlists a `changed` time that moves with every edit. `NAUTA_DEMO`
 uses a temporary downloads directory and `download_on = "any"`; the
 app action `app.download-album('<id>')` downloads an album for
-screenshots (`release.toml` shot `downloaded-album`).
+screenshots (`release.toml` shot `downloaded-album`); `app.offline-mode` switches
+Offline Mode, `app.go-offline-with('<album id>')` downloads an album and
+then switches it on (shot `offline`).
 
 - `tests/test_offline_store.py`: reference counts, undo, replaced
   files, a broken index, stray files, hashed names.
@@ -175,6 +238,16 @@ screenshots (`release.toml` shot `downloaded-album`).
   undo, a changed playlist, Liked Songs following likes, the `stream`
   fallback, a metered network, a restart, cover and lyrics, a missing
   song.
+- `tests/test_stored.py`: the phone as library (albums, artists,
+  playlists, Liked Songs, search, lyrics, covers), a connection that
+  starts in Offline Mode sends nothing and is resolved again when it
+  ends.
+- `tests/test_offline_mode.py`: Offline Mode through the real widgets
+  (no request reaches the demo server while the albums, artists,
+  playlists, search, an album, playing and the lyrics are used), greyed
+  rows, the Downloaded toggle, the banner of a lost connection, the
+  artist page; `tests/test_player.py`: skipping songs and the restored
+  queue offline.
 - `tests/test_offline_ui.py`, `tests/test_player.py`: the button, the
   marks, playing from the file, signing out, row marks letting go of
   the manager (rows are removed, never destroyed: the marks follow
@@ -190,6 +263,10 @@ screenshots (`release.toml` shot `downloaded-album`).
 - On the phone: the metered flag through the network portal in the
   Flatpak, a large playlist at home and on mobile data, a full disk
   ([owner checks](owner-checks.md#download-a-large-playlist-54)).
+- On the phone (#56): flight mode, screen off, a downloaded playlist with
+  the lock-screen controls ([owner checks](owner-checks.md#offline-mode-on-the-phone-56));
+  the real Navidrome's data in the page snapshots (the demo's shapes were
+  used).
 
 [^nauta-53]: https://github.com/nexumia-de/nauta/issues/53#issuecomment-7279157929
 [^nauta-54]: https://github.com/nexumia-de/nauta/issues/54

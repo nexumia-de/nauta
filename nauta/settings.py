@@ -51,6 +51,9 @@ class Account:
     # (phosh_toolkit.download_network): "wifi" (not metered), "home" or
     # "any". The preferences come with the storage settings (#55).
     download_on: str = "wifi"
+    # Offline Mode: no request at all, only downloads (docs/offline.md).
+    # Kept across restarts.
+    offline_mode: bool = False
 
     @property
     def signed_in(self):

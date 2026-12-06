@@ -1,10 +1,8 @@
-"""The main page: Albums, Artists and Playlists in a view stack, with the
-view switcher in the header on wide windows and at the bottom on phones."""
-from gi.repository import Adw, Gio, GLib, Gtk
-from phosh_toolkit import route
-from phosh_toolkit.router import CONNECTING, OFFLINE
+"""The views of the main page: Albums, Artists and Playlists, each
+loaded on first show from the server or the phone (docs/offline.md)."""
+from gi.repository import Adw, Gio, Gtk
 
-from nauta import NAME, playlist_edit, text, widgets
+from nauta import playlist_edit, text, widgets
 
 # Albums are loaded in pages of this size, up to MAX_ALBUMS.
 PAGE = 100
@@ -19,14 +17,13 @@ SORTS = (("newest", "Recently Added"),
          ("starred", "Liked"),
          ("random", "Random"))
 
-VIEWS = (("albums", "Albums", "media-optical-cd-audio-symbolic"),
-         ("artists", "Artists", "system-users-symbolic"),
-         ("playlists", "Playlists", "view-list-bullet-symbolic"))
+NOTHING_DOWNLOADED = ("Nothing Downloaded", "Download albums and playlists with "
+                      "the button on their page, and they play without the "
+                      "server")
 
 
-def route_label(conn):
-    return {route.LOCAL: "Home network", route.REMOTE: "Remote",
-            CONNECTING: "Connecting…", OFFLINE: "Offline"}.get(conn.state, "")
+def _status(icon, text):
+    return Adw.StatusPage(icon_name=icon, title=text[0], description=text[1])
 
 
 class View(Gtk.Stack):
@@ -36,6 +33,16 @@ class View(Gtk.Stack):
         super().__init__(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.window = window
         self.loaded = False
+        # Show only what is on the phone (MainPage's Downloaded toggle).
+        self.only_downloaded = False
+
+    @property
+    def phone(self):
+        """Whether this view reads the phone, not the server."""
+        return self.window.reader.phone(self.only_downloaded)
+
+    def read(self, method, done, *args):
+        self.window.read(method, done, *args, only_downloaded=self.only_downloaded)
 
     def load(self):
         self.loaded = True
@@ -76,10 +83,9 @@ class AlbumsView(View):
         self._next_page()
 
     def _next_page(self):
-        conn = self.window.connection
         generation = self._generation
         # Random answers different albums on every page: one page only.
-        conn.call(conn.api.albums,
+        self.read("albums",
                   lambda r, e: generation == self._generation and self._on_page(r, e),
                   self.sort, PAGE, self._offset)
 
@@ -96,6 +102,8 @@ class AlbumsView(View):
                                      "on their page"),
                          "recent": ("Nothing Played Yet", "")}.get(
                     self.sort, ("No Albums", "The server's library is empty"))
+                if self.phone:
+                    empty = NOTHING_DOWNLOADED
                 self.show_content(Adw.StatusPage(
                     icon_name="media-optical-cd-audio-symbolic",
                     title=empty[0], description=empty[1]))
@@ -106,21 +114,21 @@ class AlbumsView(View):
                 child=grid, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True))
         self._offset += len(albums)
         if len(albums) == PAGE and self._offset < MAX_ALBUMS and \
-                self.sort != "random":
+                self.sort != "random" and not self.phone:
             self._next_page()
 
 
 class ArtistsView(View):
     def fetch(self):
-        conn = self.window.connection
-        conn.call(conn.api.artists, self._on_artists)
+        self.read("artists", self._on_artists)
 
     def _on_artists(self, artists, error):
         if error is not None:
             self.failed("Can't Load Artists", error)
             return
         if not artists:
-            self.show_content(Adw.StatusPage(
+            self.show_content(_status("system-users-symbolic", NOTHING_DOWNLOADED)
+                              if self.phone else Adw.StatusPage(
                 icon_name="system-users-symbolic", title="No Artists"))
             return
         store = Gio.ListStore.new(widgets.Entry)
@@ -165,8 +173,7 @@ class ArtistsView(View):
 
 class PlaylistsView(View):
     def fetch(self):
-        conn = self.window.connection
-        conn.call(conn.api.playlists, self._on_playlists)
+        self.read("playlists", self._on_playlists)
 
     def _on_playlists(self, playlists, error):
         if error is not None:
@@ -187,10 +194,12 @@ class PlaylistsView(View):
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
         content.append(top)
         if not playlists:
-            content.append(Adw.StatusPage(
-                icon_name="view-list-bullet-symbolic", title="No Playlists",
-                description="Make one here, or add songs to a new playlist from "
-                            "a song's menu"))
+            content.append(
+                _status("view-list-bullet-symbolic", NOTHING_DOWNLOADED)
+                if self.phone else Adw.StatusPage(
+                    icon_name="view-list-bullet-symbolic", title="No Playlists",
+                    description="Make one here, or add songs to a new playlist "
+                                "from a song's menu"))
             self._show(content)
             return
         box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
@@ -212,104 +221,3 @@ class PlaylistsView(View):
                          margin_bottom=24, margin_start=12, margin_end=12)
         self.show_content(Gtk.ScrolledWindow(
             child=page, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True))
-
-
-class MainPage(Adw.NavigationPage):
-    def __init__(self, window):
-        super().__init__(title=window.app_name, tag="main")
-        self.window = window
-        self.stack = Adw.ViewStack(vexpand=True)
-        self.views = {}
-        for name, title, icon, cls in zip(
-                [v[0] for v in VIEWS], [v[1] for v in VIEWS],
-                [v[2] for v in VIEWS], (AlbumsView, ArtistsView, PlaylistsView)):
-            view = cls(window)
-            self.views[name] = view
-            self.stack.add_titled_with_icon(view, name, title, icon)
-        self.stack.connect("notify::visible-child", self._on_view)
-
-        header = Adw.HeaderBar()
-        self.switcher = Adw.ViewSwitcher(stack=self.stack,
-                                         policy=Adw.ViewSwitcherPolicy.WIDE)
-        self.title = Adw.WindowTitle(title=window.app_name)
-        header.set_title_widget(self.title)
-        search = Gtk.Button(icon_name="system-search-symbolic",
-                            tooltip_text="Search")
-        search.update_property([Gtk.AccessibleProperty.LABEL], ["Search"])
-        search.set_action_name("app.search")
-        header.pack_start(search)
-        menu = Gio.Menu()
-        menu.append("Find New Music", "app.find-music")
-        menu.append("Preferences", "app.preferences")
-        menu.append("Report a Problem…", "app.report-problem")
-        menu.append(f"About {NAME}", "app.about")
-        # Closing the window keeps the music playing; this ends both.
-        menu.append("Quit", "app.quit")
-        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic",
-                                       menu_model=menu, tooltip_text="Main Menu",
-                                       primary=True))
-        # The Albums view's order, shown with that view only.
-        self.sort_action = Gio.SimpleAction.new_stateful(
-            "album-sort", GLib.VariantType("s"),
-            GLib.Variant("s", self.views["albums"].sort))
-        self.sort_action.connect("change-state", self._on_sort)
-        group = Gio.SimpleActionGroup()
-        group.add_action(self.sort_action)
-        self.insert_action_group("library", group)
-        sorts = Gio.Menu()
-        for value, name in SORTS:
-            sorts.append(name, f"library.album-sort::{value}")
-        self.sort_button = Gtk.MenuButton(icon_name="view-sort-descending-symbolic",
-                                          menu_model=sorts, tooltip_text="Sort Albums")
-        self.sort_button.update_property([Gtk.AccessibleProperty.LABEL],
-                                         ["Sort Albums"])
-        header.pack_end(self.sort_button)
-        self.banner = Adw.Banner(button_label="Retry")
-        self.banner.connect("button-clicked", lambda *_: window.connection.resolve())
-        self.bar = Adw.ViewSwitcherBar(stack=self.stack, reveal=True)
-
-        toolbar = Adw.ToolbarView(content=self.stack)
-        toolbar.add_top_bar(header)
-        toolbar.add_top_bar(self.banner)
-        toolbar.add_bottom_bar(self.bar)
-        self.set_child(toolbar)
-        self.header = header
-        window.connection.connect("state-changed", self._on_state)
-        self._on_state(window.connection)
-        self._on_view()
-
-    def set_wide(self, wide):
-        """Switcher in the header on wide windows, at the bottom on phones."""
-        self.header.set_title_widget(self.switcher if wide else self.title)
-        self.bar.set_reveal(not wide)
-
-    def show_view(self, index):
-        if 0 <= index < len(VIEWS):
-            self.stack.set_visible_child_name(VIEWS[index][0])
-
-    def _on_view(self, *_):
-        view = self.stack.get_visible_child()
-        if view is not None and not view.loaded:
-            view.load()
-        self.sort_button.set_visible(view is self.views["albums"])
-
-    def _on_sort(self, action, value):
-        action.set_state(value)
-        self.views["albums"].set_sort(value.unpack())
-
-    def playlists_changed(self):
-        """Load the playlists again (one was made, changed or deleted)."""
-        view = self.views["playlists"]
-        if view.loaded:
-            view.load()
-
-    def _on_state(self, conn, *_):
-        self.title.set_subtitle(route_label(conn))
-        offline = conn.state == OFFLINE
-        if offline:
-            self.banner.set_title(str(conn.error or "Can't reach the server"))
-        self.banner.set_revealed(offline)
-        if not offline and conn.state != CONNECTING:
-            for view in self.views.values():
-                if view.loaded and view.get_visible_child_name() == "error":
-                    view.load()
