@@ -144,3 +144,21 @@ def test_download_a_missing_album_through_metube(app, demo, mb_server, metube,
         assert not release.download_button.get_sensitive()
     finally:
         window.destroy()
+
+
+def test_without_musicbrainz_the_library_albums_stay(app, demo, mb_server, monkeypatch):
+    window = make_window(app, demo, mb_server, monkeypatch)
+    # Nothing listens on port 9: MusicBrainz unreachable, as offline.
+    window.musicbrainz.base_url = "http://127.0.0.1:9/ws/2"
+    try:
+        window.show_artist(ARTIST)
+        page = visible(window)
+        run_until(lambda: page.stack.get_visible_child_name() == "content")
+        section = page.discography
+        run_until(lambda: section._waiting == 0)
+        assert section.releases is None
+        assert section.heading.get_label() == "Albums"
+        albums = list(cards(section.body.get_last_child()))
+        assert [c.subtitle.get_label() for c in albums] == ["2025", "2024", "2023"]
+    finally:
+        window.destroy()

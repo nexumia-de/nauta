@@ -46,6 +46,14 @@ class Library:
         self._albums = {}
         for album in self.albums:
             self._albums.setdefault(title_key(album.get("name")), album)
+        # Titles of the artist's album releases (know()).
+        self._album_releases = set()
+
+    def know(self, releases):
+        """The artist's releases are known: a single or EP named like one
+        of its albums (a title-track single) is not that library album."""
+        self._album_releases = {title_key(r.get("title")) for r in releases
+                                if r.get("type") == ALBUM}
 
     def song(self, track):
         """The library song of a release's track, or None."""
@@ -53,8 +61,13 @@ class Library:
                 or self._by_title.get(title_key(track.get("title"))))
 
     def album(self, release):
-        """The library album that is this release (same title), or None."""
-        return self._albums.get(title_key(release.get("title")))
+        """The library album that is this release (same title), or None.
+        A single or EP named like an album release is not the album: it
+        has other songs (B-sides) and opens a release page."""
+        key = title_key(release.get("title"))
+        if release.get("type") != ALBUM and key in self._album_releases:
+            return None
+        return self._albums.get(key)
 
     def has(self, release):
         """Whether the release looks owned without listing its songs: an

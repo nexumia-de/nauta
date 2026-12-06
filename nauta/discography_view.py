@@ -71,14 +71,19 @@ def entries(releases, library, tab):
     return items
 
 
-def subtitle(library):
+def subtitle(library, discography=True):
+    """The line under a card: year, type and "In Library" for a release;
+    the year for a library album, with "In Library" only next to
+    releases (alone it says nothing)."""
     def text(entry):
         release = entry.get("release")
         if release is None:
-            return "In Library"
-        parts = [str(release["year"]) if release["year"] else "", release["type"]]
-        if library.has(release):
-            parts.append("In Library")
+            parts = [str(entry.get("year") or ""),
+                     "In Library" if discography else ""]
+        else:
+            parts = [str(release["year"]) if release["year"] else "", release["type"]]
+            if library.has(release):
+                parts.append("In Library")
         return " • ".join(p for p in parts if p)
     return text
 
@@ -98,16 +103,17 @@ def open_entry(window, artist, library, entry):
     window.nav.push(ReleasePage(window, artist, release, library))
 
 
-def cards(window, artist, library, items):
+def cards(window, artist, library, items, discography=True):
     return widgets.album_box(window.release_covers, items,
                              lambda e: open_entry(window, artist, library, e),
-                             subtitle=subtitle(library))
+                             subtitle=subtitle(library, discography))
 
 
 class DiscographySection(Gtk.Box):
     """"Discography" on the artist page. Starts with the library albums
     (heading "Albums"), then asks the music server for their songs and
-    MusicBrainz for the releases, and shows those once both are there."""
+    MusicBrainz for the releases (both at once), and shows those once
+    both are there."""
 
     def __init__(self, window, artist, albums):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -123,22 +129,26 @@ class DiscographySection(Gtk.Box):
         self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.append(self.body)
         if albums:
-            self.body.append(cards(window, artist, self.library, albums))
+            self.body.append(cards(window, artist, self.library, albums,
+                                   discography=False))
         self.set_visible(bool(albums))
         self.tab_buttons = {}
+        self._waiting = 2
+        self._found = None
         self._load()
 
     def _load(self):
         conn = self.window.connection
         ids = [a["id"] for a in self.albums]
         conn.call(lambda: [conn.api.album(i) for i in ids], self._on_library)
+        tasks.run(self._releases, self._on_releases)
 
     def _on_library(self, albums, error):
         if error is None:
             self.library = Library(albums)
         else:
             log.info("discography: library songs: %s", error)
-        tasks.run(self._releases, self._on_releases)
+        self._done()
 
     def _releases(self):
         mb = self.window.musicbrainz
@@ -149,9 +159,18 @@ class DiscographySection(Gtk.Box):
     def _on_releases(self, releases, error):
         if error is not None:
             log.info("discography: %s", error)
+        else:
+            self._found = releases
+        self._done()
+
+    def _done(self):
+        """Shows the discography once the library songs and the releases
+        are both there."""
+        self._waiting -= 1
+        if self._waiting or not self._found:
             return
-        if not releases:
-            return
+        releases = self._found
+        self.library.know(releases)
         self.releases = releases
         self.heading.set_label("Discography")
         self.show_tab(self.tab)

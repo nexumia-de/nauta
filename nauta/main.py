@@ -265,6 +265,10 @@ class Application(Adw.Application):
                      "affiliated with the Navidrome project.",
         )
         dialog.add_link("Support Development", SUPPORT_URL)
+        # Data sources of the discography (docs/discography.md#licences).
+        dialog.add_acknowledgement_section("Discography", [
+            "MusicBrainz https://musicbrainz.org",
+            "Cover Art Archive https://coverartarchive.org"])
         dialog.present(self._window())
 
 

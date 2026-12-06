@@ -141,3 +141,29 @@ def test_youtube_music_match():
     release = {"title": "Saltwater Letters"}
     assert youtube_music_match(results, "Harbour Lights", release)["url"] == "y"
     assert youtube_music_match(results, "Nobody", release) is None
+
+
+def test_a_title_track_single_is_not_the_album():
+    library = Library(library_albums())
+    album = {"title": "Low Tide", "type": ALBUM}
+    single = {"title": "Low Tide", "type": SINGLE}
+    # Before the releases are known (and for a single the library holds
+    # as its own album) the title decides.
+    assert library.album(single)["name"] == "Low Tide"
+    library.know([album, single])
+    assert library.album(album)["name"] == "Low Tide"
+    # The single has other songs (B-sides): its own release page.
+    assert library.album(single) is None
+    assert library.others([album, single]) == [
+        a for a in library.albums if a["name"] != "Low Tide"]
+
+
+def test_library_album_cards_keep_their_year():
+    from nauta.discography_view import subtitle
+    library = Library(library_albums())
+    album = {"name": "Lanterns", "year": 2023}
+    # Without MusicBrainz the section is as before: the year.
+    assert subtitle(library, discography=False)(album) == "2023"
+    # Next to releases the library album also says where it is.
+    assert subtitle(library)(album) == "2023 • In Library"
+    assert subtitle(library)({"name": "Einzeltitel"}) == "In Library"
