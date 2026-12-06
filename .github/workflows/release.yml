@@ -19,7 +19,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: nexumia-de/phosh-toolkit/.github/workflows/release.yml@7dc374834e1afcb4c8ec6e00281640cb3bccb1ec # v0.9.1
+    uses: nexumia-de/phosh-toolkit/.github/workflows/release.yml@3cf8d3f4d6f6c51a33ca34e8a1248b38da434f00 # v0.10.0
     with:
       version: ${{ inputs.version }}
     secrets:
