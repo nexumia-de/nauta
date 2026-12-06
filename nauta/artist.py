@@ -1,8 +1,10 @@
-"""The artist page: popular songs, artist radio, albums and similar
-artists in the library (docs/library.md)."""
+"""The artist page: popular songs, artist radio, the discography (albums,
+singles and EPs, marked when in the library) and similar artists
+(docs/library.md, docs/discography.md)."""
 from gi.repository import Adw, Gtk
 
 from nauta import actions, favourites, text, widgets
+from nauta.discography_view import DiscographySection
 from nauta.pages import LoadingPage, label, page
 
 # Popular songs shown.
@@ -22,7 +24,7 @@ def unavailable(title):
 class ArtistPage(LoadingPage):
     def __init__(self, window, artist):
         self.artist = artist
-        super().__init__(window, artist.get("name") or "Artist", "artist")
+        super().__init__(window, artist.get("name") or "Artist")
 
     def fetch(self):
         self.window.read("artist", self.latest(self._on_artist), self.artist["id"])
@@ -83,12 +85,13 @@ class ArtistPage(LoadingPage):
             body.append(widgets.section("Popular", widgets.song_list(
                 top, lambda i: window.player.play(top, i), covers=window.covers,
                 actions=actions.SongActions(window))))
-        if albums:
-            body.append(widgets.section("Albums", widgets.album_box(
-                window.covers, albums, window.show_album,
-                subtitle=lambda a: str(a.get("year") or ""))))
+        # The library albums, replaced by the whole discography once
+        # MusicBrainz answers (docs/discography.md).
+        self.discography = DiscographySection(window, artist, albums)
+        body.append(self.discography)
         similar = (info or {}).get("similarArtist") or []
         self.similar = similar
+        self.similar_rows = []
         if offline:
             body.append(widgets.section("Fans Also Like",
                                         unavailable("Similar Artists")))
@@ -102,6 +105,7 @@ class ArtistPage(LoadingPage):
                                       cover_id=other.get("coverArt"),
                                       icon="avatar-default-symbolic")
                 row.connect("activated", lambda r, a=other: window.show_artist(a))
+                self.similar_rows.append(row)
                 box.append(row)
             body.append(widgets.section("Fans Also Like", box))
         return page(body)

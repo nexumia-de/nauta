@@ -149,6 +149,22 @@ MeTube, in Find New Music on YouTube Music:
   [finding new music](downloads.md#search) describes, note the
   difference there; the parser is `nauta/ytmusic.py`.
 
+# Smart downloads (#58)
+
+On the phone with the Flatpak of the release that has Preferences →
+Offline → Smart Downloads, signed in to the owner's Navidrome. Tested
+against the demo server only ([smart downloads](smart-downloads.md#not-verified)).
+
+- [ ] Switch Smart Downloads on at home: within a minute Library →
+  Playlists shows *Smart Downloads* with songs, most played first, and
+  the storage overview has a Smart Downloads bar.
+- [ ] A week of normal use, then flight mode: how much of what you want
+  to hear is there? Write down what was missing (only played on another
+  client, liked but never played, …).
+- [ ] Space Limit just above what is on the phone, then download an
+  album: smart downloads make room and the album completes; the songs
+  you played on the phone last are still there.
+
 # Plays, likes and playlist edits made offline (#57)
 
 On the phone with the Flatpak and the owner's Navidrome; nothing here

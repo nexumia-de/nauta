@@ -9,8 +9,10 @@ from nauta import connection as connection_module
 from nauta import downloads as downloads_module
 from nauta.artist import ArtistPage
 from nauta.favourites import Favourites
+from nauta.discography_view import ReleaseCovers
 from nauta.images import Covers
 from nauta.main_page import MainPage
+from nauta.musicbrainz import MusicBrainz
 from nauta.liked import LikedPage
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
@@ -26,12 +28,13 @@ from nauta.resume import QueueMemory
 from nauta.setup import SetupPage
 from nauta.sleep import SleepTimer
 from nauta.stored import Stored
+from nauta.smart_page import SmartPage
 
 log = logging.getLogger("nauta.window")
 
 
 class Window(Adw.ApplicationWindow):
-    def __init__(self, app, connection, downloads=None):
+    def __init__(self, app, connection, downloads=None, musicbrainz=None):
         super().__init__(application=app, default_width=1000,
                          default_height=700, title=NAME)
         # Breakpoints need a minimum size (phosh-toolkit adaptive rules).
@@ -43,6 +46,9 @@ class Window(Adw.ApplicationWindow):
         self.downloads = downloads or downloads_module.Downloads(
             watch=connection.watcher is not None)
         self.covers = Covers(connection)
+        # Artists' discographies (docs/discography.md).
+        self.musicbrainz = musicbrainz or MusicBrainz()
+        self.release_covers = ReleaseCovers(self.musicbrainz, self.covers)
         self.proxy = MediaProxy(connection.forward)
         # A song playing when the route changes (Wi-Fi gone) moves to the
         # new address (phosh-toolkit docs/shared-connection.md).
@@ -220,6 +226,9 @@ class Window(Adw.ApplicationWindow):
 
     def show_liked(self):
         self.nav.push(LikedPage(self))
+
+    def show_smart(self):
+        self.nav.push(SmartPage(self))
 
     def show_lyrics(self):
         if self.player.song is not None:

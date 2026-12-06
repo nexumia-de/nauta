@@ -66,7 +66,7 @@ server (nexumia-de/nauta#53, [offline listening](offline.md)).
 phone and kept in sync (#54); download quality, mobile data, space and
 Remove All in the preferences (#55); an offline mode that plays without
 the server (#56); plays, likes and playlist edits made offline sent
-later (#57); smart downloads (#58); checked on the phone against the
+later (#57); smart downloads (#58) and a play cache (#82); checked on the phone against the
 owner's Navidrome.
 
 # Risks

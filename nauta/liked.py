@@ -15,7 +15,7 @@ class LikedPage(LoadingPage):
         self._wanted = False
         self._syncing = False
         self._offline = window.connection.state == OFFLINE
-        super().__init__(window, "Liked Songs", "liked")
+        super().__init__(window, "Liked Songs")
         self._handler = window.favourites.connect("saved", self._on_changed)
         self._route = window.connection.connect("state-changed", self._on_state)
         self.downloaded = Gtk.ToggleButton(icon_name="folder-download-symbolic")

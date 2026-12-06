@@ -106,7 +106,8 @@ random albums.
   of an album and **Artist Radio** play `getSimilarSongs2` for the album
   or artist id.
 - Artist page: **Popular** (`getTopSongs` with the artist's name, 5
-  songs) and **Fans Also Like** (`getArtistInfo2` `similarArtist`).
+  songs), **Discography** ([artist discography](discography.md)) and
+  **Fans Also Like** (`getArtistInfo2` `similarArtist`).
 
 Navidrome finds these through an agent such as Last.fm[^nd-browse];
 without one the lists are empty: the sections are hidden and the radio

@@ -58,12 +58,24 @@ def demo_downloads():
     return dl
 
 
+def demo_musicbrainz():
+    """NAUTA_DEMO: MusicBrainz is nauta.demo_musicbrainz's stand-in with
+    the invented discography of the demo artist."""
+    from nauta.demo_musicbrainz import DemoMusicBrainz
+    from nauta.musicbrainz import MusicBrainz
+    server = DemoMusicBrainz(os.environ["NAUTA_DEMO"]).start()
+    mb = MusicBrainz(base_url=server.base_url, cover_url=server.url, interval=0)
+    mb.demo_server = server
+    return mb
+
+
 class Application(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID,
                          flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.connection = None
         self.downloads = None
+        self.musicbrainz = None
         for name, callback in (("about", self._on_about),
                                ("find-music", self._on_find_music),
                                ("preferences", self._on_preferences),
@@ -71,6 +83,7 @@ class Application(Adw.Application):
                                ("play-pause", self._on_play_pause),
                                ("now-playing", self._on_now_playing),
                                ("show-liked", self._on_show_liked),
+                               ("smart-downloads", self._on_smart_downloads),
                                ("show-lyrics", self._on_show_lyrics),
                                ("quit", self._on_quit)):
             action = Gio.SimpleAction.new(name, None)
@@ -116,6 +129,7 @@ class Application(Adw.Application):
         if os.environ.get("NAUTA_DEMO"):
             self.connection = demo_connection()
             self.downloads = demo_downloads()
+            self.musicbrainz = demo_musicbrainz()
         else:
             from nauta.connection import Connection
             from nauta.downloads import Downloads
@@ -141,7 +155,7 @@ class Application(Adw.Application):
         # A window hidden while music plays is not "active" any more.
         window = self.props.active_window or next(iter(self.get_windows()), None)
         if window is None:
-            window = Window(self, self.connection, self.downloads)
+            window = Window(self, self.connection, self.downloads, self.musicbrainz)
             if os.environ.get("NAUTA_DEMO"):
                 window.maximize()
             if NIGHTLY:
@@ -173,6 +187,16 @@ class Application(Adw.Application):
     def _on_show_liked(self, *_):
         if self._window() and self._window().main is not None:
             self._window().show_liked()
+
+    def _on_smart_downloads(self, *_):
+        """Switch smart downloads on and show them (screenshots)."""
+        window = self._window()
+        if window is None or window.main is None or window.offline is None:
+            return
+        window.connection.account.smart_downloads = True
+        window.connection.save()
+        window.offline.smart.refresh(full=True)
+        window.show_smart()
 
     def _on_show_lyrics(self, *_):
         if self._window():

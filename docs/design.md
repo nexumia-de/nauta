@@ -27,9 +27,10 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 | Library | Albums / Artists / Playlists in an `AdwViewStack`, switcher at the bottom (`AdwViewSwitcherBar`) | switcher in the header |
 | Albums | two columns of cover cards (`GtkGridView`, recycled) | as many columns as fit |
 | Albums header | sort button (`view-sort-descending-symbolic`) beside the main menu, Albums view only | same |
-| Playlists | Liked Songs and New Playlist rows, then the playlists (`boxed-list`) | clamped to 800 px |
+| Playlists | Liked Songs, Smart Downloads (while switched on, subtitle "Automatic · n songs") and New Playlist rows, then the playlists (`boxed-list`) | clamped to 800 px |
 | Album, playlist | cover 200 px, title, artist (button to the artist), details; Play and Shuffle pills; below them one row of 44 px flat buttons: star (album), Download, "⋮"; song list with a download mark (`folder-download-symbolic`, 14 px) on downloaded songs and "⋮" per row | same, clamped to 900 px |
 | Liked Songs | star placeholder as cover, Play and Shuffle, Download button, songs, liked albums and artists | same |
+| Smart Downloads | clock placeholder as cover, "Automatic · n songs", Play and Shuffle, a line that the app chooses the songs, the songs; no edit, Download or delete ([smart downloads](smart-downloads.md)) | same |
 | Artist | name (`title-1`), star and Artist Radio pill, Popular (5 songs), album cards with year, Fans Also Like | same |
 | Search | search entry in the header; artists, albums, songs | same |
 | Now Playing | cover, title and artist left-aligned with the star, slider, shuffle / previous / play / next / repeat (active modes in the accent colour), sleep timer note, Next Up with Clear; Lyrics and "⋮" in the header | clamped to 600 px |
@@ -43,6 +44,13 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 Every page is pushed onto one `AdwNavigationView`, so the swipe back
 closes it. The player bar sits below the navigation view, outside the
 pages, and hides on Now Playing.
+
+Pages that can be opened more than once (album, artist, playlist,
+release, Now Playing, Search, …) carry no navigation tag:
+`AdwNavigationView` refuses to push a page whose tag is already on the
+stack (only an `Adwaita-CRITICAL` on stderr), so with a fixed tag
+"Fans Also Like" on an artist page did nothing (#85). Only the root
+pages (`main`, `setup`, `sign-in`) keep one.
 
 Song rows: "⋮" (`view-more-symbolic`, flat) at the end; a long press
 or right click opens the same `GtkPopoverMenu`. Swiping a row right to

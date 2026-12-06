@@ -100,27 +100,11 @@ def _scrolled(child):
                               hscrollbar_policy=Gtk.PolicyType.NEVER)
 
 
-def _linked_toggles(choices, active, toggled):
-    """A row of linked toggle buttons, one of them active; returns the box
-    and {value: button}."""
-    box = Gtk.Box(halign=Gtk.Align.CENTER, homogeneous=True)
-    box.add_css_class("linked")
-    buttons = {}
-    group = None
-    for value, name in choices:
-        button = Gtk.ToggleButton(label=name, group=group, active=value == active)
-        button.connect("toggled", lambda b, v: b.get_active() and toggled(v), value)
-        group = group or button
-        box.append(button)
-        buttons[value] = button
-    return box, buttons
-
-
 class DownloadSetupPage(Adw.NavigationPage):
     """Where the MeTube server is; shown before the first search."""
 
     def __init__(self, window, query=""):
-        super().__init__(title="Set Up Downloads", tag="download-setup")
+        super().__init__(title="Set Up Downloads")
         self.window = window
         self.query = query
         account = window.downloads.account
@@ -184,7 +168,7 @@ class FindMusicPage(Adw.NavigationPage):
     playlists) and download a result."""
 
     def __init__(self, window, query=""):
-        super().__init__(title="Find New Music", tag="find-music")
+        super().__init__(title="Find New Music")
         self.window = window
         dl = window.downloads
         self.entry = Gtk.SearchEntry(hexpand=True)
@@ -202,9 +186,9 @@ class FindMusicPage(Adw.NavigationPage):
 
         # Where to search: YouTube Music or YouTube; on YouTube Music also
         # what: songs, albums or playlists.
-        sources, self.source_buttons = _linked_toggles(
+        sources, self.source_buttons = widgets.linked_toggles(
             metube.SOURCES, dl.account.source, self._on_source)
-        kinds, self.kind_buttons = _linked_toggles(
+        kinds, self.kind_buttons = widgets.linked_toggles(
             metube.KINDS, dl.account.kind, self._on_kind)
         kinds.set_margin_top(6)
         self.kinds = Gtk.Revealer(child=kinds)
@@ -448,7 +432,7 @@ class DownloadsPage(Adw.NavigationPage):
     """MeTube's list: running downloads and finished ones."""
 
     def __init__(self, window):
-        super().__init__(title="Downloads", tag="downloads")
+        super().__init__(title="Downloads")
         self.window = window
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.stack.add_named(widgets.loading_page(), "loading")

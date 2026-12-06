@@ -49,11 +49,13 @@ Decisions (owner, delegated 2026-11-30, in nexumia-de/nauta#53)[^nauta-53]:
 | Collections | Album, playlist, Liked Songs; no single songs |
 | Space | A download never starts when it would leave less than 500 MB free (the engine's `RESERVE`); no limit unless the user sets one |
 
-What is **not** here yet, by issue: smart downloads (#58; its row in
-the storage list comes with it). Done: plays and likes made offline
-(#57, [outbox](outbox.md)); the download settings (#55,
-[below](#download-settings-55)); the Downloaded filter, Offline Mode and
-pages from the phone (#56, [below](#offline-mode-and-the-phone-as-library)).
+What is **not** here yet, by issue: the play cache (#82). Done: plays
+and likes made offline (#57, [outbox](outbox.md)); the download settings
+(#55, [below](#download-settings-55)); the Downloaded filter, Offline
+Mode and pages from the phone (#56,
+[below](#offline-mode-and-the-phone-as-library)); [smart
+downloads](smart-downloads.md) (#58): one more collection of the index,
+kind `smart`.
 
 # Where things are
 
@@ -138,10 +140,11 @@ Preferences → **Offline** (`offline_preferences.py`)[^nauta-55]:
   kind `space`, shown as "Waiting for space, 120 MB missing" on the
   button, the collection's page and the list. Raising the limit, removing
   a collection or tapping Retry queues them again (`retry_space`).
-- **Storage**: downloads, cache and free space with a bar each (their
-  share of the disk). The Downloads row opens the list. Smart downloads
-  get their row with #58.
-- **Remove All Downloads**: acts at once with an Undo toast ("Removed all
+- **Storage**: downloads, [smart downloads](smart-downloads.md), cache
+  and free space with a bar each (their share of the disk). The
+  Downloads row opens the list.
+- **Remove All Downloads** (not the smart downloads, which have their
+  own switch): acts at once with an Undo toast ("Removed all
   downloads"); the files go when the toast is gone, also when the dialog
   closes.
 - **Downloaded Music** (`offline_list.py`): *In Progress* (downloading,

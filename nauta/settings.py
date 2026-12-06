@@ -58,6 +58,12 @@ class Account:
     # space downloads may take, in GB (0: none).
     download_quality: str = "original"
     download_limit: int = 0
+    # Smart downloads (docs/smart-downloads.md): off by default (owner,
+    # nexumia-de/nauta#53), how many songs they keep, and whether they
+    # make room for the user's own downloads.
+    smart_downloads: bool = False
+    smart_songs: int = 200
+    free_up_space: bool = True
 
     @property
     def signed_in(self):

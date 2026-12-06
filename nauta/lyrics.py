@@ -27,7 +27,7 @@ def current_line(lines, ms):
 
 class LyricsPage(Adw.NavigationPage):
     def __init__(self, window):
-        super().__init__(title="Lyrics", tag="lyrics")
+        super().__init__(title="Lyrics")
         self.window = window
         self.player = window.player
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)

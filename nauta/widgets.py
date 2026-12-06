@@ -236,3 +236,19 @@ def section(title, child):
     box.append(label)
     box.append(child)
     return box
+
+
+def linked_toggles(choices, active, toggled):
+    """A row of linked toggle buttons, one of them active; returns the box
+    and {value: button}."""
+    box = Gtk.Box(halign=Gtk.Align.CENTER, homogeneous=True)
+    box.add_css_class("linked")
+    buttons = {}
+    group = None
+    for value, name in choices:
+        button = Gtk.ToggleButton(label=name, group=group, active=value == active)
+        button.connect("toggled", lambda b, v: b.get_active() and toggled(v), value)
+        group = group or button
+        box.append(button)
+        buttons[value] = button
+    return box, buttons
