@@ -3,7 +3,7 @@ Songs (docs/offline.md), and the "downloaded" mark of song rows."""
 from gi.repository import Adw, Gtk
 
 from nauta import offline as offline_module
-from nauta import offline_sync
+from nauta import offline_sync, text
 from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST
 
 LABEL = "Download to This Phone"
@@ -45,13 +45,16 @@ def download_button(window, kind, item_id, fresh):
         _show(button, offline_module.NONE, 0, 0)
     else:
         def update(widget):
-            _show(widget, *manager.status(kind, item_id), manager.waiting_for)
-        _follow(manager, button, update)
+            state = manager.status(kind, item_id)
+            missing = manager.missing(kind, item_id) \
+                if state[0] == offline_module.FULL else 0
+            _show(widget, *state, manager.waiting_for, missing)
+        follow(manager, button, update)
         update(button)
     return button
 
 
-def _show(button, state, done, total, waiting_for=""):
+def _show(button, state, done, total, waiting_for="", missing=0):
     button.remove_css_class("accent")
     icon, label = "folder-download-symbolic", LABEL
     if state == offline_module.FINISHED:
@@ -62,6 +65,12 @@ def _show(button, state, done, total, waiting_for=""):
     elif state == offline_module.WAITING:
         label = (f"{waiting_for}, {done} of {total} songs downloaded. "
                  "Remove from This Phone")
+    elif state == offline_module.FULL:
+        icon = "dialog-warning-symbolic"
+        label = (f"{space_text(missing)}, {done} of {total} songs downloaded. "
+                 "Remove from This Phone")
+    elif state == offline_module.PAUSE:
+        label = f"Paused, {done} of {total} songs. Remove from This Phone"
     elif state == offline_module.FAILING:
         icon = "dialog-warning-symbolic"
         label = (f"Some songs can't be downloaded ({done} of {total}). "
@@ -75,7 +84,32 @@ def _show(button, state, done, total, waiting_for=""):
     button.update_property([Gtk.AccessibleProperty.LABEL], [label])
 
 
-def _follow(manager, widget, update):
+def space_text(missing):
+    """What a collection that does not fit says."""
+    return "Waiting for space" + (f", {text.size(missing)} missing" if missing else "")
+
+
+def space_note(window, kind, item_id):
+    """A line under the buttons of a collection's page that says how
+    much room a download lacks; hidden otherwise."""
+    note = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER, visible=False)
+    note.add_css_class("caption")
+    note.add_css_class("warning")
+    manager = window.offline
+    if manager is None:
+        return note
+
+    def update(widget):
+        full = manager.status(kind, item_id)[0] == offline_module.FULL
+        widget.set_visible(full)
+        if full:
+            widget.set_label(space_text(manager.missing(kind, item_id)) + ".")
+    follow(manager, note, update)
+    update(note)
+    return note
+
+
+def follow(manager, widget, update):
     """Run update(widget) on every "changed" of the manager while the
     widget lives. Through a weak reference: a handler holding the
     widget would keep it alive, and GTK sends "destroy" only when the
@@ -119,6 +153,6 @@ def mark(window, song_id):
 
     def update(widget):
         widget.set_visible(manager.downloaded(song_id))
-    _follow(manager, image, update)
+    follow(manager, image, update)
     update(image)
     return image

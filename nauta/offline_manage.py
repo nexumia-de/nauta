@@ -1,0 +1,166 @@
+"""What the user manages of the downloads (docs/offline.md): quality,
+space limit, what the collections take, pause, retry, remove all. A mixin
+of `nauta.offline.Offline`, which holds the engine, the index and the
+connection used here."""
+import shutil
+
+from phosh_toolkit import download_storage
+from phosh_toolkit.download_fetch import SPACE
+from phosh_toolkit.download_queue import FAILED, PAUSED
+
+from nauta import offline_quality, settings
+
+# Download states of a collection, for the Download button: waiting for
+# a network, for room (FULL), paused by the user, or failing.
+NONE, WORKING, WAITING, FAILING, FINISHED, FULL, PAUSE = (
+    "none", "working", "waiting", "failed", "done", "full", "paused")
+
+
+class Manage:
+    @property
+    def quality(self):
+        return offline_quality.lookup(self.connection.account.download_quality)
+
+    # --- space limit ----------------------------------------------------
+
+    def apply_limit(self):
+        """The account's space limit is in force from now on; songs that
+        waited for space may fit."""
+        self.downloader.limit = offline_quality.limit_bytes(
+            self.connection.account.download_limit)
+        self.retry_space()
+
+    def retry_space(self):
+        """Queue the songs that waited for space again (the limit was
+        raised, files were removed); those that still do not fit fail
+        at once."""
+        for job in self.downloader.jobs():
+            if job.state == FAILED and job.error == SPACE:
+                self.downloader.resume(job.id)
+        self.emit("changed")
+
+    def missing(self, kind, item_id):
+        """Bytes of room a collection still lacks for its unfinished
+        songs (an estimate for converted ones)."""
+        need = self.store.needed(kind, item_id, offline_quality.lookup)
+        room = download_storage.room(
+            self.downloader.used(), download_storage.free(self.root),
+            self.downloader.limit)
+        return max(0, need - room)
+
+    # --- storage ----------------------------------------------------------
+
+    def storage(self):
+        """Bytes: what the downloads of this account take on disk, what
+        the cache takes, what is free and the disk's size."""
+        usage = shutil.disk_usage(self.root)
+        return {"downloads": download_storage.used(self.root),
+                "cache": download_storage.used(settings.cache_dir()),
+                "free": usage.free, "total": usage.total}
+
+    # --- quality ----------------------------------------------------------
+
+    def apply_quality(self):
+        """The account's download quality is in force from now on for
+        songs not yet downloaded. Returns how many finished songs are in
+        another quality (Download Again)."""
+        self.store.retarget_unfinished(self.quality.key)
+        self._resume_queue()
+        return self.store.other_quality(self.quality.key)
+
+    def download_again(self):
+        """Download every song in the quality chosen now. The old files
+        stay and play until their new ones are complete and the user can
+        no longer undo it (finish_again). Returns a Change, or None."""
+        change = self.store.requalify(self.quality.key)
+        if change is not None:
+            self._again = change
+            self._resume_queue()
+            self.emit("changed")
+        return change
+
+    def undo_again(self, change):
+        self.store.revert(change)
+        self._again = None
+        self._unlink_stale()
+        self._resume_queue()
+        self.emit("changed")
+
+    def finish_again(self, change):
+        if self._again is not change:
+            # A newer Download Again holds the old files for its Undo;
+            # its own toast releases them.
+            return
+        self._again = None
+        self.store.release_old()
+        self._unlink_stale()
+        self.emit("changed")
+
+    # --- what is there ------------------------------------------------------
+
+    def remove_all(self):
+        """Take every collection off the phone at once. Returns the
+        removals for undo_all() or finish_all(); the files stay until
+        then."""
+        removals = [self.remove(record["kind"], record["id"])
+                    for record in list(self.store.collections.values())]
+        return [r for r in removals if r is not None]
+
+    def undo_all(self, removals):
+        for removal in reversed(removals):
+            self.store.restore(removal)
+        self._resume_queue()
+        self.emit("changed")
+
+    def finish_all(self, removals):
+        for removal in removals:
+            self.finish_removal(removal)
+
+    def collections(self):
+        """One dict per downloaded collection for the lists: kind, id,
+        name, songs, done, bytes (what removing it frees), state, the
+        reason of a failure, bytes missing."""
+        found = []
+        for record in list(self.store.collections.values()):
+            kind, item_id = record["kind"], record["id"]
+            state, done, total = self.status(kind, item_id)
+            found.append({
+                "kind": kind, "id": item_id, "name": record["name"],
+                "state": state, "done": done, "songs": total,
+                "bytes": self.store.freed_by(kind, item_id),
+                "reason": self.reason(kind, item_id),
+                "missing": self.missing(kind, item_id) if state == FULL else 0})
+        return found
+
+    def reason(self, kind, item_id):
+        """Why a song of the collection failed, in the server's or the
+        engine's words; "" if none did."""
+        mine = set(self.store.get(kind, item_id)["songs"])
+        for job in self.downloader.jobs():
+            if job.id in mine and job.state == FAILED and job.error != SPACE:
+                return job.message
+        return ""
+
+    def pause_collection(self, kind, item_id):
+        for job in self._jobs_of(kind, item_id):
+            self.downloader.pause(job.id)
+        self.emit("changed")
+
+    def resume_collection(self, kind, item_id):
+        """Run the paused, failed and waiting songs again; a resume()
+        of any of them also clears `blocked`. Only these: resume()
+        without an id would also run what other collections paused."""
+        for job in self._jobs_of(kind, item_id):
+            self.downloader.resume(job.id)
+        self.emit("changed")
+
+    def retry_unpaused(self):
+        """Run the failed and waiting songs again at once and clear
+        `blocked`, but leave the songs the user paused."""
+        for job in self.downloader.jobs():
+            if job.state != PAUSED:
+                self.downloader.resume(job.id)
+
+    def _jobs_of(self, kind, item_id):
+        mine = set(self.store.get(kind, item_id)["songs"])
+        return [job for job in self.downloader.jobs() if job.id in mine]

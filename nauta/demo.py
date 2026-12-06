@@ -50,6 +50,9 @@ class DemoServer:
         self.plays = []        # (song id, time in ms or None) of each submission
         # Navidrome's EnableDownloads; off: `download` answers error 50.
         self.downloads_enabled = True
+        # An Opus transcoding is set up; off: a request for it gets the
+        # original file, as Navidrome does for a format it has none for.
+        self.opus = True
         # Changed by star/unstar and the playlist calls, like a server.
         self.starred = set(self.library.get("starred", []))
         self.playlists = [dict(p, entries=list(p["entries"]))
@@ -203,7 +206,13 @@ class DemoServer:
                 return self.error(50, "downloads are disabled")
             if form.get("id") not in self.songs:
                 return self.error(70, "Song not found")
-            return self.audio(form["id"]), "audio/wav"
+            codec, rate = form.get("format") or "raw", int(
+                form.get("bitrate") or form.get("maxBitRate") or 0)
+            if codec == "raw" or not rate or codec == "opus" and not self.opus:
+                return self.audio(form["id"]), "audio/wav"
+            # A conversion: the size its bitrate gives, no `Range`.
+            data = self.audio(form["id"])[:rate * 125 * AUDIO_SECONDS]
+            return data, ("audio/ogg" if codec == "opus" else "audio/mpeg"), False
         return self.error(0, f"Not in the demo: {method}")
 
     # --- likes, playlists, discovery and lyrics -------------------------
@@ -450,9 +459,11 @@ class _Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
-    def _send_media(self, data, content_type):
+    def _send_media(self, data, content_type, ranged=True):
         spec = self.headers.get("Range")
-        if spec and spec.startswith("bytes="):
+        if not ranged:
+            self._send(200, data, content_type, [("Accept-Ranges", "none")])
+        elif spec and spec.startswith("bytes="):
             first, _, last = spec[6:].partition("-")
             start = int(first or 0)
             end = min(int(last), len(data) - 1) if last else len(data) - 1

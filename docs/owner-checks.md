@@ -93,6 +93,33 @@ button, signed in to the owner's Navidrome.
   length against the size Navidrome lists.)
 - [ ] Write what you saw into [offline listening](offline.md#not-verified).
 
+# Download settings (#55)
+
+On the phone with the Flatpak of the release that has Preferences →
+Offline, signed in to the owner's Navidrome. Tested against the demo
+server only.
+
+- [ ] Quality *High*: download an album at home. The files are `.opus`
+  (`ls ~/.var/app/de.nexumia.Nauta/data/nauta/offline/*/songs`), play, show
+  their title and artist, and take about 72 MB per hour. If they are `.mp3`
+  or the album fails, Navidrome's Opus transcoding is missing: note what
+  Preferences → Transcoding of Navidrome lists.
+- [ ] Play a converted song with Volume Normalisation on: is the volume the
+  same as streaming it? If not, the file lacks the ReplayGain tags
+  ([offline listening](offline.md#not-verified)).
+- [ ] Change the quality with an album downloaded: the toast offers
+  Download Again; the album plays all the time; after the toast the old
+  files are gone. Undo during the download brings the old ones back.
+- [ ] Switch off Wi-Fi, mobile data off (the default): the button says
+  "Waiting for Wi-Fi". Turn *Download Using Mobile Data* on: it goes on.
+  With *Only at Home*: nothing downloads away from home. (On the phone
+  mobile data was seen as "not metered" before the toolkit fix, #74.)
+- [ ] Space Limit 1 GB with more than 1 GB in a playlist: the playlist page
+  says how much is missing, the rest waits; raise the limit and it goes on.
+- [ ] Remove All Downloads, Undo, then again and let the toast go: the
+  storage row says 0 and the list is empty.
+- [ ] Write what you saw into [offline listening](offline.md#not-verified).
+
 # Pasted YouTube links (#42)
 
 Tested with the MeTube stand-in only.
