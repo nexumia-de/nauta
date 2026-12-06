@@ -1,12 +1,13 @@
 """Preferences → Offline (docs/offline.md): quality, networks and space
-limit of the downloads, what they take, Remove All Downloads, and the
-toasts that offer Undo."""
+limit of the downloads, smart downloads (nauta.smart_preferences), what
+they take, Remove All Downloads, and the toasts that offer Undo."""
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit import download_network
 
 from nauta import offline_quality, text
 from nauta.offline_button import follow
 from nauta.offline_list import DownloadedPage
+from nauta.smart_preferences import smart_group
 
 # Seconds between two readings of the disk while downloads change.
 REFRESH = 1
@@ -105,6 +106,9 @@ def offline_page(dialog, window):
     page.mobile_row, page.home_row = mobile, home
     page.add(network)
 
+    page.smart = smart_group(window)
+    page.add(page.smart)
+
     # --- space ----------------------------------------------------------------
     space = Adw.PreferencesGroup(
         title="Storage",
@@ -126,6 +130,7 @@ def offline_page(dialog, window):
     page.limit_row = limit
     rows = {}
     for name, title, opens in (("downloads", "Downloads", True),
+                               ("smart", "Smart Downloads", False),
                                ("cache", "Cache", False),
                                ("free", "Free Space", False)):
         rows[name] = bar_row(title, opens)
@@ -148,7 +153,7 @@ def offline_page(dialog, window):
     page.refresh_pending = False
 
     def refresh(widget):
-        widget.remove_button.set_sensitive(bool(manager.store.collections))
+        widget.remove_button.set_sensitive(bool(manager.own_collections()))
         if widget.refresh_pending:
             return
         widget.refresh_pending = True
@@ -162,7 +167,7 @@ def offline_page(dialog, window):
         return GLib.SOURCE_REMOVE
     follow(manager, page, refresh)
     show_storage(rows, manager.storage())
-    remove.set_sensitive(bool(manager.store.collections))
+    remove.set_sensitive(bool(manager.own_collections()))
     return page
 
 
@@ -181,7 +186,7 @@ def bar_row(title, opens):
 
 def show_storage(rows, numbers):
     total = max(numbers["total"], 1)
-    for name in ("downloads", "cache", "free"):
+    for name in ("downloads", "smart", "cache", "free"):
         rows[name].set_subtitle(text.size(numbers[name]))
         rows[name].bar.set_fraction(min(1.0, numbers[name] / total))
 

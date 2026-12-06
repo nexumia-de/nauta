@@ -327,6 +327,8 @@ class Player(GObject.Object):
         self._scrobble(song, False)
 
     def _scrobble(self, song, submission):
+        if submission and self.offline is not None:
+            self.offline.played(song)       # the smart downloads' history
         if submission and self.sender is not None:
             # Counted now, sent now or when the server is there again.
             self.sender.play(song["id"])

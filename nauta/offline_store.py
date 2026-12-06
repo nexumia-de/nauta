@@ -18,9 +18,12 @@ from nauta.offline_requality import Requality
 log = logging.getLogger("nauta.offline")
 
 ALBUM, PLAYLIST, LIKED = "album", "playlist", "liked"
+# The smart downloads (nauta.smart): chosen by the app, not the user.
+SMART = "smart"
 VERSION = 1
-# The one Liked Songs collection has no server id.
+# The one Liked Songs collection has no server id, nor the smart downloads.
 LIKED_ID = "liked"
+SMART_ID = "smart"
 
 
 def key(kind, item_id):

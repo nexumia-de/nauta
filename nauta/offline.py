@@ -22,6 +22,7 @@ from nauta.offline_manage import (FAILING, FINISHED, FULL, NONE, PAUSE, WAITING,
                                   WORKING, Manage)
 from nauta.offline_store import LIKED, LIKED_ID, Store
 from nauta.offline_updates import Updates
+from nauta.smart import Smart
 
 log = logging.getLogger("nauta.offline")
 
@@ -92,6 +93,7 @@ class Offline(Manage, Jobs, GObject.Object):
         self._unlink_stale()
         self._resume_queue()
         self.downloader.start()
+        self.smart = Smart(self)
         self._connect(connection, "state-changed", lambda *_: self.update_network())
         if connection.watcher is not None:
             self._connect(connection.watcher, "changed",
@@ -101,6 +103,9 @@ class Offline(Manage, Jobs, GObject.Object):
             self._connect(favourites, "saved", lambda f, item_id: self._liked_saved())
         self._timer = GLib.timeout_add_seconds(SYNC_EVERY, self._on_timer)
         self.update_network()
+        if not self._synced_once:
+            # No route yet: choose from the history, ask the server later.
+            self.smart.refresh()
 
     def _connect(self, obj, signal, callback):
         self._handlers.append((obj, obj.connect(signal, callback)))
@@ -117,6 +122,7 @@ class Offline(Manage, Jobs, GObject.Object):
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
+        self.smart.close()
         self.downloader.stop()
 
     # --- what is on the phone -----------------------------------------
@@ -209,6 +215,10 @@ class Offline(Manage, Jobs, GObject.Object):
         self._enqueue(wanted)
         self.emit("changed")
 
+    def played(self, song):
+        """The player counted a song as played (smart downloads)."""
+        self.smart.played(song)
+
     def _liked_saved(self):
         """A song was liked or unliked: Liked Songs follow at once."""
         if self.store.get(LIKED, LIKED_ID) is not None:
@@ -241,6 +251,7 @@ class Offline(Manage, Jobs, GObject.Object):
         if kind is not None and (not self._synced_once or allowed and not was):
             self._synced_once = True
             self.sync()
+            self.smart.refresh()
         self.emit("changed")
 
     def _metered(self):
@@ -274,6 +285,8 @@ class Offline(Manage, Jobs, GObject.Object):
                                           keep_old=self._again is not None):
                 self.extras.add(job.id)
                 self._unlink_stale()
+        elif job is not None and job.state == FAILED and job.error == SPACE:
+            self.smart.make_room(job)
         blocked = self.downloader.blocked
         if blocked is not None and not self._block_reported:
             self._block_reported = True

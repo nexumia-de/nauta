@@ -4,7 +4,8 @@ from gi.repository import Adw, Gio, GLib, Gtk
 from phosh_toolkit import route
 from phosh_toolkit.router import CONNECTING, OFFLINE
 
-from nauta import NAME, playlist_edit, text, widgets
+from nauta import NAME, playlist_edit, smart_page, text, widgets
+from nauta.offline_button import follow
 
 # Albums are loaded in pages of this size, up to MAX_ALBUMS.
 PAGE = 100
@@ -179,6 +180,16 @@ class PlaylistsView(View):
                                 icon="starred-symbolic")
         liked.connect("activated", lambda r: window.show_liked())
         top.append(liked)
+        if window.offline is not None and window.connection.account.smart_downloads:
+            smart = widgets.nav_row(
+                smart_page.NAME, smart_page.subtitle(len(window.offline.smart.songs())),
+                icon=smart_page.ICON)
+            smart.connect("activated", lambda r: window.show_smart())
+            # The count follows the choice (a refresh, a song left out).
+            follow(window.offline, smart, lambda row: row.set_subtitle(
+                smart_page.subtitle(len(window.offline.smart.songs()))))
+            top.append(smart)
+            self.smart_row = smart
         new = widgets.nav_row("New Playlist", icon="list-add-symbolic")
         new.connect("activated", lambda r: playlist_edit.new_playlist(
             window, done=window.show_playlist))

@@ -71,6 +71,7 @@ class Application(Adw.Application):
                                ("play-pause", self._on_play_pause),
                                ("now-playing", self._on_now_playing),
                                ("show-liked", self._on_show_liked),
+                               ("smart-downloads", self._on_smart_downloads),
                                ("show-lyrics", self._on_show_lyrics),
                                ("quit", self._on_quit)):
             action = Gio.SimpleAction.new(name, None)
@@ -159,6 +160,16 @@ class Application(Adw.Application):
     def _on_show_liked(self, *_):
         if self._window() and self._window().main is not None:
             self._window().show_liked()
+
+    def _on_smart_downloads(self, *_):
+        """Switch smart downloads on and show them (screenshots)."""
+        window = self._window()
+        if window is None or window.main is None or window.offline is None:
+            return
+        window.connection.account.smart_downloads = True
+        window.connection.save()
+        window.offline.smart.refresh(full=True)
+        window.show_smart()
 
     def _on_show_lyrics(self, *_):
         if self._window():
