@@ -1,6 +1,6 @@
 """The Search view of the main page (issue #70): a view of the library in
 the bottom bar, results with Songs first, Show All and Find New Music at
-the end (docs/library.md). Needs a display."""
+the end (docs/design.md, "Search"). Needs a display."""
 import os
 
 import pytest
@@ -125,3 +125,56 @@ def test_the_demo_library_lists_songs_first(window):
     titles = sections(view)
     assert titles[-1] == "Find New Music"
     assert titles[0] == "Songs", titles
+
+
+def test_search_for_asks_once(window, monkeypatch):
+    """The entry's delayed search-changed after search() asks no second
+    time; on a server the results would turn back into a spinner."""
+    from gi.repository import GLib
+    asked = []
+    monkeypatch.setattr(window, "read",
+                        lambda method, done, *a, **k: asked.append((method, a)))
+    window.show_search("harbour")
+    waited = []
+    GLib.timeout_add(500, lambda: waited.append(1))
+    run_until(lambda: waited)
+    assert asked == [("search", ("harbour",))]
+    view = window.main.views["search"]
+    view.entry.set_text("harbour lights")
+    run_until(lambda: len(asked) == 2)
+    assert asked[-1] == ("search", ("harbour lights",))
+
+
+def test_the_four_views_fit_the_header_switcher(window):
+    """In the narrowest wide window the header switcher shows every
+    label uncut, also with the Albums sort button beside the menu."""
+    from nauta.window import NARROW_SP
+    main = window.main
+    main.show_view(0)
+
+    def resize(width):
+        window.set_visible(False)
+        window.set_default_size(width, 600)
+        window.present()
+        run_until(lambda: window.get_width() > 0 and main.stack.get_width() > 0)
+    # The default size includes the decorations' margins under xvfb.
+    resize(NARROW_SP + 1)
+    resize(2 * (NARROW_SP + 1) - window.get_width())
+    assert window.get_width() == NARROW_SP + 1
+    run_until(lambda: main.header.get_title_widget() is main.switcher
+              and main.switcher.get_width() > 0)
+    assert main.sort_button.get_visible()
+
+    def labels(widget):
+        child = widget.get_first_child()
+        while child is not None:
+            if isinstance(child, Gtk.Label) and child.get_mapped():
+                yield child
+            yield from labels(child)
+            child = child.get_next_sibling()
+    shown = list(labels(main.switcher))
+    assert {label.get_text() for label in shown} >= {"Albums", "Search"}
+    for label in shown:
+        assert label.get_width() >= label.measure(Gtk.Orientation.HORIZONTAL, -1)[1], \
+            label.get_text()
+        assert not label.get_layout().is_ellipsized(), label.get_text()

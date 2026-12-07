@@ -22,7 +22,7 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 
 # Screens
 
-| Screen | Narrow (≤ 600 sp) | Wide |
+| Screen | Narrow (≤ 700 sp) | Wide |
 |---|---|---|
 | Library | Albums / Artists / Playlists / Search in an `AdwViewStack`, switcher at the bottom (`AdwViewSwitcherBar`) | switcher in the header |
 | Albums | two columns of cover cards (`GtkGridView`, recycled) | as many columns as fit |
@@ -61,6 +61,13 @@ on the desktop in the header switcher. Ctrl+F (and `app.search-for(s)`
 for screenshots) goes back to the library and chooses it; Ctrl+1 to
 Ctrl+4 choose the views. The Downloaded toggle of the header applies to
 it like to the other views.
+
+The breakpoint is 700 sp, not 600 sp: between them the header switcher
+cut its four labels ("Alb…", "Sea…") with the Albums sort button beside
+the menu (`test_the_four_views_fit_the_header_switcher`). A phone in
+landscape (720 px) keeps the switcher in the header. `search()` and
+`app.search-for` ask the server once: the entry's delayed
+`search-changed` for the text already searched is ignored.
 
 Results come in the order people play: Songs first (the first five,
 "Show All" lists the rest in place; a tap plays all found songs from

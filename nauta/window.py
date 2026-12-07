@@ -33,6 +33,10 @@ from nauta.smart_page import SmartPage
 log = logging.getLogger("nauta.window")
 
 
+# Narrow layout (library switcher at the bottom) up to this width.
+NARROW_SP = 700
+
+
 class Window(Adw.ApplicationWindow):
     def __init__(self, app, connection, downloads=None, musicbrainz=None):
         super().__init__(application=app, default_width=1000,
@@ -103,8 +107,10 @@ class Window(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay(child=toolbar)
         self.set_content(self.toasts)
 
+        # Above it the four library views fit the header switcher
+        # without cut labels, also with the Albums sort button (#70).
         breakpoint = Adw.Breakpoint.new(
-            Adw.BreakpointCondition.parse("max-width: 600sp"))
+            Adw.BreakpointCondition.parse(f"max-width: {NARROW_SP}sp"))
         breakpoint.connect("apply", lambda *_: self._set_wide(False))
         breakpoint.connect("unapply", lambda *_: self._set_wide(True))
         self.add_breakpoint(breakpoint)

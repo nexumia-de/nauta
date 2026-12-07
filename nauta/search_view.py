@@ -1,7 +1,7 @@
 """The Search view of the main page, so search sits in the bottom bar on
 phones (issue #70): the entry at its top, the results ordered by what
 people play (Songs, Artists, Albums) and a Find New Music row at the end
-of every result list (docs/library.md)."""
+of every result list (docs/design.md, "Search")."""
 from gi.repository import Adw, Gtk
 from phosh_toolkit.router import CONNECTING, OFFLINE
 
@@ -37,7 +37,7 @@ class SearchView(Gtk.Box):
         self.entry = Gtk.SearchEntry(placeholder_text="Artists, albums, songs",
                                      hexpand=True)
         self.entry.update_property([Gtk.AccessibleProperty.LABEL], ["Search"])
-        self.entry.connect("search-changed", lambda *_: self.load())
+        self.entry.connect("search-changed", self._on_changed)
         self.append(Adw.Clamp(child=self.entry, maximum_size=500, margin_top=6,
                               margin_bottom=6, margin_start=12, margin_end=12))
         self.stack = Gtk.Stack(vexpand=True)
@@ -66,6 +66,12 @@ class SearchView(Gtk.Box):
     def search(self, query):
         self.entry.set_text(query)
         self.load()
+
+    def _on_changed(self, entry):
+        # search() and the reloads of MainPage search at once; the entry's
+        # delayed signal for the same text would only search again.
+        if entry.get_text().strip() != self._query or not self.loaded:
+            self.load()
 
     def load(self):
         """Search the entry's text in the current source; every call ends
