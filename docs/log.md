@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-07
+* **Fix**: [Offline listening](offline.md#download-settings-55), #91: a song that was downloading when a collection was removed (or the limit raised, or smart downloads made room) and had measured the room before that no longer waits for space until the next change: `retry_space` remembers the songs running at that moment and `_on_job` queues such a song once more when it fails for space. This was the cause of the CI timeout of `test_removing_a_collection_makes_room_for_the_one_that_waited` (two workers: the playlist shows "full" while its second song is still being measured). New test `test_a_song_that_measured_the_room_before_a_removal_tries_again` holds both workers after they measured the room and failed every time before the fix.
+
 ## 2026-12-06
 * **Fix**: [Artist discography](discography.md), from the review of #84: without MusicBrainz the library album cards show their year again (they said "In Library"); a title-track single or EP no longer opens the album of the same title (its B-sides were never shown); the library songs and MusicBrainz are fetched at the same time; MusicBrainz data licence recorded and both sources credited in the About dialog; `test_ui.py` sent six requests to the real musicbrainz.org, now an autouse fixture keeps every test off it.
 * **Update**: the reusable workflows of phosh-toolkit are pinned to v0.10.0 (`3cf8d3f`, before v0.9.1). Its Flatpak workflow takes each screenshot once (phone, light) on a pull request instead of at every size and colour scheme, and a newer push cancels the builds of the older one; release pull requests, pushes to the default branch and tags are unchanged. The `phosh-toolkit` module in the manifest stays at its tag.

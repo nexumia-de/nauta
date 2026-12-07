@@ -2,6 +2,9 @@
 downloads through the real engine, connection and demo server
 (docs/offline.md): converted files, Download Again with Undo, songs
 waiting for space, the sizes and removing everything."""
+import threading
+
+from phosh_toolkit import download_storage
 from phosh_toolkit.download_queue import FAILED, PAUSED
 
 from conftest import run_until
@@ -271,6 +274,33 @@ def test_removing_a_collection_makes_room_for_the_one_that_waited(
     run_until(lambda: manager.status(PLAYLIST, evening)[0] == offline.FULL, 30)
 
     manager.finish_removal(manager.remove(ALBUM, ALBUM_ID))
+    run_until(finished(manager, PLAYLIST, evening), 30)
+
+
+def test_a_song_that_measured_the_room_before_a_removal_tries_again(
+        manager, conn, demo, monkeypatch):
+    # Both workers measure the room while the album is still there and
+    # fail for space only after the removal has queued the waiting
+    # songs again (#91): they get one more try instead of waiting.
+    evening = "pl-evening"        # nine songs
+    manager.downloader.limit = 10 * AUDIO_BYTES + AUDIO_BYTES // 2
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    run_until(finished(manager, ALBUM, ALBUM_ID), 30)
+    measured, go = [], threading.Event()
+    real = download_storage.missing
+
+    def missing(*args):
+        short = real(*args)
+        if short and not go.is_set():
+            measured.append(short)
+            go.wait(10)
+        return short
+    monkeypatch.setattr(download_storage, "missing", missing)
+    manager.download(PLAYLIST, evening, fetch(conn, PLAYLIST, evening))
+    run_until(lambda: len(measured) == offline.WORKERS, 30)
+
+    manager.finish_removal(manager.remove(ALBUM, ALBUM_ID))
+    go.set()
     run_until(finished(manager, PLAYLIST, evening), 30)
 
 
