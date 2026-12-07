@@ -41,6 +41,8 @@ class Manage:
         self._measured_early &= {job.id for job in jobs}
         for job in jobs:
             if job.state == FAILED and job.error == SPACE:
+                # Its next run measures the room as it is now.
+                self._measured_early.discard(job.id)
                 self.downloader.resume(job.id)
             elif job.state == RUNNING:
                 self._measured_early.add(job.id)

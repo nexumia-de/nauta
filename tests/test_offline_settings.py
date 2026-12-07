@@ -3,6 +3,7 @@ downloads through the real engine, connection and demo server
 (docs/offline.md): converted files, Download Again with Undo, songs
 waiting for space, the sizes and removing everything."""
 import threading
+import time
 
 from phosh_toolkit import download_storage
 from phosh_toolkit.download_queue import FAILED, PAUSED
@@ -302,6 +303,43 @@ def test_a_song_that_measured_the_room_before_a_removal_tries_again(
     manager.finish_removal(manager.remove(ALBUM, ALBUM_ID))
     go.set()
     run_until(finished(manager, PLAYLIST, evening), 30)
+
+
+def test_a_song_that_measured_early_and_still_does_not_fit_tries_once_more(
+        manager, conn, demo, monkeypatch):
+    # The room did not grow after all: each song held while it measured
+    # gets exactly one more try, then waits for space like the others.
+    evening = "pl-evening"
+    manager.downloader.limit = 10 * AUDIO_BYTES + AUDIO_BYTES // 2
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    run_until(finished(manager, ALBUM, ALBUM_ID), 30)
+    short, go = [], threading.Event()
+    real = download_storage.missing
+
+    def missing(*args):
+        result = real(*args)
+        if result and threading.current_thread().name.startswith("download"):
+            short.append(result)
+            if not go.is_set():
+                go.wait(10)
+        return result
+    monkeypatch.setattr(download_storage, "missing", missing)
+    manager.download(PLAYLIST, evening, fetch(conn, PLAYLIST, evening))
+    run_until(lambda: len(short) == offline.WORKERS, 30)
+
+    manager.retry_space()
+    go.set()
+
+    def settled():
+        jobs = manager.downloader.jobs()
+        return manager.status(PLAYLIST, evening)[0] == offline.FULL and all(
+            job.state == FAILED for job in jobs)
+    run_until(settled, 30)
+    until = time.monotonic() + 0.5
+    run_until(lambda: time.monotonic() > until)
+    jobs = manager.downloader.jobs()
+    assert jobs and all(job.state == FAILED for job in jobs)
+    assert len(short) == len(jobs) + offline.WORKERS
 
 
 def test_a_collection_shows_what_removing_it_frees(manager, conn, demo):

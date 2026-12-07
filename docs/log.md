@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-07
+* **Fix**: review of #95 (#91): `retry_space` forgets the mark of a song it queues again itself (its next run measures the room anew); new test `test_a_song_that_measured_early_and_still_does_not_fit_tries_once_more` checks that a held song gets exactly one more try and then waits for space.
 * **Fix**: [Offline listening](offline.md#download-settings-55), #91: a song that was downloading when a collection was removed (or the limit raised, or smart downloads made room) and had measured the room before that no longer waits for space until the next change: `retry_space` remembers the songs running at that moment and `_on_job` queues such a song once more when it fails for space. This was the cause of the CI timeout of `test_removing_a_collection_makes_room_for_the_one_that_waited` (two workers: the playlist shows "full" while its second song is still being measured). New test `test_a_song_that_measured_the_room_before_a_removal_tries_again` holds both workers after they measured the room and failed every time before the fix.
 
 ## 2026-12-06

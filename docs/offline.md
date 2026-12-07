@@ -339,7 +339,8 @@ then switches it on (shot `offline`).
 - `tests/test_offline_settings.py`: converted files (Opus, the MP3
   fallback, `stream`), Download Again with Undo and after a restart,
   songs waiting for space and following a higher limit or a removal
-  (also a song that measured the room just before the removal),
+  (also a song that measured the room just before the removal, and
+  one that then still does not fit and gets only one more try),
   what removing a collection frees, storage figures, Remove All with
   Undo, pause and retry, and the index functions.
 - `tests/test_offline_settings_ui.py`: the switches, the quality and the
