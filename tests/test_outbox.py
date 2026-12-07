@@ -418,6 +418,27 @@ def test_an_undone_removal_keeps_what_changed_meanwhile(conn, sender, demo):
     assert demo._find_playlist(PLAYLIST_ID)["entries"][:2] == [start[0], start[2]]
 
 
+def test_a_removal_undone_offline_is_sent_with_it(conn, sender, demo):
+    # Remove, Undo and another removal, all kept: one entry, sent in order.
+    before = playlist(demo)
+    start = [e["id"] for e in before["entry"]]
+    song = before["entry"][1]
+    go_offline(conn)
+    done = []
+    for edited, op in ((before, {"op": "remove", "index": 1, "song": song["id"]}),
+                       ({**before, "changed": None},
+                        {"op": "insert", "index": 1, "song": song}),
+                       (before, {"op": "remove", "index": 0, "song": start[0]})):
+        sender.edit_playlist(edited, op, lambda *a: done.append(a))
+    assert done == [(None, True)] * 3 and len(sender.outbox.entries) == 1
+    assert sender.outbox.entries[0]["base"] == before["changed"]
+    assert [s["id"] for s in sender.outbox.edited(before, before["entry"])[1]] == start[1:]
+    go_online(conn)
+    run_until(lambda: not sender.outbox.entries, 10)
+    assert demo._find_playlist(PLAYLIST_ID)["entries"] == start[1:]
+    assert sender.problems == []
+
+
 def test_a_playlist_changed_on_the_server_wins(conn, sender, demo):
     before = playlist(demo)
     start = [e["id"] for e in before["entry"]]

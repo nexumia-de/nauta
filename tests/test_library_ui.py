@@ -94,8 +94,8 @@ def test_song_menu_queue_like_and_go_to(window, demo):
     assert "Remove from Liked Songs" in texts and "Go to Artist" in texts
     activate(group, "like")
     run_until(lambda: song["id"] not in demo.starred)
-    assert window.toasts_seen[-1] == "Removed from Liked Songs"
-    window.undos.pop("Removed from Liked Songs")()
+    assert window.toasts_seen[-1] == "Removed from Likes"
+    window.undos.pop("Removed from Likes")()
     run_until(lambda: song["id"] in demo.starred)
     assert window.favourites.liked(song)
     activate(group, "artist")
@@ -150,7 +150,7 @@ def test_album_like_and_collection_menu(window, demo):
     run_until(lambda: ALBUM not in demo.starred)
     assert page.like.get_icon_name() == "non-starred-symbolic"
     # Unliking acts at once; Undo in the toast likes it again (#69).
-    window.undos.pop("Removed from your likes")()
+    window.undos.pop("Removed from Likes")()
     run_until(lambda: ALBUM in demo.starred)
     assert page.like.get_icon_name() == "starred-symbolic"
     from nauta.actions import collection_menu

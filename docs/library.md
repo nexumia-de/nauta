@@ -45,7 +45,7 @@ a `GtkPopoverMenu`, built when it opens:
 - **Play Next** (inserted after the current song) and **Add to Queue**
   (at the end), each with a toast;
 - **Add to Liked Songs** / **Remove from Liked Songs** (the toast
-  "Removed from Liked Songs" offers Undo, which likes it again);
+  "Removed from Likes" offers Undo, which likes it again);
 - **Add to Playlist…**: a dialog of the user's editable playlists and
   "New Playlist…";
 - per list: **Remove from Playlist**, **Move Up**, **Move Down** (own
@@ -72,8 +72,10 @@ touchscreen (#28).
 Navidrome's "starred" songs, albums and artists[^nd-ann]. Nauta loads
 the ids once with `getStarred2` after sign-in and keeps them current;
 a change shows at once ("changed") and is undone if the server refuses.
-Unliking (the star or the song menu) acts at once; its toast offers
-Undo, which likes the item again (GNOME HIG: undo, not confirm; #69).
+Unliking (the star or the song menu) acts at once; its toast "Removed
+from Likes" offers Undo, which likes the item again (GNOME HIG: undo,
+not confirm; #69). The same short text for songs, albums and artists:
+a longer one is cut beside Undo at 360 px.
 The star sits on album and artist pages and on Now Playing.
 **Liked Songs** is the first row of the Playlists view: liked songs
 with Play and Shuffle, then liked albums and artists. It reloads after

@@ -91,9 +91,9 @@ class SongActions:
             self.window.toast("Added to Liked Songs" if kind == favourites.SONG
                               else "Liked")
             return
+        # Short enough to fit beside Undo at 360 px.
         self.window.toast(
-            "Removed from Liked Songs" if kind == favourites.SONG
-            else "Removed from your likes",
+            "Removed from Likes",
             undo=lambda: self.window.favourites.set_liked(kind, item, True, done))
 
     # --- menus ---------------------------------------------------------
