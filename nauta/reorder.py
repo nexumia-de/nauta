@@ -15,12 +15,14 @@ SPEED = 18
 class Reorder:
     """The drag handles of the rows of one Gtk.ListBox, `list`, which
     holds only song rows. on_moved(index, to) is called after the rows
-    moved, by a drag or by move()."""
+    moved, by a drag or by move(); on_end(moved) after every drag."""
 
-    def __init__(self, on_moved):
+    def __init__(self, on_moved, on_end=None):
         self.list = None
         self.on_moved = on_moved
+        self.on_end = on_end
         self.row = None         # the row being dragged
+        self._gesture = None    # the handle's gesture that drags it
         self._start = 0         # its index when the drag began
         self._scroller = None
         self._point = None      # the finger in the scroller's coordinates
@@ -34,11 +36,17 @@ class Reorder:
         image.set_cursor_from_name("grab")
         image.add_css_class("dimmed")
         image.add_css_class("dim-label")
+        image.update_property([Gtk.AccessibleProperty.LABEL], ["Drag to Move"])
         drag = Gtk.GestureDrag()
         drag.connect("drag-begin", lambda g, x, y: self.begin(g, row))
-        drag.connect("drag-update", lambda g, dx, dy: self._on_update(g, image, dx, dy))
-        drag.connect("drag-end", lambda g, dx, dy: self.end())
-        drag.connect("cancel", lambda g, sequence: self.end(cancelled=True))
+        # Only the finger that started the drag moves the row; a second
+        # finger on another handle does nothing.
+        drag.connect("drag-update", lambda g, dx, dy: g is self._gesture
+                     and self._on_update(g, image, dx, dy))
+        drag.connect("drag-end", lambda g, dx, dy: g is self._gesture
+                     and self.end())
+        drag.connect("cancel", lambda g, sequence: g is self._gesture
+                     and self.end(cancelled=True))
         image.add_controller(drag)
         return image
 
@@ -57,7 +65,10 @@ class Reorder:
         # and the list's click give up this touch.
         if gesture is not None:
             gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            if self.row is not None:
+                return      # another finger drags already
         self.end(cancelled=True)
+        self._gesture = gesture
         self.row = row
         self._start = row.get_index()
         self._scroller = self.list.get_ancestor(Gtk.ScrolledWindow)
@@ -97,22 +108,27 @@ class Reorder:
         adjustment.set_value(adjustment.get_value() + speed)
 
     def end(self, cancelled=False):
-        """The finger is lifted: one on_moved() if the row moved."""
+        """The finger is lifted: one on_moved() if the row moved, then
+        on_end(moved)."""
         row, self.row = self.row, None
+        self._gesture = None
         if self._tick:
             self.list.remove_tick_callback(self._tick)
             self._tick = 0
         if row is None:
             return
         row.remove_css_class("nauta-dragging")
-        if row.get_parent() is not self.list:
-            return      # the list was filled again meanwhile
-        if cancelled:
-            self._place(row, self._start)
-            return
-        to = row.get_index()
-        if to != self._start:
-            self._moved(self._start, to)
+        moved = False
+        # Not in the list any more: the list was filled again meanwhile.
+        if row.get_parent() is self.list:
+            to = row.get_index()
+            if cancelled:
+                self._place(row, self._start)
+            elif to != self._start:
+                self._moved(self._start, to)
+                moved = True
+        if self.on_end:
+            self.on_end(moved)
 
     # --- helpers --------------------------------------------------------
 

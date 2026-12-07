@@ -201,3 +201,58 @@ def test_dragging_in_next_up_moves_the_song_once(window, demo):
     assert window.player.upcoming[-1] is songs[2]
     queue._move(len(window.player.upcoming) - 1, 0)
     assert window.player.upcoming[0] is songs[2]
+
+
+def test_a_new_version_waits_until_the_finger_is_lifted(window, demo, saves):
+    page = open_playlist(window, demo)
+    start = ids(page.songs)
+    reorder = page.reorder
+    listbox = page.list
+    row = listbox.get_row_at_index(0)
+    reorder.begin(None, row)
+    finger_on(reorder, listbox.get_row_at_index(2))
+    run_until(lambda: row.get_index() == 2)
+    # The playlist is fetched again (an edit was sent, the outbox
+    # emptied): the rows under the finger stay.
+    page.reload()
+    run_until(lambda: page._held is not None)
+    assert page.list is listbox and row.get_parent() is listbox
+    finger_on(reorder, listbox.get_row_at_index(3))
+    run_until(lambda: row.get_index() == 3)
+    reorder.end()
+    moved = start[1:4] + start[:1] + start[4:]
+    assert saves == [moved] and page._held is None
+    run_until(lambda: page.list is not listbox and ids(page.songs) == moved)
+    # A drag put back shows the version that came meanwhile.
+    listbox = page.list
+    row = listbox.get_row_at_index(0)
+    page.reorder.begin(None, row)
+    page.reload()
+    run_until(lambda: page._held is not None)
+    assert page.list is listbox
+    page.reorder.end()
+    assert page.list is not listbox and ids(page.songs) == moved
+    assert len(saves) == 1
+
+
+def test_a_second_finger_on_another_handle_does_nothing(window, demo, saves):
+    page = open_playlist(window, demo)
+    reorder = page.reorder
+
+    def drag_of(row):
+        handle = row.get_child().child.get_first_child()
+        return next(c for c in handle.observe_controllers()
+                    if isinstance(c, Gtk.GestureDrag))
+    first, other = page.list.get_row_at_index(1), page.list.get_row_at_index(5)
+    first_drag, other_drag = drag_of(first), drag_of(other)
+    first_drag.emit("drag-begin", 22, 22)
+    assert reorder.row is first and reorder._gesture is first_drag
+    other_drag.emit("drag-begin", 22, 22)
+    other_drag.emit("drag-update", 0, 100)
+    other_drag.emit("drag-end", 0, 100)
+    assert reorder.row is first and first.has_css_class("nauta-dragging")
+    finger_on(reorder, page.list.get_row_at_index(3))
+    run_until(lambda: first.get_index() == 3)
+    first_drag.emit("drag-end", 0, 0)
+    assert reorder.row is None and not first.has_css_class("nauta-dragging")
+    assert len(saves) == 1 and other.get_index() == 5

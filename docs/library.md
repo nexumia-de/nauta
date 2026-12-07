@@ -92,7 +92,14 @@ around it), so it keeps its touch; rows move once per frame on the
 list's frame clock, after the last frame's layout, so the place under
 the finger is never read from a stale layout. If Next Up is filled
 again during a drag (the next song starts), the drag ends without a
-move. Menus and swipes act on a row's current place (`row.index`).
+move. A playlist page that fetches a new version during a drag (the
+answer to the last save, or the outbox sending a waiting edit) keeps
+the rows under the finger and shows that version when the drag ends
+without a move; after a move the save fetches a newer one anyway. Only
+the finger that started a drag moves the row: a second finger on
+another handle does nothing. Menus and swipes act on a row's current
+place (`row.index`), and the page's Play, Shuffle and menus play the
+order shown.
 
 The menu's Move to Top / Up / Down / Bottom remain for keyboard and
 screen-reader users; in a playlist the row moves at once and the order
@@ -167,6 +174,8 @@ backend) in a playlist, to the bottom edge and in Next Up; Broadway
 (the screenshot script) stops sending motion once the pointer leaves
 the pressed widget, so it can't show a drag. Not yet tried on the
 phone's touchscreen ([owner checks](owner-checks.md#drag-to-reorder-72)).
+Review of #112 (2026-12-08): a real drag with a reload in the middle
+(XTest) and two handles' gestures in `tests/test_reorder.py`.
 
 [^nd-pls]: Navidrome core/playlists/playlists.go
 [^nd-ann]: Navidrome server/subsonic/media_annotation.go

@@ -188,6 +188,8 @@ class PlaylistPage(LoadingPage):
         # The playlist as the server last answered, without waiting edits.
         self.server_playlist = None
         self._scroll = 0.0      # where the songs were scrolled to
+        self.reorder = None
+        self._held = None       # a version that came during a drag
         # Only the answer to the latest fetch is shown.
         self._fetches = 0
         super().__init__(window, playlist.get("name") or "Playlist")
@@ -202,6 +204,21 @@ class PlaylistPage(LoadingPage):
         self._scroll = content.get_vadjustment().get_value()
         self._fetch_id += 1
         self.fetch()
+
+    def loaded(self, result, error):
+        if self.reorder is not None and self.reorder.row is not None:
+            # Not under the finger: shown when the drag ends.
+            self._held = (result, error)
+            return
+        if error is not None:
+            self._scroll = 0.0
+        super().loaded(result, error)
+
+    def _drag_ended(self, moved):
+        held, self._held = self._held, None
+        # After a move, the save fetches a newer version anyway.
+        if held is not None and not moved:
+            self.loaded(*held)
 
     def fetch(self):
         self._fetches += 1
@@ -234,7 +251,9 @@ class PlaylistPage(LoadingPage):
         self.playlist = playlist
         self.set_title(playlist.get("name") or "Playlist")
         window = self.window
-        self.songs = songs = playlist.get("entry") or []
+        # A copy: a move changes it in place, so the header's Play and
+        # the menus play the order shown.
+        self.songs = songs = list(playlist.get("entry") or [])
         details = f"{text.songs(len(songs))} · {text.total(playlist.get('duration'))}"
         if playlist.get("comment"):
             details = f"{playlist['comment']}\n{details}"
@@ -254,9 +273,9 @@ class PlaylistPage(LoadingPage):
                            start=self.download, end=self.menu,
                            note=offline_button.space_note(
                                window, PLAYLIST, playlist["id"])))
+        self.reorder = None
         if songs:
             song_extras = []
-            self.reorder = None
             if self.editable:
                 song_extras = [("Remove from Playlist", self._remove),
                                ("Move to Top", lambda i: self._move(i, 0)),
@@ -264,7 +283,7 @@ class PlaylistPage(LoadingPage):
                                ("Move Down", lambda i: self._move(i, i + 1)),
                                ("Move to Bottom",
                                 lambda i: self._move(i, len(self.songs) - 1))]
-                self.reorder = reorder.Reorder(self._moved)
+                self.reorder = reorder.Reorder(self._moved, self._drag_ended)
             self.song_actions = actions.SongActions(window, song_extras)
             self.list = widgets.song_list(
                 songs, lambda i: window.player.play(self.songs, i),
@@ -296,10 +315,9 @@ class PlaylistPage(LoadingPage):
     def _moved(self, index, to):
         """A row was moved (dragged or from its menu): save the order once;
         the page then shows the server's order, also after an error."""
-        songs = list(self.songs)
-        songs.insert(to, songs.pop(index))
-        self.songs = songs
-        playlist_edit.save_order(self.window, self.playlist, songs, self.reload)
+        self.songs.insert(to, self.songs.pop(index))
+        playlist_edit.save_order(self.window, self.playlist, list(self.songs),
+                                 self.reload)
 
 
 class SearchPage(Adw.NavigationPage):
