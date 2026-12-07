@@ -48,6 +48,17 @@ def test_a_converted_album_is_opus_at_the_chosen_bitrate(manager, conn, demo):
     assert manager.store.total_bytes() == 6 * 96 * 125 * AUDIO_SECONDS
 
 
+def test_a_converted_album_finishes_while_frames_are_slow(
+        manager, conn, slow_frames):
+    # The format probe's answer reaches the main loop at default priority;
+    # as an idle source it never ran while a window kept redrawing (#98).
+    use(conn, "opus-96")
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    run_until(finished(manager, ALBUM, ALBUM_ID), 30)
+    song = conn.api.album(ALBUM_ID)["song"][0]
+    assert manager.store.songs[song["id"]]["ext"] == "opus"
+
+
 def test_a_server_without_opus_gives_mp3_at_the_same_bitrate(manager, conn, demo):
     demo.opus = False
     use(conn, "opus-160")

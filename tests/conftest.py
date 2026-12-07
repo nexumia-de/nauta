@@ -127,3 +127,31 @@ def quiet(monkeypatch):
 
 def visible(window):
     return window.nav.get_visible_page()
+
+
+@pytest.fixture
+def slow_frames():
+    """A window that redraws on every frame and takes longer than a 60 Hz
+    frame to draw, like a spinner on a busy phone or under software
+    rendering in CI. A callback posted as an idle source never runs while
+    it is shown (#98)."""
+    import time
+
+    import gi
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gtk
+
+    class SlowFrames(Gtk.Widget):
+        def do_snapshot(self, snapshot):
+            time.sleep(0.03)
+
+    widget = SlowFrames(vexpand=True)
+    widget.add_tick_callback(lambda w, clock: w.queue_draw() or True)
+    window = Gtk.Window(default_width=360, default_height=720, child=widget)
+    window.present()
+    run_until(window.get_mapped)
+    clock = window.get_frame_clock()
+    frames = clock.get_frame_counter()
+    run_until(lambda: clock.get_frame_counter() > frames + 3)
+    yield window
+    window.destroy()

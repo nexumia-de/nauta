@@ -63,7 +63,11 @@ class Offline(Manage, Jobs, GObject.Object):
         self._source = Source(connection, self._on_streaming)
         self.downloader = Downloader(
             self.root, self._source.open,
-            notify=lambda job: GLib.idle_add(self._on_job, job),
+            # Default priority for every hand-off to the main loop: an idle
+            # source never runs while slow frames keep the window
+            # redrawing (phosh-toolkit docs/downloads.md, #98).
+            notify=lambda job: GLib.idle_add(
+                self._on_job, job, priority=GLib.PRIORITY_DEFAULT),
             workers=WORKERS)
         self._change_pending = False
         # Songs that were downloading when the room last grew, see Manage.
@@ -301,7 +305,7 @@ class Offline(Manage, Jobs, GObject.Object):
         # every song row and Download button listens to it.
         if not self._change_pending:
             self._change_pending = True
-            GLib.idle_add(self._emit_changed)
+            GLib.idle_add(self._emit_changed, priority=GLib.PRIORITY_DEFAULT)
         return GLib.SOURCE_REMOVE
 
     def _emit_changed(self):
@@ -313,4 +317,5 @@ class Offline(Manage, Jobs, GObject.Object):
     def _on_streaming(self):
         GLib.idle_add(self.emit, "problem",
                       "The server doesn't allow downloads. Songs are saved "
-                      "through streaming instead.")
+                      "through streaming instead.",
+                      priority=GLib.PRIORITY_DEFAULT)

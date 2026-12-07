@@ -72,7 +72,7 @@ class Jobs:
         except Exception as e:      # the next sync asks again
             log.info("download format: %s", e)
             codec = None
-        GLib.idle_add(self._probed, codec)
+        GLib.idle_add(self._probed, codec, priority=GLib.PRIORITY_DEFAULT)
 
     def _probed(self, codec):
         self._probing = False
