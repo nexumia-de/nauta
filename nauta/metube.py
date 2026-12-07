@@ -29,7 +29,7 @@ RESULTS = 20
 # playlists through nauta.ytmusic. YouTube searches videos only.
 SONGS = "songs"
 KINDS = ((SONGS, "Songs"), (ALBUMS, "Albums"), (PLAYLISTS, "Playlists"))
-# Songs of an album or playlist listed at most; "Download All" gets all.
+# Songs of an album or playlist listed at most; "Add All to Library" gets all.
 COLLECTION_LIMIT = 200
 YOUTUBE_HOSTS = ("music.youtube.com", "www.youtube.com", "youtube.com",
                  "m.youtube.com")

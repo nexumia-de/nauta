@@ -57,7 +57,7 @@ def download(window, button, artist, release):
 
     def listed(answer, error):
         if error is not None:
-            failed(f"Can't add “{title}” to your library: {describe_error(error)}")
+            failed(f"Can't add “{title}”: {describe_error(error)}")
             return
         url, _name, songs = answer
         if not songs:

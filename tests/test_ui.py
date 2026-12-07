@@ -353,7 +353,7 @@ def test_find_and_download_new_music(app, demo, mtls_metube, pki, trust, monkeyp
     assert row.download.get_icon_name() == "list-add-symbolic"
     assert row.download.get_tooltip_text() == "Add to Library"
     row.download.emit("clicked")
-    run_until(lambda: any("is on the server" in t for t in toasts), 20)
+    run_until(lambda: any("Added to Library: “" in t for t in toasts), 20)
     assert row.download.get_icon_name() == "object-select-symbolic"
     assert row.download.get_tooltip_text() == "Adding to Library"
     added = [b for m, p, b in mtls_metube.requests if p == "add"]
@@ -528,7 +528,7 @@ def test_find_albums_and_playlists(app, demo, metube, youtube_music, monkeypatch
         "Northern Tide", "Lanterns on the Pier", "Saltwater Letters"]
     assert collection.download_all.get_label() == "Add All to Library"
     collection.download_all.emit("clicked")
-    run_until(lambda: any("“Saltwater Letters” is on the server" in t for t in toasts), 20)
+    run_until(lambda: any("Added to Library: “Saltwater Letters”" in t for t in toasts), 20)
     assert collection.download_all.get_label() == "Adding to Library"
     added = [b for m, p, b in metube.requests if p == "add"]
     assert [b["url"] for b in added] == [
@@ -547,7 +547,7 @@ def test_find_albums_and_playlists(app, demo, metube, youtube_music, monkeypatch
     run_until(lambda: collection.stack.get_visible_child_name() == "songs")
     assert [r.get_title() for r in collection.rows] == ["Glass Orchard", "Slow Satellite"]
     collection.download_all.emit("clicked")
-    run_until(lambda: any("“Glass Orchard” is on the server" in t for t in toasts), 20)
+    run_until(lambda: any("Added to Library: “Glass Orchard”" in t for t in toasts), 20)
     playlist = "https://music.youtube.com/playlist?list=OLAK5uy_demoOkafor001"
     assert [b["url"] for m, p, b in metube.requests if p in ("browse", "add")][-2:] == \
         [playlist, playlist]
@@ -562,7 +562,7 @@ def test_find_albums_and_playlists(app, demo, metube, youtube_music, monkeypatch
     collection = visible(window)
     run_until(lambda: collection.stack.get_visible_child_name() == "songs")
     collection.rows[1].download.emit("clicked")
-    run_until(lambda: any("“Pine Smoke” is on the server" in t for t in toasts), 20)
+    run_until(lambda: any("Added to Library: “Pine Smoke”" in t for t in toasts), 20)
     added = [b for m, p, b in metube.requests if p == "add"]
     assert added[-1]["url"] == "https://music.youtube.com/watch?v=demo0000005"
     assert collection.download_all.get_sensitive()

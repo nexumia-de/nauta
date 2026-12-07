@@ -114,10 +114,9 @@ class Window(Adw.ApplicationWindow):
         connection.connect("proxy-login", self._on_proxy_login)
         self.downloads.connect("proxy-login", self._on_downloads_proxy_login)
         self.downloads.connect("finished", lambda d, title: self.toast(
-            f"“{title}” is on the server. Navidrome adds it to your library "
-            "at its next scan."))
+            f"Added to Library: “{title}”"))
         self.downloads.connect("failed", lambda d, title, message: self.toast(
-            f"Can't add “{title}” to your library: {message}"))
+            f"Can't add “{title}”: {message}"))
         self.connect("close-request", self._on_close)
         self.downloads.set_quiet(connection.account.offline_mode)
         self.musicbrainz.quiet = connection.account.offline_mode

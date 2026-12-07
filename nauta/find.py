@@ -82,14 +82,13 @@ def download(window, button, url, title, songs=None, label=None, then=None):
     def done(answer, error):
         if error is not None:
             button.set_sensitive(True)
-            window.toast(f"Can't add “{title}” to your library: "
-                         f"{describe_error(error)}")
+            window.toast(f"Can't add “{title}”: {describe_error(error)}")
             return
         if label is None:
             mark_downloading(button)
         else:
             button.set_label(label)
-        window.toast(answer.get("msg") or f"Adding “{title}” to your library")
+        window.toast(answer.get("msg") or f"Adding to Library: “{title}”")
         if then is not None:
             then()
     window.downloads.add(url, title, done, songs)

@@ -184,15 +184,16 @@ chosen format (M4A (default, MeTube's own default), Opus or MP3, best
 quality) with tags and the cover written by MeTube (`audio_tags`
 `with_cover`; MeTube only uses metadata yt-dlp supplies). Nauta then
 watches `/history` until an item with the same video id (or URL) and a
-new timestamp is in `done`: "finished" shows the toast "“…” is on the
-server. Navidrome adds it to your library at its next scan.", "error"
-shows "Can't add “…” to your library:" and MeTube's message.
+new timestamp is in `done`: "finished" shows the toast "Added to
+Library: “…”" (Navidrome lists it after its next scan), "error" shows
+"Can't add “…”:" and MeTube's message. The toasts start with what
+happened, because AdwToast cuts long titles off at 360 px.
 An older download of the same song in the list is told apart by its
 timestamp, taken just before `/add`.
 
 A whole album or playlist is followed through the songs `/browse`
 listed. It is reported once, when the last of them is done:
-"“Album” is on the server …", or "Can't add “Album” to your library: 2 of 12 songs failed
+"Added to Library: “Album”", or "Can't add “Album”: 2 of 12 songs failed
 (…)". A song in two albums being downloaded counts for both. A song
 that never appears in MeTube's list counts as done.
 

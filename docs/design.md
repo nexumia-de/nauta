@@ -33,9 +33,11 @@ One meaning per term and icon (HIG):
   Library", the release page's button; after a tap
   `object-select-symbolic` / "Adding to Library". MeTube's list is
   **Library Requests** (`document-send-symbolic`), its running items
-  "In Progress" with "Fetching · 42 %". Toasts: "Adding “…” to your
-  library", "“…” is on the server. Navidrome adds it to your library
-  at its next scan.", "Can't add “…” to your library: …". Preferences
+  "In Progress" with "Fetching · 42 %". Toasts put the meaning first,
+  because AdwToast cuts its title off after about 33 characters at
+  360 px: "Adding to Library: “…”", "Added to Library: “…”" (MeTube
+  saved it in Navidrome's music folder; it shows up after Navidrome's
+  next scan, as the setup page says), "Can't add “…”: …". Preferences
   → **New Music** (`system-search-symbolic`) holds the MeTube server.
 - Find New Music's empty page and its setup page use
   `system-search-symbolic`, not the download arrow.
