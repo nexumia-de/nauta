@@ -66,6 +66,8 @@ class Offline(Manage, Jobs, GObject.Object):
             notify=lambda job: GLib.idle_add(self._on_job, job),
             workers=WORKERS)
         self._change_pending = False
+        # Songs that were downloading when the room last grew, see Manage.
+        self._measured_early = set()
         # The change of quality the user may still undo, see Manage.
         self._again = None
         # "opus" or "mp3" once the server was asked what it converts to.
@@ -286,7 +288,8 @@ class Offline(Manage, Jobs, GObject.Object):
                 self.extras.add(job.id)
                 self._unlink_stale()
         elif job is not None and job.state == FAILED and job.error == SPACE:
-            self.smart.make_room(job)
+            if not self.retry_measured_early(job):
+                self.smart.make_room(job)
         blocked = self.downloader.blocked
         if blocked is not None and not self._block_reported:
             self._block_reported = True

@@ -6,7 +6,7 @@ import shutil
 
 from phosh_toolkit import download_storage
 from phosh_toolkit.download_fetch import SPACE
-from phosh_toolkit.download_queue import FAILED, PAUSED
+from phosh_toolkit.download_queue import FAILED, PAUSED, RUNNING
 
 from nauta import offline_quality, settings
 from nauta.offline_store import SMART, SMART_ID
@@ -34,11 +34,32 @@ class Manage:
     def retry_space(self):
         """Queue the songs that waited for space again (the limit was
         raised, files were removed); those that still do not fit fail
-        at once."""
-        for job in self.downloader.jobs():
+        at once. A song downloading now may have measured the room
+        before it grew: if it fails for space, it gets one more try
+        (retry_measured_early)."""
+        jobs = self.downloader.jobs()
+        self._measured_early &= {job.id for job in jobs}
+        for job in jobs:
             if job.state == FAILED and job.error == SPACE:
+                # Its next run measures the room as it is now.
+                self._measured_early.discard(job.id)
                 self.downloader.resume(job.id)
+            elif job.state == RUNNING:
+                self._measured_early.add(job.id)
         self.emit("changed")
+
+    def retry_measured_early(self, job):
+        """A song failed for space: queue it again if it was downloading
+        when the room last grew. Returns whether it did."""
+        if job.id not in self._measured_early:
+            return False
+        current = self.downloader.get(job.id)
+        if current is None or current.state != FAILED \
+                or current.error != SPACE:
+            return False        # an older notice; the song runs again
+        self._measured_early.discard(job.id)
+        self.downloader.resume(job.id)
+        return True
 
     def missing(self, kind, item_id):
         """Bytes of room a collection still lacks for its unfinished

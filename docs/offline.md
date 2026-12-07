@@ -139,7 +139,12 @@ Preferences → **Offline** (`offline_preferences.py`)[^nauta-55]:
   pass the limit is downloaded as far as it fits; the rest fails with
   kind `space`, shown as "Waiting for space, 120 MB missing" on the
   button, the collection's page and the list. Raising the limit, removing
-  a collection or tapping Retry queues them again (`retry_space`).
+  a collection or tapping Retry queues them again (`retry_space`). A
+  song that was downloading at that moment may have measured the room
+  before it grew (the engine measures once per start, on its worker
+  thread); if it then fails for space, it is queued once more
+  (`retry_measured_early`, #91) instead of waiting until the next
+  change.
 - **Storage**: downloads, [smart downloads](smart-downloads.md), cache
   and free space with a bar each (their share of the disk). The
   Downloads row opens the list.
@@ -333,7 +338,9 @@ then switches it on (shot `offline`).
   Art Archive or YouTube Music in Offline Mode.
 - `tests/test_offline_settings.py`: converted files (Opus, the MP3
   fallback, `stream`), Download Again with Undo and after a restart,
-  songs waiting for space and following a higher limit or a removal,
+  songs waiting for space and following a higher limit or a removal
+  (also a song that measured the room just before the removal, and
+  one that then still does not fit and gets only one more try),
   what removing a collection frees, storage figures, Remove All with
   Undo, pause and retry, and the index functions.
 - `tests/test_offline_settings_ui.py`: the switches, the quality and the
