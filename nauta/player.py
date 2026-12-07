@@ -55,6 +55,13 @@ class Player(GObject.Object):
         # Seconds to seek to once a restored song is loaded (resume.py).
         self.resume_at = 0
         self._scrobbled = False
+        # Volume of this device's playback (0 to 1), set by a remote
+        # (docs/connect.md).
+        self.volume = 1.0
+        # nauta.sync.follower.Follower while the queue belongs to a group
+        # (another device plays, or listening together): it turns the
+        # controls into the group's commands.
+        self.remote = None
 
     # --- state -------------------------------------------------------
 
@@ -64,11 +71,15 @@ class Player(GObject.Object):
 
     @property
     def playing(self):
+        if self.remote is not None and self.remote.elsewhere:
+            return self.remote.playing
         return bool(self.media and self.media.get_playing())
 
     @property
     def position(self):
         """Seconds."""
+        if self.remote is not None and self.remote.elsewhere:
+            return self.remote.position
         return self.media.get_timestamp() / 1_000_000 if self.media else 0
 
     @property
@@ -92,6 +103,8 @@ class Player(GObject.Object):
     # --- control -----------------------------------------------------
 
     def play(self, songs, start=0, shuffle=False):
+        if self.remote is not None and self.remote.handle("play", songs, start, shuffle):
+            return
         songs = list(songs)
         if not songs:
             return
@@ -127,6 +140,8 @@ class Player(GObject.Object):
 
     def play_next(self, songs):
         """Insert songs right after the current one."""
+        if self.remote is not None and self.remote.handle("play_next", songs):
+            return
         songs = list(songs)
         if not songs:
             return
@@ -142,6 +157,8 @@ class Player(GObject.Object):
 
     def add(self, songs):
         """Add songs at the end of the queue."""
+        if self.remote is not None and self.remote.handle("add", songs):
+            return
         songs = list(songs)
         if not songs:
             return
@@ -155,6 +172,8 @@ class Player(GObject.Object):
 
     def remove(self, index):
         """Remove a song; removing the current one plays the next."""
+        if self.remote is not None and self.remote.handle("remove", index):
+            return
         if not 0 <= index < len(self.queue):
             return
         song = self.queue.pop(index)
@@ -180,6 +199,8 @@ class Player(GObject.Object):
 
     def move(self, index, to):
         """Move a song to another place; the current song keeps playing."""
+        if self.remote is not None and self.remote.handle("move", index, to):
+            return
         if not (0 <= index < len(self.queue) and 0 <= to < len(self.queue)) \
                 or index == to:
             return
@@ -191,6 +212,8 @@ class Player(GObject.Object):
 
     def clear_upcoming(self):
         """Remove every song after the current one."""
+        if self.remote is not None and self.remote.handle("clear_upcoming"):
+            return
         if self.upcoming:
             kept = self.queue[:self.index + 1]
             if self._unshuffled is not None:
@@ -231,6 +254,8 @@ class Player(GObject.Object):
                                      % len(REPEAT_MODES)])
 
     def play_index(self, index):
+        if self.remote is not None and self.remote.handle("play_index", index):
+            return
         if 0 <= index < len(self.queue):
             if not self.available(self.queue[index]):
                 self.emit("error", "Not downloaded")
@@ -238,6 +263,8 @@ class Player(GObject.Object):
             self._load(index)
 
     def toggle(self):
+        if self.remote is not None and self.remote.handle("toggle"):
+            return
         if self.media is None:
             first = None
             if self.song:
@@ -254,10 +281,14 @@ class Player(GObject.Object):
         self.media.set_playing(not self.media.get_playing())
 
     def pause(self):
+        if self.remote is not None and self.remote.handle("pause"):
+            return
         if self.media is not None:
             self.media.set_playing(False)
 
     def next(self):
+        if self.remote is not None and self.remote.handle("next"):
+            return
         following = self._playable(self.index + 1, 1)
         if following is not None:
             self._load(following)
@@ -267,6 +298,8 @@ class Player(GObject.Object):
             self.stop()
 
     def previous(self):
+        if self.remote is not None and self.remote.handle("previous"):
+            return
         earlier = self._playable(self.index - 1, -1)
         if self.position > RESTART_AFTER or earlier is None:
             self.seek(0)
@@ -274,9 +307,20 @@ class Player(GObject.Object):
             self._load(earlier)
 
     def seek(self, seconds):
+        if self.remote is not None and self.remote.handle("seek", seconds):
+            return
         if self.media and self.media.is_seekable():
             self.media.seek(int(max(0, seconds) * 1_000_000))
             self.emit("state-changed")
+
+    def set_volume(self, volume):
+        """0 to 1, on the pipeline's own volume (the system volume is
+        the user's)."""
+        self.volume = min(1.0, max(0.0, volume))
+        pipeline = getattr(self.media, "pipeline", None)
+        if pipeline is not None:
+            pipeline.props.volume = self.volume
+        self.emit("state-changed")
 
     def stop(self):
         """Stop and keep the queue; play() or toggle() starts again."""
@@ -354,6 +398,8 @@ class Player(GObject.Object):
         self.media = self.make_media(url)
         for prop in ("playing", "prepared", "ended", "timestamp", "duration", "error"):
             self.media.connect(f"notify::{prop}", self._on_media)
+        if self.volume < 1 and getattr(self.media, "pipeline", None) is not None:
+            self.media.pipeline.props.volume = self.volume
         self.media.play()
         self.emit("song-changed")
         self.emit("state-changed")
@@ -388,12 +434,15 @@ class Player(GObject.Object):
                 self._scrobble(self.song, True)
         if name == "prepared" and media.is_prepared() and self.resume_at:
             at, self.resume_at = self.resume_at, 0
-            self.seek(at)
+            if self.remote is None:
+                self.seek(at)
         if name == "ended" and media.get_ended():
             if not self._scrobbled:
                 self._scrobbled = True
                 self._scrobble(self.song, True)
-            if self.repeat == REPEAT_ONE:
+            if self.remote is not None:
+                self.remote.ended(self.index)       # the group moves on
+            elif self.repeat == REPEAT_ONE:
                 self._load(self.index)
             else:
                 self.next()

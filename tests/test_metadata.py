@@ -18,8 +18,9 @@ def test_version_matches_meson_and_metainfo():
 
 def test_every_module_is_installed():
     meson = (ROOT / "meson.build").read_text()
-    for path in (ROOT / "nauta").glob("*.py"):
-        assert f"'nauta/{path.name}'" in meson, path.name
+    for folder in ("nauta", "nauta/sync", "server/nauta_sync"):
+        for path in (ROOT / folder).glob("*.py"):
+            assert f"'{folder}/{path.name}'" in meson, path
 
 
 def test_phone_metadata():

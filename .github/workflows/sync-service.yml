@@ -1,0 +1,50 @@
+# The sync service's image (docs/connect.md#running-the-service): built
+# for amd64 and arm64 on pull requests that touch server/, pushed to
+# ghcr.io/nexumia-de/nauta-sync on a tag sync-v<version>. Its tests run
+# in tests.yml with the app's. The Dockerfile has no RUN step, so the
+# arm64 image needs no emulation.
+name: Sync service
+on:
+  pull_request:
+    paths: ['server/**', '.github/workflows/sync-service.yml', '.github/buildkit/**']
+  push:
+    tags: ['sync-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Version
+        id: version
+        run: |
+          version=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' server/nauta_sync/__init__.py)
+          [ -n "$version" ] || { echo "::error::No VERSION in server/nauta_sync/__init__.py"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "sync-v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match VERSION $version"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build, and push on a tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          # BuildKit pinned in .github/buildkit/Dockerfile (Dependabot).
+          buildkit=$(sed -n 's/^FROM //p' .github/buildkit/Dockerfile)
+          [ -n "$buildkit" ] || { echo "::error::No FROM in .github/buildkit/Dockerfile"; exit 1; }
+          docker buildx create --use --name nauta-sync --driver-opt "image=$buildkit"
+          push=()
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+            push=(--push)
+          fi
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            -t "ghcr.io/nexumia-de/nauta-sync:$VERSION" "${push[@]}" server
