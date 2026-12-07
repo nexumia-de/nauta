@@ -47,6 +47,11 @@
   background: none;
 }
 
+/* The song row being dragged by its handle (nauta/reorder.py). */
+.nauta-dragging {
+  background-color: alpha(var(--accent-bg-color), 0.25);
+}
+
 /* The one action of a page in its bottom bar (setup, sign-in): a normal
    button at touch size (rule 10). */
 .nauta-bottom-button {

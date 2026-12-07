@@ -1,9 +1,10 @@
 """The queue on Now Playing (docs/playback.md): what comes next, with
-each song's menu (remove, move up or down) and the swipe that removes
-it; "Clear" empties what comes next, with Undo in its toast."""
+each song's menu (remove, move), the handle that drags a song to
+another place (nauta.reorder) and the swipe that removes it; "Clear"
+empties what comes next, with Undo in its toast."""
 from gi.repository import Gtk, Pango
 
-from nauta import actions, widgets
+from nauta import actions, reorder, widgets
 
 
 class QueueView(Gtk.Box):
@@ -31,11 +32,16 @@ class QueueView(Gtk.Box):
         self.actions = actions.SongActions(
             window,
             extras=[("Remove from Queue", self._remove),
-                    ("Move Up", lambda i: self._move(i, -1)),
-                    ("Move Down", lambda i: self._move(i, 1))],
+                    ("Move to Top", lambda i: self._move(i, 0)),
+                    ("Move Up", lambda i: self._move(i, i - 1)),
+                    ("Move Down", lambda i: self._move(i, i + 1)),
+                    ("Move to Bottom",
+                     lambda i: self._move(i, len(self.player.upcoming) - 1))],
             swipe=("list-remove-symbolic", "Remove from Queue",
                    lambda song, i: self._remove(i)),
             show_queue=False)
+        self.reorder = reorder.Reorder(self._move)
+        self.reorder.list = self.list
         self.fill()
 
     def fill(self):
@@ -46,7 +52,7 @@ class QueueView(Gtk.Box):
         for i, song in enumerate(upcoming):
             self.list.append(widgets.song_row(
                 song, str(i + 1), covers=self.window.covers, actions=self.actions,
-                index=i))
+                index=i, reorder=self.reorder))
         self.set_visible(bool(upcoming))
 
     def _clear(self):
@@ -62,7 +68,8 @@ class QueueView(Gtk.Box):
     def _remove(self, i):
         self.player.remove(self._queue_index(i))
 
-    def _move(self, i, step):
-        to = i + step
+    def _move(self, i, to):
+        """Move song i of Next Up to place `to` (menu or drag); the rows
+        are filled again from the player."""
         if 0 <= to < len(self.player.upcoming):
             self.player.move(self._queue_index(i), self._queue_index(to))
