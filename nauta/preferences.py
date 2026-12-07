@@ -58,7 +58,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         general.add(playback)
         self.add(general)
 
-        connection_page = Adw.PreferencesPage(
+        self.connection_page = connection_page = Adw.PreferencesPage(
             title="Connection", icon_name="network-server-symbolic")
         self.form = connection_form(window, account, toast=self.toast)
         for group in self.form.groups:
@@ -97,6 +97,11 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.add(self.offline_page)
         self.downloads_page = self._downloads_page()
         self.add(self.downloads_page)
+
+    def show_connection(self):
+        """Open on Connection (the home network, offered after the first
+        sign-in)."""
+        self.set_visible_page(self.connection_page)
 
     def show_offline(self, downloaded=False):
         """Open on Offline, or on its list of downloaded music."""
