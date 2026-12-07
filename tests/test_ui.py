@@ -31,7 +31,7 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     from nauta.main_page import MainPage
     from nauta.nowplaying import NowPlayingPage
     from nauta.artist import ArtistPage
-    from nauta.pages import AlbumPage, PlaylistPage, SearchPage
+    from nauta.pages import AlbumPage, PlaylistPage
     from nauta.preferences import PreferencesDialog
     from nauta.window import Window
 
@@ -126,8 +126,11 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     run_until(lambda: playlist.stack.get_visible_child_name() == "content")
 
     window.show_search()
-    search = visible(window)
-    assert isinstance(search, SearchPage)
+    assert visible(window) is main
+    search = main.views["search"]
+    assert main.stack.get_visible_child() is search
+    focus = window.get_focus()
+    assert focus is not None and focus.is_ancestor(search.entry)
     search.search("harbour")
     run_until(lambda: search.stack.get_visible_child_name() == "results")
 
@@ -290,7 +293,6 @@ def test_find_and_download_new_music(app, demo, mtls_metube, youtube_music, pki,
     a search, a download and its end, the list of downloads and the
     preferences (docs/downloads.md)."""
     from nauta import downloads, find
-    from nauta.pages import SearchPage
     from nauta.preferences import PreferencesDialog
     from nauta.window import Window
 
@@ -317,8 +319,7 @@ def test_find_and_download_new_music(app, demo, mtls_metube, youtube_music, pki,
     monkeypatch.setattr(window, "toast", toasts.append)
 
     window.show_search()
-    search = visible(window)
-    assert isinstance(search, SearchPage)
+    search = window.main.views["search"]
     search.search("pine smoke")
     run_until(lambda: search.stack.get_visible_child_name() == "empty")
     search.stack.get_child_by_name("empty").get_child().emit("clicked")
@@ -333,7 +334,7 @@ def test_find_and_download_new_music(app, demo, mtls_metube, youtube_music, pki,
     run_until(lambda: isinstance(visible(window), find.FindMusicPage))
     page = visible(window)
     # The setup page made way: swiping back returns to the library search.
-    assert window.nav.get_previous_page(page) is search
+    assert window.nav.get_previous_page(page) is window.main
     assert settings.DownloadStore().load().certificate
     # The query from the library search was taken along.
     assert page.entry.get_text() == "pine smoke"

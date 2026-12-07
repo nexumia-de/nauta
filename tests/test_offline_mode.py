@@ -68,12 +68,13 @@ def test_offline_mode_uses_no_network_and_plays_downloads(window, demo):
 
     # Search finds what is on the phone, and new music can't be found.
     window.show_search()
-    search = visible(window)
+    search = window.main.views["search"]
     search.search("morning swell")
     run_until(lambda: search.stack.get_visible_child_name() == "results")
     assert not search.find.get_sensitive()
     assert search.find.get_tooltip_text() == "Not available offline"
-    window.nav.pop()
+    assert not search._find_row.get_sensitive()
+    assert search._find_row.get_subtitle() == "Not available offline"
 
     # The album page, a song from the phone, the lyrics and the cover.
     window.show_album({"id": ALBUM})
@@ -146,8 +147,8 @@ def test_the_downloaded_filter_shows_only_what_is_on_the_phone(window, demo):
     window.nav.pop()
 
     window.show_search()
-    search = visible(window)
-    search.downloaded.set_active(True)
+    search = window.main.views["search"]
+    window.main.downloaded.set_active(True)
     search.search("a")
     run_until(lambda: search.stack.get_visible_child_name() in ("results", "empty"))
     assert not [r for r in demo.requests if "search3" in r[1]]
@@ -218,7 +219,7 @@ def test_an_older_answer_never_replaces_a_newer_one(window, monkeypatch):
     assert album.album["name"] == "New"
     # A search answered after the entry was cleared stays away.
     window.show_search()
-    search = visible(window)
+    search = window.main.views["search"]
     search.search("tide")
     search.search("")
     asked[-1]({"song": [], "album": [], "artist": []}, None)

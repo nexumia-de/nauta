@@ -24,7 +24,7 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 
 | Screen | Narrow (≤ 600 sp) | Wide |
 |---|---|---|
-| Library | Albums / Artists / Playlists in an `AdwViewStack`, switcher at the bottom (`AdwViewSwitcherBar`) | switcher in the header |
+| Library | Albums / Artists / Playlists / Search in an `AdwViewStack`, switcher at the bottom (`AdwViewSwitcherBar`) | switcher in the header |
 | Albums | two columns of cover cards (`GtkGridView`, recycled) | as many columns as fit |
 | Albums header | sort button (`view-sort-descending-symbolic`) beside the main menu, Albums view only | same |
 | Playlists | Liked Songs, Smart Downloads (while switched on, subtitle "Automatic · n songs") and New Playlist rows, then the playlists (`boxed-list`) | clamped to 800 px |
@@ -32,7 +32,7 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 | Liked Songs | star placeholder as cover, Play and Shuffle, Download button, songs, liked albums and artists | same |
 | Smart Downloads | clock placeholder as cover, "Automatic · n songs", Play and Shuffle, a line that the app chooses the songs, the songs; no edit, Download or delete ([smart downloads](smart-downloads.md)) | same |
 | Artist | name (`title-1`), star and Artist Radio pill, Popular (5 songs), album cards with year, Fans Also Like | same |
-| Search | search entry in the header; artists, albums, songs | same |
+| Search | the library's fourth view ([search](#search-70)): search entry at the top of the view, focused when the view is chosen; Songs (the first 5, Show All), Artists, Albums as rows with a 40 px cover, then a Find New Music row | entry clamped to 500 px, results to 900 px |
 | Now Playing | cover, title and artist left-aligned with the star, slider, shuffle / previous / play / next / repeat (active modes in the accent colour), sleep timer note, Next Up with Clear; Lyrics and "⋮" in the header | clamped to 600 px |
 | Lyrics | lines as `title-4`, dimmed; the current line in the accent colour | clamped to 700 px |
 | Add to Playlist | `AdwDialog` (bottom sheet on phones): New Playlist…, the editable playlists | 420×520 |
@@ -46,11 +46,31 @@ closes it. The player bar sits below the navigation view, outside the
 pages, and hides on Now Playing.
 
 Pages that can be opened more than once (album, artist, playlist,
-release, Now Playing, Search, …) carry no navigation tag:
+release, Now Playing, Find New Music, …) carry no navigation tag:
 `AdwNavigationView` refuses to push a page whose tag is already on the
 stack (only an `Adwaita-CRITICAL` on stderr), so with a fixed tag
 "Fans Also Like" on an artist page did nothing (#85). Only the root
 pages (`main`, `setup`, `sign-in`) keep one.
+
+# Search (#70)
+
+Search is the fourth view of the library (`search_view.py`), not a
+page opened from a header button: on the phone it sits in the bottom
+bar within the thumb's reach ([thumb reach, rule 10](../../phosh-toolkit/docs/adaptive-libadwaita.md)),
+on the desktop in the header switcher. Ctrl+F (and `app.search-for(s)`
+for screenshots) goes back to the library and chooses it; Ctrl+1 to
+Ctrl+4 choose the views. The Downloaded toggle of the header applies to
+it like to the other views.
+
+Results come in the order people play: Songs first (the first five,
+"Show All" lists the rest in place; a tap plays all found songs from
+that one), then Artists, then Albums as compact rows instead of
+220 px cover cards, so the first song is at the top and not below the
+fold. Every result list ends with a Find New Music row that takes the
+query along (insensitive offline, "Not available offline"); "No
+Results" keeps its Find New Music button. Album rows use the same
+40 px cover as song and artist rows (the issue suggested 48 px), so the
+three lists line up.
 
 Song rows: "⋮" (`view-more-symbolic`, flat) at the end; a long press
 or right click opens the same `GtkPopoverMenu`. Swiping a row right to

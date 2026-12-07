@@ -20,7 +20,7 @@ from nauta.offline import Offline, connection_root
 from nauta.offline_store import PLAYLIST
 from nauta.outbox import Outbox
 from nauta.outbox_sender import Sender
-from nauta.pages import AlbumPage, PlaylistPage, SearchPage
+from nauta.pages import AlbumPage, PlaylistPage
 from nauta.player import Player
 from nauta.player_bar import PlayerBar
 from nauta.reader import Reader
@@ -248,14 +248,14 @@ class Window(Adw.ApplicationWindow):
         if self.offline is not None:
             self.offline.sync((PLAYLIST,))
 
-    def show_search(self):
+    def show_search(self, query=""):
+        """The Search view of the main page, searching `query` if given."""
         if self.main is None:
             return
-        visible = self.nav.get_visible_page()
-        if isinstance(visible, SearchPage):
-            visible.entry.grab_focus()
-            return
-        self.nav.push(SearchPage(self))
+        self.nav.pop_to_page(self.main)
+        self.main.show_search()
+        if query:
+            self.main.views["search"].search(query)
 
     def show_find_music(self, query=""):
         """Search for new music through MeTube, or set it up first."""
