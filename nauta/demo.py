@@ -132,6 +132,10 @@ class DemoServer:
                 return self.error(50, "User is not authorized for the given operation")
             return self.response(user={"username": lib["user"],
                                        "scrobblingEnabled": True})
+        if method == "getUsers":
+            # Navidrome lists only the signed-in user (the sync service
+            # learns the user name this way, docs/connect.md).
+            return self.response(users={"user": [{"username": lib["user"]}]})
         if method == "getAlbumList2":
             albums = [self._starred(a) for a in lib["albums"]]
             kind = form.get("type", "newest")

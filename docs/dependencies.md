@@ -45,6 +45,16 @@ would leave Chinese and Korean names as boxes. OFL-1.1 allows bundling
 the font with any software; it may not be sold on its own and keeps its
 name.
 
+# Sync service image
+
+The sync service ([devices](connect.md)) needs nothing but Python's
+standard library. Its image (`server/Dockerfile`) starts from the
+official `python:3.13-slim` image (Debian trixie; PSF licence for
+Python, Debian's licences for the rest), pinned by digest; Dependabot
+proposes new digests (`.github/dependabot.yml`, ecosystem `docker`).
+The app installs the same package (`nauta_sync`) for its demo and the
+queue rules; nothing is added to the Flatpak.
+
 # From the runtime (not bundled)
 
 `org.gnome.Platform//51` provides Python 3 and PyGObject, GTK 4,

@@ -25,6 +25,7 @@ Change history is in [log.md](log.md).
 * [Smart downloads](smart-downloads.md) - Music played recently and often kept on the phone by itself: the switch and Songs to Keep, the choice from the phone's play history, the server's play counts and Liked Songs, the automatic playlist, and making room for the user's own downloads.
 * [Offline plays, likes and playlist edits](outbox.md) - What is kept while the server cannot be reached (plays with their time, likes, playlist edits and new playlists), where, how and when it is sent, and the playlist conflict rule.
 * [Finding new music](downloads.md) - Search YouTube Music (songs, albums, playlists) or YouTube and download songs, whole albums or playlists into the library through the user's own MeTube, reached with the same route, certificate and proxy login.
+* [Play on another device and listen together](connect.md) - The sync service and its protocol, groups, clock and drift, the client's link and follower, the Devices dialog, running the container, the demo devices.
 * [Artist discography](discography.md) - Albums, singles and EPs from MusicBrainz on the artist page, marked when in the library; a single's song plays from the album that holds it; missing releases download through MeTube.
 
 # Development
@@ -35,4 +36,4 @@ Change history is in [log.md](log.md).
 
 # Decision records
 
-* [Decisions](decisions/index.md) - Name, licence, credentials in form bodies, new music through MeTube, albums and playlists searched from the phone, no share links.
+* [Decisions](decisions/index.md) - Name, licence, credentials in form bodies, new music through MeTube, albums and playlists searched from the phone, no share links, playing on other devices and listening together.

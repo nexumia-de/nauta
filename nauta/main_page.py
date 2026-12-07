@@ -50,6 +50,7 @@ class MainPage(Adw.NavigationPage):
         menu = Gio.Menu()
         menu.append("Offline Mode", "app.offline-mode")
         menu.append("Find New Music", "app.find-music")
+        menu.append("Devices and Listening Together", "app.devices")
         menu.append("Preferences", "app.preferences")
         menu.append("Report a Problem…", "app.report-problem")
         menu.append(f"About {NAME}", "app.about")

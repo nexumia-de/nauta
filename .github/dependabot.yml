@@ -10,3 +10,8 @@ updates:
     groups:
       actions:
         patterns: ['*']
+  # The sync service's base image (server/Dockerfile).
+  - package-ecosystem: docker
+    directory: /server
+    schedule:
+      interval: weekly

@@ -14,6 +14,31 @@ else done; what is left is here. Nothing below has been run by an agent.
 Write the result into the linked doc and tick the box (or delete the
 section) in the same commit.
 
+# Play on another device and listen together (#86)
+
+The sync service and the app were tested in the cloud container only
+([devices](connect.md#checked)).
+
+- [ ] Tag the service's first release so the image is built and pushed
+  (owner only: tags), then run it next to Navidrome
+  (`server/compose.example.yml`) behind Pangolin with Navidrome's policy:
+
+  ```sh
+  git tag sync-v0.1.0
+  ```
+
+  ```sh
+  git push origin sync-v0.1.0
+  ```
+
+- [ ] Preferences → Devices on the phone and the Legion Go: the address,
+  Status "Connected as …".
+- [ ] The phone hands playback to the Legion Go and back (speaker button
+  in the player bar); pause, next, seek and volume from the phone.
+- [ ] Two phones listen together over mobile data: start, join with the
+  code, let in; both play the same place (by ear); a guest adds a song;
+  leave and end.
+
 # Battery and CPU while streaming (#7)
 
 On the phone, screen off, with the Flatpak from the latest release.

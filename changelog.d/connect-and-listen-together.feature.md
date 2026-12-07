@@ -1,0 +1,1 @@
+Play on your other devices and listen together: with your own Jukebox sync service, the new Devices button hands the music to another Jukebox of your account and turns this one into its remote, or starts a session that others on your music server join with a code, everyone hearing the same song at the same time.

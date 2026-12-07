@@ -1,7 +1,7 @@
 # Only tool configuration; the app is built and installed with meson.
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = [".", "tests"]
+testpaths = ["tests", "server/tests"]
+pythonpath = [".", "tests", "server"]
 # A test blocked outside run_until (e.g. in a GStreamer state change)
 # prints every thread's stack instead of only hitting the CI timeout.
 faulthandler_timeout = 120

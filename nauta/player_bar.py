@@ -1,6 +1,7 @@
 """The bar at the bottom of the window while something plays: cover,
-title, artist, play/pause, next and a thin progress line; tapping it
-opens Now Playing (docs/playback.md)."""
+title, artist, where it plays (docs/connect.md), play/pause, next, the
+devices button and a thin progress line; tapping it opens Now Playing
+(docs/playback.md)."""
 from gi.repository import Gtk, Pango
 
 from nauta import widgets
@@ -46,12 +47,20 @@ class PlayerBar(Gtk.Revealer):
         self.artist = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END,
                                 max_width_chars=1)
         self.artist.add_css_class("caption")
+        # "Playing on Legion Go", "Listening together · 3".
+        self.where = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END,
+                               max_width_chars=1, visible=False)
+        self.where.add_css_class("caption")
+        self.where.add_css_class("accent")
         labels.append(self.title)
         labels.append(self.artist)
+        labels.append(self.where)
         box.append(labels)
         self.play = button("media-playback-start-symbolic", "Play", player.toggle)
         box.append(self.play)
         box.append(button("media-skip-forward-symbolic", "Next", player.next))
+        self.devices = button("audio-speakers-symbolic", "Devices", window.show_devices)
+        box.append(self.devices)
         self.progress = Gtk.ProgressBar()
         self.progress.add_css_class("nauta-bar-progress")
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -67,7 +76,9 @@ class PlayerBar(Gtk.Revealer):
         self.set_child(outer)
         player.connect("song-changed", self._on_song)
         player.connect("state-changed", self._on_state)
+        window.link.connect("changed", lambda *_: self._on_link())
         self._on_song(player)
+        self._on_link()
 
     def _on_song(self, player):
         song = player.song
@@ -83,3 +94,19 @@ class PlayerBar(Gtk.Revealer):
         set_play_icon(self.play, player.playing)
         duration = player.duration
         self.progress.set_fraction(min(1, player.position / duration) if duration else 0)
+
+    def _on_link(self):
+        self.where.set_label(where(self.window.link))
+        self.where.set_visible(bool(self.where.get_label()))
+        self.devices.set_visible(self.window.link.configured)
+
+
+def where(link):
+    """Where the music plays, when not only here."""
+    group = link.group or {}
+    if group.get("kind") == "together":
+        online = [m for m in group.get("members") or [] if m.get("online")]
+        return f"Listening together · {len(online)}"
+    if link.role == "remote":
+        return f"Playing on {link.player_name() or 'another device'}"
+    return ""
