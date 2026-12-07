@@ -229,7 +229,10 @@ network watcher or the metered flag changes, and tells the engine
 (`set_allowed`). The network monitor is asked only for the `wifi`
 policy: in the Flatpak its first use goes through the network portal,
 which kept the demo (policy `any`, screenshots in CI) from showing a
-window where no portal answers. Not allowed: running downloads stop at the next chunk
+window where no portal answers. When the monitor says "not metered",
+`download_network.metered()` (toolkit v0.10.0) also asks NetworkManager's
+devices: on the Fairphone 6 NetworkManager has no primary connection and
+the monitor called mobile data free (#74). Not allowed: running downloads stop at the next chunk
 and keep their parts; the button says what it waits for: "Waiting for
 Wi-Fi", "Waiting for the home network" (policy `home`) or "Waiting for
 the server" (no route, no network). While the

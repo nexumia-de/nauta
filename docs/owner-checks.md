@@ -113,7 +113,9 @@ server only.
 - [ ] Switch off Wi-Fi, mobile data off (the default): the button says
   "Waiting for Wi-Fi". Turn *Download Using Mobile Data* on: it goes on.
   With *Only at Home*: nothing downloads away from home. (On the phone
-  mobile data was seen as "not metered" before the toolkit fix, #74.)
+  mobile data was seen as "not metered" before the toolkit fix in
+  v0.10.0, #74; a VPN or the phone's hotspot next to mobile data waits
+  for nexumia-de/phosh-toolkit#80.)
 - [ ] Space Limit 1 GB with more than 1 GB in a playlist: the playlist page
   says how much is missing, the rest waits; raise the limit and it goes on.
 - [ ] Remove All Downloads, Undo, then again and let the toast go: the
