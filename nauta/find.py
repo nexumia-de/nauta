@@ -244,9 +244,9 @@ class FindMusicPage(Adw.NavigationPage):
 
     def _update_filters(self):
         self.kinds.set_reveal_child(self.source == metube.YOUTUBE_MUSIC)
-        self.entry.set_placeholder_text({
-            metube.SONGS: "Songs and artists", ALBUMS: "Albums and artists"
-        }.get(self.kind, "Playlists"))
+        # Short enough for the header bar of a 360 px phone (#73); the
+        # filters below say what is searched.
+        self.entry.set_placeholder_text("Search YouTube")
 
     def _changed(self, field, value):
         dl = self.window.downloads

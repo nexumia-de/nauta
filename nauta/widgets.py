@@ -36,14 +36,21 @@ class Cover(Gtk.Overlay):
                                      pixel_size=max(16, (size or 96) // 2))
         box = Gtk.Overlay(overflow=Gtk.Overflow.HIDDEN)
         box.add_css_class("nauta-cover")
-        box.set_child(self.picture)
-        box.add_overlay(self.placeholder)
         if size:
-            box.set_size_request(size, size)
+            # Exactly `size`: as an overlay the picture, fetched at twice
+            # the size (HiDPI), does not widen a row with room to spare
+            # (Next Up beside the player, #73).
+            square = Gtk.Box()
+            square.set_size_request(size, size)
+            box.set_child(square)
+            box.add_overlay(self.picture)
             box.set_valign(Gtk.Align.CENTER)
+            box.set_halign(Gtk.Align.CENTER)
             self.set_child(box)
         else:
+            box.set_child(self.picture)
             self.set_child(Ratio(1, box, natural_width, max_height))
+        box.add_overlay(self.placeholder)
         self._key = None
 
     def show(self, covers, cover_id, size=None, icon=None):
@@ -128,9 +135,10 @@ def album_box(covers, albums, on_activate, subtitle=None):
 
 
 def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
-             reorder=None):
+             reorder=None, artist=None):
     """An activatable row: track number (prefix str) or a small cover
-    (covers given), title, artist, duration. With `actions`
+    (covers given), title, artist, duration; the artist only when it is
+    not `artist` (text.song_subtitle). With `actions`
     (nauta.actions.SongActions) a "⋮" menu, the same menu on a long
     press or right click, and the swipe (nauta.swipe). With `reorder`
     (nauta.reorder.Reorder) a drag handle at the start."""
@@ -154,7 +162,8 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
                      valign=Gtk.Align.CENTER)
     title = Gtk.Label(label=song.get("title") or "", xalign=0,
                       ellipsize=Pango.EllipsizeMode.END, max_width_chars=1)
-    subtitle = Gtk.Label(label=text.song_subtitle(song, with_album), xalign=0,
+    about = text.song_subtitle(song, with_album, artist)
+    subtitle = Gtk.Label(label=about, xalign=0, visible=bool(about),
                          ellipsize=Pango.EllipsizeMode.END, max_width_chars=1)
     subtitle.add_css_class("caption")
     subtitle.add_css_class("dimmed")
@@ -182,7 +191,7 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
     else:
         _add_actions(row, box, song, actions)
     row.update_property([Gtk.AccessibleProperty.LABEL],
-                        [f"{song.get('title', '')}, {text.song_subtitle(song, with_album)}"])
+                        [", ".join(filter(None, (song.get("title"), about)))])
     return row
 
 
@@ -208,16 +217,17 @@ def _add_actions(row, box, song, actions):
 
 
 def song_list(songs, on_activate, covers=None, numbers=True, with_album=True,
-              actions=None, reorder=None):
-    """A boxed list of song rows; on_activate(index). `actions` and
-    `reorder`: see song_row."""
+              actions=None, reorder=None, artist=None):
+    """A boxed list of song rows; on_activate(index). `actions`,
+    `reorder` and `artist`: see song_row."""
     box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
     box.add_css_class("boxed-list")
     if reorder is not None:
         reorder.list = box
     for i, song in enumerate(songs):
         prefix = str(song.get("track") or i + 1) if numbers else str(i + 1)
-        box.append(song_row(song, prefix, covers, with_album, actions, i, reorder))
+        box.append(song_row(song, prefix, covers, with_album, actions, i, reorder,
+                            artist))
     box.connect("row-activated", lambda b, row: on_activate(row.get_index()))
     return box
 
@@ -236,6 +246,36 @@ def nav_row(title, subtitle="", icon=None, covers=None, cover_id=None):
         row.add_prefix(Gtk.Image(icon_name=icon))
     row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
     return row
+
+
+def button_row(title, icon):
+    """A row that acts (New Playlist…), unlike nav_row without a chevron:
+    the "…" says it asks for more (#73)."""
+    if hasattr(Adw, "ButtonRow"):       # libadwaita 1.6
+        return Adw.ButtonRow(title=title, start_icon_name=icon)
+    row = Adw.ActionRow(title=escape(title), activatable=True)
+    row.add_prefix(Gtk.Image(icon_name=icon))
+    return row
+
+
+def artist_link(name, on_clicked=None):
+    """The artist under an album's title: accent text and a chevron, so a
+    touch screen (no hover) shows it opens the artist (#73). Without
+    on_clicked (no artist id) plain text that does nothing."""
+    content = Gtk.Box(spacing=4)
+    label = Gtk.Label(label=name, ellipsize=Pango.EllipsizeMode.END)
+    label.add_css_class("heading")
+    content.append(label)
+    button = Gtk.Button(child=content, halign=Gtk.Align.CENTER)
+    button.add_css_class("flat")
+    if on_clicked is None:
+        button.set_sensitive(False)
+        return button
+    label.add_css_class("accent")
+    content.append(Gtk.Image(icon_name="go-next-symbolic"))
+    button.set_tooltip_text(f"Go to {name}")
+    button.connect("clicked", lambda b: on_clicked())
+    return button
 
 
 def section(title, child):

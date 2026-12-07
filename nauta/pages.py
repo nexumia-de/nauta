@@ -151,15 +151,11 @@ class AlbumPage(LoadingPage):
         self.album = album
         self.set_title(album.get("name") or "Album")
         songs = album.get("song") or []
-        artist = Gtk.Button(label=album.get("artist") or "Unknown Artist",
-                            halign=Gtk.Align.CENTER)
-        artist.add_css_class("flat")
-        artist.get_child().set_ellipsize(Pango.EllipsizeMode.END)
-        if album.get("artistId"):
-            artist.connect("clicked", lambda *_: self.window.show_artist(
+        artist = widgets.artist_link(
+            album.get("artist") or "Unknown Artist",
+            (lambda: self.window.show_artist(
                 {"id": album["artistId"], "name": album.get("artist")}))
-        else:
-            artist.set_sensitive(False)
+            if album.get("artistId") else None)
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         window = self.window
         self.menu = actions.menu_button(lambda: actions.collection_menu(
@@ -174,10 +170,11 @@ class AlbumPage(LoadingPage):
                              start, self.menu,
                              note=offline_button.space_note(window, ALBUM, album["id"]))
         body.append(self.header)
+        self.song_actions = actions.SongActions(window, album_id=album.get("id"))
         if songs:
             self.list = widgets.song_list(
                 songs, lambda i: window.player.play(songs, i), with_album=False,
-                actions=actions.SongActions(window))
+                actions=self.song_actions, artist=album.get("artist"))
             body.append(self.list)
         return page(body)
 

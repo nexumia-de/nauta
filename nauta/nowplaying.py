@@ -10,6 +10,8 @@ from nauta.player_bar import set_play_icon as _set_play_icon
 from nauta.queue_view import QueueView
 
 PAGE_COVER = 320
+# From this width Next Up is beside the player, not under it.
+WIDE = "min-width: 900sp"
 
 
 REPEAT = {player_module.REPEAT_OFF: ("media-playlist-repeat-symbolic", "Repeat"),
@@ -91,11 +93,32 @@ class NowPlayingPage(Adw.NavigationPage):
 
         self.queue = QueueView(window)
         body.append(self.queue)
+        self.body = body
 
-        clamp = Adw.Clamp(child=body, maximum_size=600, margin_top=12,
-                          margin_bottom=24, margin_start=12, margin_end=12)
-        view = Adw.ToolbarView(content=Gtk.ScrolledWindow(
-            child=clamp, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True))
+        # Narrow: Next Up under the player, one column that scrolls. Wide
+        # (a desktop window): Next Up in a column of its own beside the
+        # player, so it starts at the top (#73).
+        self.clamp = Adw.Clamp(child=body, maximum_size=600, margin_top=12,
+                               margin_bottom=24, margin_start=12, margin_end=12)
+        self.side_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.side = Gtk.ScrolledWindow(
+            child=Adw.Clamp(child=self.side_box, maximum_size=600, margin_top=12,
+                            margin_bottom=24, margin_start=12, margin_end=12,
+                            valign=Gtk.Align.START),
+            hscrollbar_policy=Gtk.PolicyType.NEVER, visible=False)
+        columns = Gtk.Box(homogeneous=True)
+        columns.append(Gtk.ScrolledWindow(
+            child=self.clamp, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True))
+        columns.append(self.side)
+        layout = Adw.BreakpointBin(child=columns)
+        # A breakpoint bin needs a minimum size; the window's is 360×294.
+        layout.set_size_request(360, 200)
+        wide = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(WIDE))
+        wide.connect("apply", lambda *_: self._set_wide(True))
+        wide.connect("unapply", lambda *_: self._set_wide(False))
+        layout.add_breakpoint(wide)
+        self.wide = False
+        view = Adw.ToolbarView(content=layout)
         header = Adw.HeaderBar()
         self.lyrics = _button("format-justify-left-symbolic", "Lyrics",
                               window.show_lyrics)
@@ -128,6 +151,15 @@ class NowPlayingPage(Adw.NavigationPage):
             if self._tick:
                 GLib.source_remove(self._tick)
                 self._tick = 0
+
+    def _set_wide(self, wide):
+        self.wide = wide
+        self.queue.get_parent().remove(self.queue)
+        (self.side_box if wide else self.body).append(self.queue)
+        self.queue.set_margin_top(0 if wide else 24)
+        self.side.set_visible(wide)
+        # Wide, the player is centred in the window's height.
+        self.clamp.set_valign(Gtk.Align.CENTER if wide else Gtk.Align.FILL)
 
     # --- the song -------------------------------------------------------
 
