@@ -119,11 +119,14 @@ no credentials. Up to 2000 songs.
   the player is gone for 30 s (`GRACE`) the remotes get the state,
   paused. A group with one member left ends (`alone`).
 - **Together**: a host and players of any user of the server. Codes are
-  six characters without 0, O, 1 and I; five wrong codes per device in
-  ten minutes, then `too-many`. The host's answer lets a device in.
+  six characters without 0, O, 1 and I; five wrong codes per user in
+  ten minutes (not per device: a device picks its own id), then
+  `too-many`. The host's answer lets a device in.
   `remove`, `move`, `clear_upcoming` and `replace` are the host's.
 - A device is in one group at most. A device that reconnects within 30
-  seconds keeps its place.
+  seconds keeps its place; each drop gets its own 30 s.
+- A message the hub can't read (wrong types) gets `error` `message`;
+  the connection stays. Positions must be finite numbers.
 
 # Time
 
@@ -133,14 +136,17 @@ with the shortest round trip of the last eight counts
 (`nauta/sync/clock.py`). The follower checks every 0.5 s: drift above
 80 ms is corrected by a seek, at most every 3 s. A device that is
 already playing the song when it joins a group keeps playing and is
-corrected; a device that loads the song waits, paused, for `at`.
+corrected; a device that loads the song waits, paused, for `at`, and
+seeks to the group's place once its stream is ready (a seek before that
+is lost, and a slow stream would play from the start until the next
+correction).
 
 # The client
 
 | File | Job |
 |---|---|
 | `nauta/sync/link.py` | `Link`: the route (strict local, the music server's home networks), the WebSocket, sign-in, reconnects (2 s up to 60 s), pings, signals |
-| `nauta/sync/socket.py` | the libsoup WebSocket with the music server's certificate, proxy cookies and HTTP Basic proxy login for this origin; up to 4 MiB per message, libsoup keep-alive pings every 20 s[^soup] |
+| `nauta/sync/socket.py` | the libsoup WebSocket with the music server's certificate, proxy cookies and HTTP Basic proxy login (remote address only: the local one is reached without the proxy, often over plain HTTP); up to 4 MiB per message, libsoup keep-alive pings every 20 s[^soup] |
 | `nauta/sync/clock.py` | the clock offset |
 | `nauta/sync/follower.py` | `Follower`: while in a group it is `Player.remote`; the player's controls become commands, the state is played or shown |
 | `nauta/sync/devices.py` | the Devices dialog |

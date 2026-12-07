@@ -113,6 +113,35 @@ def test_a_reconnect_within_the_grace_keeps_the_place(hub):
     assert phone.device.group is not None
 
 
+def test_a_second_drop_gets_its_own_grace(hub):
+    phone = Dev(hub, "robin", "phone-0001", "Phone")
+    legion = Dev(hub, "robin", "legion-0001", "Legion Go")
+    phone.say(type="transfer", to="legion-0001", state={"queue": SONGS, "playing": True})
+    hub.detach(legion.device, legion.conn)
+    again = Dev(hub, "robin", "legion-0001", "Legion Go")
+    hub.detach(again.device, again.conn)
+    # The first drop's timer fires while the second grace still runs.
+    first, hub.test_clock.later = hub.test_clock.later[0], hub.test_clock.later[1:]
+    first[1]()
+    assert phone.device.group is not None and legion.device.group is not None
+
+
+def test_a_malformed_message_is_refused_and_the_device_stays(hub):
+    host, guest = listening(hub)
+    alex = Dev(hub, "alex", "alex-laptop-1", "Alex's Laptop")
+    alex.say(type="join", code=host.last("group")["group"]["code"])
+    host.say(type="answer", request=["not", "hashable"], accept=True)
+    assert host.last("error")["code"] == "message"
+    host.say(type="command", action="pause")
+    assert host.last("group")["group"]["state"]["playing"] is False
+
+
+def test_a_seek_to_infinity_is_refused(hub):
+    host, guest = listening(hub)
+    host.say(type="command", action="seek", position=float("inf"))
+    assert host.last("group")["group"]["state"]["position"] == 0.0
+
+
 def listening(hub):
     host = Dev(hub, "robin", "phone-0001", "Phone")
     host.say(type="start", state={"queue": SONGS, "playing": True})
@@ -169,6 +198,10 @@ def test_wrong_codes_are_limited(hub):
     assert guest.last("error")["code"] == "code"
     guest.say(type="join", code="AAAAAA")
     assert guest.last("error")["code"] == "too-many"
+    # A new device id doesn't give the user new tries.
+    other = Dev(hub, "sam", "sam-laptop-01", "Sam's Laptop")
+    other.say(type="join", code="AAAAAA")
+    assert other.last("error")["code"] == "too-many"
 
 
 def test_unavailable_is_shown_until_the_song_changes(hub):

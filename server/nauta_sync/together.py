@@ -8,14 +8,14 @@ from nauta_sync.state import State
 # Join codes: no 0/O or 1/I to mix up.
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 6
-# Wrong join codes a device may try within WRONG_WINDOW seconds.
+# Wrong join codes a user may try within WRONG_WINDOW seconds, counted
+# per user: a device id is the device's own choice.
 MAX_WRONG = 5
 WRONG_WINDOW = 600
 
 
 def normal_code(code):
     return "".join(c for c in str(code).upper() if c.isalnum())[:CODE_LENGTH * 2]
-
 
 
 class TogetherMessages:
@@ -37,14 +37,14 @@ class TogetherMessages:
         if device.group is not None:
             return self._error(device, "busy", "Leave the session first")
         now = self.clock()
-        count, since = self.wrong.get(device.key, (0, now))
+        count, since = self.wrong.get(device.user, (0, now))
         if now - since > WRONG_WINDOW:
             count, since = 0, now
         if count >= MAX_WRONG:
             return self._error(device, "too-many", "Too many wrong codes. Try again later.")
         group = self.codes.get(normal_code(message.get("code", "")))
         if group is None:
-            self.wrong[device.key] = (count + 1, since)
+            self.wrong[device.user] = (count + 1, since)
             return self._error(device, "code", "No session with this code")
         request = secrets.token_hex(8)
         self.requests[request] = (group, device.key)

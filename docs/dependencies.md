@@ -52,6 +52,10 @@ standard library. Its image (`server/Dockerfile`) starts from the
 official `python:3.13-slim` image (Debian trixie; PSF licence for
 Python, Debian's licences for the rest), pinned by digest; Dependabot
 proposes new digests (`.github/dependabot.yml`, ecosystem `docker`).
+The workflow `sync-service.yml` builds it with BuildKit
+(`moby/buildkit`, Apache-2.0, read from its `LICENSE` at v0.35.1),
+pinned by digest in `.github/buildkit/Dockerfile` so that Dependabot
+updates it too; it only builds and is not part of the image.
 The app installs the same package (`nauta_sync`) for its demo and the
 queue rules; nothing is added to the Flatpak.
 

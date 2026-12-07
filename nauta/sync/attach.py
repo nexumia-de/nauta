@@ -1,7 +1,7 @@
 """The window's part of the sync service (docs/connect.md): the follower
 on the player, toasts for what happens, and the host's question when
 someone wants to join."""
-from gi.repository import Adw, GLib
+from gi.repository import Adw
 
 from nauta.sync.follower import Follower
 
@@ -26,7 +26,7 @@ def ask(window, link, request, name, user):
     """Someone wants to join our session: only the host lets them in."""
     dialog = Adw.AlertDialog(
         heading="Let In?",
-        body=GLib.markup_escape_text(f"{name} ({user}) wants to listen together."))
+        body=f"{name} ({user}) wants to listen together.")
     dialog.add_response("not-now", "Not Now")
     dialog.add_response("let-in", "Let In")
     dialog.set_response_appearance("let-in", Adw.ResponseAppearance.SUGGESTED)

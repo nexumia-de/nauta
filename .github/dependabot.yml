@@ -10,8 +10,9 @@ updates:
     groups:
       actions:
         patterns: ['*']
-  # The sync service's base image (server/Dockerfile).
+  # The sync service's base image (server/Dockerfile) and the BuildKit
+  # image its workflow builds with (.github/buildkit/Dockerfile).
   - package-ecosystem: docker
-    directory: /server
+    directories: [/server, /.github/buildkit]
     schedule:
       interval: weekly

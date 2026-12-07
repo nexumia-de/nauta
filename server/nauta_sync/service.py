@@ -149,7 +149,9 @@ class Service:
 
     async def _hello(self, hello, send, connection):
         """The device of a "hello", signed in, or None (error sent)."""
-        info = hello.get("device") if isinstance(hello, dict) else None
+        if not isinstance(hello, dict):
+            hello = {}
+        info = hello.get("device")
         device_id = info.get("id") if isinstance(info, dict) else None
         name = info.get("name") if isinstance(info, dict) else None
         if hello.get("type") != "hello" or not isinstance(device_id, str) or \

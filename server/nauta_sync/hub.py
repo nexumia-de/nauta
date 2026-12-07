@@ -3,10 +3,14 @@ which user are online, who plays and who controls, the listening
 sessions with their join codes, and the messages that change them.
 No I/O: each device has a `send(message)` and the hub gets the time
 from `clock()` and runs things later through `later(seconds, fn)`."""
+import logging
+
 from nauta_sync.connect import ConnectMessages
 from nauta_sync.groups import PLAYER, TOGETHER, Group
 from nauta_sync.state import MAX_TEXT
 from nauta_sync.together import TogetherMessages
+
+log = logging.getLogger("nauta_sync")
 
 # A device that went away keeps its place this long (reconnects).
 GRACE = 30
@@ -26,6 +30,8 @@ class Device:
         self.connection = None
         self.status = {}
         self.group = None
+        # Counts the times it went away: only the last grace timer counts.
+        self.gone = 0
 
 
 def _text(value, limit=MAX_TEXT):
@@ -41,7 +47,7 @@ class Hub(ConnectMessages, TogetherMessages):
         self.codes = {}
         # request id -> (group, device key): joins waiting for the host.
         self.requests = {}
-        # device key -> (wrong codes, since)
+        # user -> (wrong codes, since)
         self.wrong = {}
 
     # --- connections ---------------------------------------------------
@@ -66,13 +72,16 @@ class Hub(ConnectMessages, TogetherMessages):
             return      # it is on a newer connection already
         device.online = False
         device.connection = None
+        device.gone += 1
         self._send_devices({device.user})
         if device.group is not None:
             self._send_group(device.group)
-        self.later(GRACE, lambda: self._expire(device))
+        gone = device.gone
+        self.later(GRACE, lambda: self._expire(device, gone))
 
-    def _expire(self, device):
-        if device.online or self.devices.get(device.key) is not device:
+    def _expire(self, device, gone):
+        if device.online or device.gone != gone or \
+                self.devices.get(device.key) is not device:
             return
         group = device.group
         if group is not None:
@@ -92,7 +101,12 @@ class Hub(ConnectMessages, TogetherMessages):
         if handler is None:
             self._error(device, "unknown", "Unknown message")
             return
-        handler(device, message)
+        try:
+            handler(device, message)
+        except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+            # A malformed message: refused, the connection stays.
+            log.warning("bad %s message from %s", kind, device.user, exc_info=True)
+            self._error(device, "message", "The sync service couldn't read that")
 
     # --- device messages -----------------------------------------------
 

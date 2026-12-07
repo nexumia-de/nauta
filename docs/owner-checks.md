@@ -31,6 +31,14 @@ The sync service and the app were tested in the cloud container only
   git push origin sync-v0.1.0
   ```
 
+- [ ] After the tag's workflow run, pull the image on the Docker host
+  without a registry login. A new GitHub package can start private;
+  then set `nauta-sync` to public in its package settings.
+
+  ```sh
+  docker pull ghcr.io/nexumia-de/nauta-sync:0.1.0
+  ```
+
 - [ ] Preferences → Devices on the phone and the Legion Go: the address,
   Status "Connected as …".
 - [ ] The phone hands playback to the Legion Go and back (speaker button

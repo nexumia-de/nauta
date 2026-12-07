@@ -3,6 +3,7 @@ song, its position, play or pause and the server time `at` from which
 the position counts (docs/connect.md#the-state). Commands change it;
 starts and seeks are scheduled LEAD seconds ahead so that every device
 starts together. No I/O."""
+import math
 
 # Seconds between a command and the moment devices play.
 LEAD = 0.4
@@ -40,9 +41,14 @@ def clean_songs(songs):
 
 
 def _number(value, default=0.0):
+    """A finite number (JSON may carry NaN and Infinity), or default."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return default
-    return float(value)
+    try:
+        value = float(value)
+    except OverflowError:
+        return default
+    return value if math.isfinite(value) else default
 
 
 class State:

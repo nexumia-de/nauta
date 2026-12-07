@@ -36,6 +36,7 @@ class Follower:
         self._corrected = 0.0
         self._tick = 0
         self._start_timer = 0
+        self._waiting = None        # media whose "prepared" we wait for
         link.connect("group", self._on_group)
         link.connect("left", self._on_left)
         link.connect("share", self._on_share)
@@ -153,10 +154,18 @@ class Follower:
         fresh = self._loaded != wanted or p.media is None
         if fresh:
             self._loaded = wanted
-            # _align() seeks once the stream is ready.
             p.resume_at = 0
             p._load(p.index)
         self._align(force=True, fresh=fresh)
+
+    def _on_prepared(self, media, _pspec):
+        if not media.is_prepared():
+            return
+        media.disconnect_by_func(self._on_prepared)
+        self._waiting = None
+        if media is self.player.media and self.role == PLAYER and self.state is not None:
+            self._corrected = 0.0       # no cooldown for the first seek
+            self._align(force=True)
 
     def _expected(self):
         """Where the group is now, in seconds."""
@@ -173,6 +182,11 @@ class Follower:
         media = self.player.media
         if media is None or self.role != PLAYER:
             return
+        if not media.is_prepared() and self._waiting is not media:
+            # A seek before the stream is ready is lost: align again once
+            # it is, or it would play from the start.
+            self._waiting = media
+            media.connect("notify::prepared", self._on_prepared)
         if self._start_timer:
             GLib.source_remove(self._start_timer)
             self._start_timer = 0

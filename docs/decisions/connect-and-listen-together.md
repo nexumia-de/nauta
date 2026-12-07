@@ -148,7 +148,7 @@ confirms. Guest access could be a later issue.
   the host confirms. Every member plays; every member can play, pause,
   seek, skip and add songs; only the host removes songs and ends the
   session. Leaving continues with one's own queue as it was before
-  joining. Wrong codes are limited to five per connection.
+  joining. Wrong codes are limited to five per user in ten minutes.
 - A device is in at most one group.
 - Shuffle and repeat are not part of the group state in version 1:
   songs are shuffled before they go to the queue.

@@ -121,6 +121,14 @@ def test_refused_credentials(service):
     asyncio.run(run())
 
 
+def test_a_hello_that_is_no_object(service):
+    async def run():
+        conn = await connect(service.port)
+        await conn.send("[1]")
+        assert (await hear(conn, "welcome"))["code"] == "hello"
+    asyncio.run(run())
+
+
 def test_api_key_names_the_user(navidrome_stand_in):
     assert navidrome.user_name(navidrome_stand_in.url, {"apiKey": "key"}) == "robin"
     with pytest.raises(navidrome.Refused):

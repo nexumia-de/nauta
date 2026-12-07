@@ -146,11 +146,13 @@ class Link(Router):
         self.http.tls_database = music.tls_database
         self.http.certificate_hosts = music.certificate_hosts
         self.http.cookies = dict(music.cookies)
+        # Only to the remote address, like the music server's: the local
+        # one is reached without the proxy, often over plain HTTP.
         user, password = self.connection.proxy_credentials.get(
             self.connection.account.remote_url)
-        self.http.proxy_auth = {origin(u): basic_auth(user, password)
-                                for u in (self.account.remote_url, self.account.local_url)
-                                if u and user}
+        remote = self.account.remote_url
+        self.http.proxy_auth = {origin(remote): basic_auth(user, password)} \
+            if remote and user else {}
 
     def reconnect(self):
         """After the addresses changed, the sign-in, or Offline Mode."""

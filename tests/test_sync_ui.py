@@ -16,6 +16,7 @@ import gi  # noqa: E402
 
 gi.require_version("Gtk", "4.0")
 from phosh_toolkit import router  # noqa: E402
+from phosh_toolkit.http import origin  # noqa: E402
 from phosh_toolkit.proxy import MediaProxy  # noqa: E402
 
 from nauta import connection, keyring, settings  # noqa: E402
@@ -235,3 +236,42 @@ def test_clock_takes_the_shortest_round_trip():
     assert clock.offset == pytest.approx(201.05 + 0.05 - 101.1)
     clock.add(sent=102.0, server=999, received=103.0)       # slow, ignored
     assert clock.offset == pytest.approx(100.0)
+
+
+def test_proxy_login_goes_only_to_the_remote_address(demo, tmp_path):
+    conn = signed_in(demo, tmp_path, "phone")
+    conn.proxy_credentials.set(conn.account.remote_url, "proxy-user", "secret")
+    store = settings.SyncStore(tmp_path / "sync.json")
+    account = store.load()
+    account.remote_url = "https://sync.example.org"
+    account.local_url = "http://192.168.1.2:8080"
+    store.save(account)
+    link = Link(conn, store, watch=False)
+    link.load_login()
+    assert list(link.http.proxy_auth) == [origin("https://sync.example.org")]
+
+
+def test_a_slow_stream_starts_where_the_group_is(window, legion, demo, monkeypatch):
+    """The stream on the device that takes over is ready only after the
+    scheduled start: it starts at the group's place, not from 0."""
+    play_album(window)
+    run_until(lambda: window.player.media.is_seekable(), 10)
+    window.player.seek(10)
+    audio = demo.audio
+
+    def slow(song_id):
+        import time
+        time.sleep(1.5)
+        return audio(song_id)
+    monkeypatch.setattr(demo, "audio", slow)
+    window.link.transfer(device_id(window.link, "Legion Go Real"),
+                         window.follower.own_state())
+    seen = []
+
+    def heard():
+        media = legion.player.media
+        if media is not None and media.get_playing() and media.is_prepared():
+            seen.append(media.position_now() / 1e6)
+        return len(seen) >= 3
+    run_until(heard, 20)
+    assert seen[0] >= 9, seen

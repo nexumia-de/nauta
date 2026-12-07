@@ -6,7 +6,7 @@
 name: Sync service
 on:
   pull_request:
-    paths: ['server/**', '.github/workflows/sync-service.yml']
+    paths: ['server/**', '.github/workflows/sync-service.yml', '.github/buildkit/**']
   push:
     tags: ['sync-v*']
 
@@ -37,7 +37,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
         run: |
-          docker buildx create --use --name nauta-sync
+          # BuildKit pinned in .github/buildkit/Dockerfile (Dependabot).
+          buildkit=$(sed -n 's/^FROM //p' .github/buildkit/Dockerfile)
+          [ -n "$buildkit" ] || { echo "::error::No FROM in .github/buildkit/Dockerfile"; exit 1; }
+          docker buildx create --use --name nauta-sync --driver-opt "image=$buildkit"
           push=()
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
