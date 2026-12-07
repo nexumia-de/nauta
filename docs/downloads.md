@@ -14,7 +14,7 @@ sources:
     title: yt-dlp, YoutubeMusicSearchURLIE and YoutubeSearchIE (commit 412e7f0, 2026-11-04)
   - id: ytmusicapi
     resource: https://github.com/sigma67/ytmusicapi/blob/488dbf3/ytmusicapi/parsers/search.py
-    title: ytmusicapi, parsers/search.py (album results, playlist id under the play button, "Single", "EP") and navigation.py (commit 488dbf3, 2026-11-04)
+    title: ytmusicapi, parsers/search.py (album results, playlist id under the play button, "Single", "EP"; song results, videoId under the play button, greyed-out songs) and navigation.py (commit 488dbf3, 2026-11-04)
   - id: yt-dlp-flat
     resource: https://github.com/yt-dlp/yt-dlp/blob/412e7f0/yt_dlp/YoutubeDL.py
     title: yt-dlp, YoutubeDL.process_ie_result, extract_flat True keeps a "url" result unresolved (commit 412e7f0, 2026-11-04)
@@ -94,41 +94,47 @@ second row picks what to search: **Songs**, **Albums** or **Playlists**.
 YouTube searches videos only, so the second row is hidden there. Both
 choices are kept in `downloads.json` (`source`, `kind`).
 
-Searching runs yt-dlp on the server and takes a few seconds, so Nauta
-searches on Enter, not on every key, with a 90 s timeout.
+A search is a request to YouTube Music (30 s timeout) or, for YouTube,
+a yt-dlp run on the server that takes a few seconds (90 s timeout), so
+Nauta searches on Enter, not on every key.
 
-## Songs and videos: MeTube's `/browse`
+## YouTube: MeTube's `/browse`
 
 MeTube has no search call. `/browse` "flat-probes a playlist/channel URL
 and lists its entries; queues nothing", and MeTube's URL guard lets
 yt-dlp's search prefixes through unchanged ("Inputs without a `://` …
-`ytsearch:` … are allowed")[^metube]. A yt-dlp search is a playlist, so:
-
-- **YouTube Music, Songs** (default): `https://music.youtube.com/search?q=<query>#songs`,
-  yt-dlp's `youtube:music:search_url` with the "songs" section[^yt-dlp].
-  Flat entries carry only the song title (no artist, no duration), so
-  rows show the title only.
-- **YouTube**: `ytsearch20:<query>`, entries with the video title
-  (usually "Artist - Song (…)") and duration.
+`ytsearch:` … are allowed")[^metube]. A yt-dlp search is a playlist, so
+the **YouTube** source sends `ytsearch20:<query>` and gets entries with
+the video title (usually "Artist - Song (…)") and duration; the row shows
+the duration under the title.
 
 "No entries found at this URL." is an empty result, not an error.
 
-## Albums and playlists: from the phone
+YouTube Music's songs went the same way until #67
+(`https://music.youtube.com/search?q=<query>#songs`, yt-dlp's
+`youtube:music:search_url` with the "songs" section[^yt-dlp]). Its flat
+entries carry only the song title, no artist, album or length, so a
+cover, a live version or a karaoke track looked like the song itself.
+
+## Songs, albums and playlists: from the phone
 
 `/browse` can't list albums or playlists. yt-dlp's results for those
 sections are links without titles. MeTube doesn't treat them as entries
-and answers with the songs of the first album instead
-([decision](decisions/youtube-music-search.md)). So Nauta asks YouTube
-Music's web API itself (`nauta/ytmusic.py`), with request facts from
-yt-dlp[^yt-dlp-api]:
+and answers with the songs of the first album instead, and its song
+results have no artist (above). So Nauta asks YouTube Music's web API
+itself (`nauta/ytmusic.py`, [decision](decisions/youtube-music-search.md)),
+with request facts from yt-dlp[^yt-dlp-api]. Searching YouTube Music
+needs no download server; downloading a result does.
 
 | | |
 |---|---|
 | Request | `POST https://music.youtube.com/youtubei/v1/search?prettyPrint=false`, JSON `{"context": {"client": {"clientName": "WEB_REMIX", "clientVersion": "1.20260707.12.00", "hl": <system language>}}, "query", "params"}` |
 | Headers | `X-YouTube-Client-Name: 67`, `X-YouTube-Client-Version`, `Origin: https://music.youtube.com`, Nauta's `User-Agent`; no key, no cookies |
+| `params` Songs | `EgWKAQIIAWoKEAoQAxAEEAkQBQ==` (yt-dlp's "songs" section, YouTube Music's own "Songs" filter) |
 | `params` Albums | `EgWKAQIYAWoKEAoQAxAEEAkQBQ==`. Gives albums, singles and EPs, as YouTube Music's own "Albums" filter does: the line under the title starts with "Album", "Single" or "EP"[^ytmusicapi] |
 | `params` Playlists | featured `EgeKAQQoADgBagwQAxAJEAQQDhAKEAU==`, then community `EgeKAQQoAEABagoQChADEAQQCRAF` (two requests, merged) |
 | Answer read | `contents.tabbedSearchResultsRenderer.tabs[0]…sectionListRenderer.contents[].musicShelfRenderer.contents[].musicResponsiveListItemRenderer`: title = text runs of `flexColumns[0]`, the line under it = runs of `flexColumns[1]` ("Album • Artist • 2024"), link = `navigationEndpoint.browseEndpoint.browseId` |
+| Song | title = text runs of `flexColumns[0]`, the line under it = runs of `flexColumns[1]` ("Artist • Album • 3:12"), shown as the row's subtitle (two lines). Link = `https://music.youtube.com/watch?v=<video id>`, the id from the play button (`…playNavigationEndpoint.watchEndpoint.videoId`)[^ytmusicapi], else from the title's link (`flexColumns[0]…runs[0].navigationEndpoint.watchEndpoint.videoId`)[^yt-dlp-api]. A song with `musicItemRendererDisplayPolicy` `MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT` (not playable) or without a video id is left out |
 | Link for MeTube | Album: its playlist `https://music.youtube.com/playlist?list=OLAK5uy_…`, from the play button (`overlay.musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint.watchPlaylistEndpoint.playlistId`, or `watchEndpoint.playlistId`)[^ytmusicapi]. Playlist: `VL<id>` → `https://music.youtube.com/playlist?list=<id>` |
 | Album without a play button, or a pasted album page link | `POST /youtubei/v1/browse` `{"browseId": "MPREb_…"}` → `microformat.microformatDataRenderer.urlCanonical`, the album's playlist, as yt-dlp resolves albums[^yt-dlp-api] |
 
@@ -141,7 +147,8 @@ video, not a channel or playlist" (found by the owner on the phone;
 
 This client has its own HTTP connection: none of the download
 server's certificate, cookies or proxy login go to YouTube. The answer's
-layout is not official and not verified against the live service yet.
+layout is not official; it was checked against the live service on
+2026-12-07 (songs, albums, playlists; review of #104).
 The parser skips anything it doesn't recognise, so a change on
 YouTube's side gives no results rather than a crash.
 
@@ -219,9 +226,6 @@ Facts as of MeTube `7e73766`[^metube]:
 # Not covered yet
 
 - Asking Navidrome to scan right away (`startScan` needs an admin user).
-- Artist and album in YouTube Music song results: yt-dlp's flat search
-  entries have the title only; full extraction per result would be
-  much slower.
 - Searching artists, YouTube's own playlists (not YouTube Music's) and
   covers of albums and playlists in the results: not planned (#23,
   closed 2026-11-22). Each needs more requests from the phone to

@@ -7,7 +7,7 @@ from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit.connection_form import ConnectionForm, describe_error
 
 from nauta import USER_AGENT, downloads, metube, settings, text, widgets
-from nauta.ytmusic import ALBUMS
+from nauta.ytmusic import ALBUMS, PLAYLISTS
 
 
 def download_form(window, account, toast=None):
@@ -51,13 +51,16 @@ def _icon_button(icon, label):
 
 
 def song_row(window, result):
-    """A song or video with its download button (row.download)."""
+    """A song or video with its download button (row.download). Under the
+    title: the duration (MeTube) or "Artist • Album • 3:12" (YouTube
+    Music's search), so the right version can be picked."""
     title = result.get("title") or result.get("url") or ""
     duration = result.get("duration")
     row = Adw.ActionRow(title=widgets.escape(title),
                         subtitle=text.duration(duration) if duration
                         else widgets.escape(result.get("subtitle") or ""))
     row.set_title_lines(2)
+    row.set_subtitle_lines(2)
     row.add_prefix(Gtk.Image(icon_name="audio-x-generic-symbolic"))
     button = _icon_button("folder-download-symbolic", f"Download {title}")
     button.set_tooltip_text("Download")
@@ -164,8 +167,8 @@ class DownloadSetupPage(Adw.NavigationPage):
 
 
 class FindMusicPage(Adw.NavigationPage):
-    """Search through MeTube (songs, videos) or YouTube Music (albums,
-    playlists) and download a result."""
+    """Search YouTube Music (songs, albums, playlists) or, through MeTube,
+    YouTube (videos) and download a result."""
 
     def __init__(self, window, query=""):
         super().__init__(title="Find New Music")
@@ -174,8 +177,8 @@ class FindMusicPage(Adw.NavigationPage):
         self.entry = Gtk.SearchEntry(hexpand=True)
         self.entry.update_property([Gtk.AccessibleProperty.LABEL],
                                    ["Search for new music"])
-        # Every search runs yt-dlp on the server: search on Enter, not on
-        # every key.
+        # Every search is a request to YouTube Music or a yt-dlp run on the
+        # server: search on Enter, not on every key.
         self.entry.connect("activate", self._on_search)
         header = Adw.HeaderBar(title_widget=Adw.Clamp(child=self.entry,
                                                       maximum_size=500))
@@ -305,7 +308,8 @@ class FindMusicPage(Adw.NavigationPage):
                           valign=Gtk.Align.START)
         box.add_css_class("boxed-list")
         for result in results:
-            box.append(self._collection_row(result) if result.get("kind")
+            box.append(self._collection_row(result)
+                       if result.get("kind") in (ALBUMS, PLAYLISTS)
                        else song_row(self.window, result))
         self.stack.add_named(_scrolled(box), "results")
         self.stack.set_visible_child_name("results")
