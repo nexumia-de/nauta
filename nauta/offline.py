@@ -288,8 +288,7 @@ class Offline(Manage, Jobs, GObject.Object):
                 self.extras.add(job.id)
                 self._unlink_stale()
         elif job is not None and job.state == FAILED and job.error == SPACE:
-            if not self.retry_measured_early(job):
-                self.smart.make_room(job)
+            self.failed_for_space(job.id)
         blocked = self.downloader.blocked
         if blocked is not None and not self._block_reported:
             self._block_reported = True

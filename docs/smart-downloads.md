@@ -4,7 +4,7 @@ title: Smart downloads
 description: Music played recently and often kept on the phone by itself - the switch and Songs to Keep, which songs are chosen (play history on the phone, the server's play counts, Liked Songs), when the choice is made, the automatic playlist, and how smart downloads make room for the user's own downloads.
 tags: [offline, downloads, smart-downloads, play-history, storage]
 resource: ../nauta/smart.py
-generated: { by: claude-code/2.1.332, at: 2026-12-06T20:00:00Z }
+generated: { by: claude-code/2.1.332, at: 2026-12-07T12:00:00Z }
 sources:
   - id: nauta-58
     resource: https://github.com/nexumia-de/nauta/issues/58
@@ -103,7 +103,12 @@ first: the automatic playlist reads it, also offline. Collection syncs
 # Making room
 
 `Smart.make_room(job)` runs when a download fails for lack of room
-(the engine's kind `space`):
+(the engine's kind `space`). The engine's notice reaches the main loop
+later (`GLib.idle_add`), so `Offline.failed_for_space` first reads the
+song's current job: a song queued again meanwhile (a removal, a higher
+limit, room made for another song) or gone from the queue frees nothing;
+if its new run fails, it sends a new notice. `make_room` gets the current
+job, with what is missing now (#96).
 
 - A smart download that does not fit is left out of the choice, so the
   smart downloads keep what fits instead of waiting for space. The next

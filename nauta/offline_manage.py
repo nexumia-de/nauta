@@ -48,15 +48,26 @@ class Manage:
                 self._measured_early.add(job.id)
         self.emit("changed")
 
-    def retry_measured_early(self, job):
-        """A song failed for space: queue it again if it was downloading
-        when the room last grew. Returns whether it did."""
-        if job.id not in self._measured_early:
-            return False
-        current = self.downloader.get(job.id)
+    def failed_for_space(self, song_id):
+        """The engine said a song failed for space. The notice reaches
+        the main loop later and may be out of date: when the song was
+        queued again meanwhile (retry_space) or left the queue, nothing
+        is done; a new run that fails sends a new notice (#96). Otherwise
+        the song gets one more try if it measured the room early, or
+        smart downloads make room for it, with what is missing now."""
+        current = self.downloader.get(song_id)
         if current is None or current.state != FAILED \
                 or current.error != SPACE:
-            return False        # an older notice; the song runs again
+            return
+        if not self.retry_measured_early(current):
+            self.smart.make_room(current)
+
+    def retry_measured_early(self, job):
+        """A song waits for space (the engine's current job): queue it
+        again if it was downloading when the room last grew. Returns
+        whether it did."""
+        if job.id not in self._measured_early:
+            return False
         self._measured_early.discard(job.id)
         self.downloader.resume(job.id)
         return True
