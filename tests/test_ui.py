@@ -51,10 +51,16 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     assert isinstance(page, setup.SetupPage)
     assert not window.bar.get_reveal_child()
 
+    # First start: only the server group, Connect waits for an address
+    # and a menu offers Report a Problem (#71).
+    assert page.form.server.get_parent() is not None
+    assert page.form.home.get_parent() is None
+    assert not page.button.get_sensitive()
+    assert page.button.get_ancestor(Gtk.ScrolledWindow) is None
+
     # Without the certificate the server refuses, and the row is marked.
     page.form.remote.set_text(mtls_demo.url)
-    page.form.local.set_text("http://127.0.0.1:9")
-    page.form._add("Home")
+    assert page.button.get_sensitive()
     toasts = []
     monkeypatch.setattr(window, "toast", toasts.append)
     page.form.toast = window.toast
@@ -75,15 +81,23 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     run_until(lambda: sign_in.button.get_sensitive() and toasts[-1] != toasts[0])
     assert "Wrong" in toasts[-1]
     sign_in.password.set_text(PASSWORD)
+    offered = []
+    monkeypatch.setattr(window.toasts, "add_toast", offered.append)
     sign_in.button.emit("clicked")
     run_until(lambda: isinstance(visible(window), MainPage))
 
     account = settings.Store().load()
     assert account.signed_in and account.certificate
-    assert account.home_networks == ["Home"]
+    assert account.local_url == "" and account.home_networks == []
     assert keyring.lookup(keyring.PASSWORD) == PASSWORD
-    # At "home" the local address is down, so the remote one is used.
     run_until(lambda: conn.state == "remote")
+    # The home network is offered after the sign-in instead (#71).
+    assert [t.get_button_label() for t in offered] == ["Set Up"]
+    shown = []
+    monkeypatch.setattr(PreferencesDialog, "present",
+                        lambda dialog, parent: shown.append(dialog))
+    offered[0].emit("button-clicked")
+    assert shown[0].get_visible_page() is shown[0].connection_page
 
     main = visible(window)
     albums = main.views["albums"]
@@ -147,6 +161,56 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     dialog.close()
     window.player.clear()
     window.destroy()
+
+
+def test_setup_menu_and_saved_home_network(app, demo, monkeypatch):
+    """Back on the setup page after a sign-out, a saved local address
+    stays in sight: it is checked with Connect. The header bar's menu
+    reaches Report a Problem and About without an account (#71)."""
+    from nauta.window import Window
+    monkeypatch.setattr(router.network, "current_ssids", lambda: None)
+    monkeypatch.setattr(connection_form.network, "current_ssids", lambda: None)
+    store = settings.Store()
+    account = store.load()
+    account.remote_url = demo.url
+    account.local_url = "http://127.0.0.1:9"
+    account.home_networks = ["Home"]
+    store.save(account)
+    conn = connection.Connection(store, watch=False)
+    window = Window(app, conn)
+    window.present()
+    page = visible(window)
+    assert isinstance(page, setup.SetupPage)
+    # No field has the focus: the on-screen keyboard stays closed.
+    run_until(lambda: page.get_mapped())
+    run_until(lambda: not isinstance(window.get_focus(), Gtk.Editable))
+    assert page.form.home.get_parent() is not None
+    assert page.button.get_sensitive()
+    menu = next(w for w in _descendants(page) if isinstance(w, Gtk.MenuButton))
+    model = menu.get_menu_model()
+    actions = [model.get_item_attribute_value(i, "action").unpack()
+               for i in range(model.get_n_items())]
+    assert actions == ["app.report-problem", "app.about"]
+    assert all(window.get_application().lookup_action(a.split(".")[1])
+               for a in actions)
+    # A local address alone is enough (an account used only at home).
+    page.form.remote.set_text(" ")
+    assert page.button.get_sensitive()
+    # Enter in an empty address does nothing: Connect is off.
+    page.form.local.set_text("")
+    assert not page.button.get_sensitive()
+    page.form.remote.emit("entry-activated")
+    page.form.local.emit("entry-activated")
+    assert not page.busy
+    window.destroy()
+
+
+def _descendants(widget):
+    child = widget.get_first_child()
+    while child is not None:
+        yield child
+        yield from _descendants(child)
+        child = child.get_next_sibling()
 
 
 def test_server_rejecting_the_password_shows_setup(app, demo, monkeypatch):

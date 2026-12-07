@@ -138,6 +138,19 @@ them, streams too
 - Setup checks the addresses and the certificate (toolkit form), then
   the sign-in page asks for user name and password and checks them with
   `ping`.
+- The setup page (`setup.py`, #71) shows only what is needed to get in:
+  the form's Server group (address, client certificate, proxy login).
+  The Home Network group is optional and needs a working remote address,
+  so on a first start it is left out; after the sign-in a toast "Add a
+  local address?" with Set Up opens Preferences → Connection.
+  When the account already has a local address or home networks (back on
+  setup after a sign-out), the group is shown, because Connect checks
+  that address too; a local address alone is then enough to connect.
+  Connect and Sign In sit in the page's bottom bar (above the on-screen
+  keyboard); Connect is off until an address is entered. The header bar's menu has Report a Problem… and About, so
+  someone stuck on setup can still report it; Preferences need an
+  account and are not offered. No field has the focus when the page
+  opens (GTK would focus the address and open the keyboard).
 - Token authentication needs the **password itself** on the client
   (`t = md5(password + salt)`), so it is stored in the keyring
   (libsecret, schema `de.nexumia.Nauta`, attribute `kind` =
