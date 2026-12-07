@@ -77,21 +77,13 @@ class DemoMeTube(DemoServer):
                         if not k.startswith("_")} for u in collection["tracks"]]
             return {"status": "ok", "title": collection["title"],
                     "entries": entries[:limit or None]}
-        if url.startswith("ytsearch"):
-            source, query = "youtube", url.partition(":")[2]
-        elif url.startswith("https://music.youtube.com/search?"):
-            source = "youtube-music"
-            query = dict(parse_qsl(urlsplit(url).query)).get("q", "")
-        else:
+        if not url.startswith("ytsearch"):
             return {"status": "error", "msg": "This URL points to a single video, "
                     "not a channel or playlist. Use Download instead."}
+        query = url.partition(":")[2]
         words = query.lower().split()
-        # "_artist": yt-dlp's flat YouTube Music results have the song
-        # title only, but YouTube matches the artist too.
         entries = [{k: v for k, v in e.items() if not k.startswith("_")}
-                   for e in self.data["results"][source]
-                   if any(w in f"{e['title']} {e.get('_artist', '')}".lower()
-                          for w in words)]
+                   for e in self.data["results"]["youtube"] if _matches(e, words)]
         if not entries:
             return {"status": "error", "msg": "No entries found at this URL."}
         return {"status": "ok", "title": query, "entries": entries[:limit or None]}
@@ -144,9 +136,15 @@ class DemoMeTube(DemoServer):
                     "done": [dict(i) for i in self.done]}
 
 
+def _matches(entry, words):
+    """A search matches the song title and the artist, as YouTube does."""
+    return any(w in f"{entry['title']} {entry.get('_artist', '')}".lower()
+               for w in words)
+
+
 class DemoYouTubeMusic(DemoServer):
     """A stand-in for YouTube Music's search API (nauta.ytmusic): POST
-    /youtubei/v1/search answers the albums or playlists of
+    /youtubei/v1/search answers the songs, albums or playlists of
     tests/data/demo/metube.json, in the shape nauta.ytmusic reads."""
 
     def __init__(self, directory):
@@ -170,12 +168,12 @@ class DemoYouTubeMusic(DemoServer):
             return self._album_page(body.get("browseId") or "")
         if (method, path) != ("POST", "youtubei/v1/search"):
             return None
-        from nauta.ytmusic import ALBUMS, PLAYLISTS, SECTIONS
+        from nauta.ytmusic import ALBUMS, PLAYLISTS, SECTIONS, SONGS
         # The demo's playlists are community playlists; no featured ones.
-        kind = {SECTIONS[ALBUMS][0]: ALBUMS,
+        kind = {SECTIONS[SONGS][0]: SONGS, SECTIONS[ALBUMS][0]: ALBUMS,
                 SECTIONS[PLAYLISTS][1]: PLAYLISTS}.get(body.get("params"))
         words = (body.get("query") or "").lower().split()
-        items = []
+        items = self._songs(words) if kind == SONGS else []
         for c in self.data.get("collections", []):
             haystack = f"{c['title']} {c['subtitle']} {c.get('_words', '')}".lower()
             if c["kind"] != kind or not any(w in haystack for w in words):
@@ -202,6 +200,25 @@ class DemoYouTubeMusic(DemoServer):
             {"tabRenderer": {"content": {"sectionListRenderer": {
                 "contents": sections}}}}]}}}
 
+    def _songs(self, words):
+        """Song results: the title linking to the song, "Artist • Album •
+        3:12" under it, the play button playing it."""
+        items = []
+        for e in self.data["results"]["youtube-music"]:
+            if not _matches(e, words):
+                continue
+            watch = {"watchEndpoint": {"videoId": dict(parse_qsl(urlsplit(e["url"]).query))["v"]}}
+            line = " • ".join((e["_artist"], e["_album"], e["_length"]))
+            items.append({"musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    {"musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {"runs": [{"text": e["title"], "navigationEndpoint": watch}]}}},
+                    {"musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {"runs": [{"text": t} for t in _split_runs(line)]}}}],
+                "overlay": {"musicItemThumbnailOverlayRenderer": {"content": {
+                    "musicPlayButtonRenderer": {"playNavigationEndpoint": watch}}}}}})
+        return items
+
     def _album_page(self, browse_id):
         """The part of an album page nauta.ytmusic reads: its canonical
         URL, the album's playlist."""
@@ -214,7 +231,8 @@ class DemoYouTubeMusic(DemoServer):
 
 
 def _split_runs(line):
-    """"Album • Artist • 2024" as YouTube Music's text runs."""
+    """"Album • Artist • 2024" or "Artist • Album • 3:12" as YouTube
+    Music's text runs."""
     runs = []
     for i, part in enumerate(line.split(" • ")):
         if i:

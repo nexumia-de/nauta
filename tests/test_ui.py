@@ -284,7 +284,8 @@ def test_closing_quits_without_play_in_background(app, demo, monkeypatch):
     window.destroy()
 
 
-def test_find_and_download_new_music(app, demo, mtls_metube, pki, trust, monkeypatch):
+def test_find_and_download_new_music(app, demo, mtls_metube, youtube_music, pki, trust,
+                                     monkeypatch):
     """From a search without results to MeTube's setup behind mutual TLS,
     a search, a download and its end, the list of downloads and the
     preferences (docs/downloads.md)."""
@@ -309,6 +310,7 @@ def test_find_and_download_new_music(app, demo, mtls_metube, pki, trust, monkeyp
     conn = connection.Connection(store, watch=False)
     dl = downloads.Downloads(watch=False)
     dl.api.http.tls_database = trust
+    dl.youtube_music.base_url = youtube_music.url
     window = Window(app, conn, dl)
     window.present()
     toasts = []
@@ -340,6 +342,8 @@ def test_find_and_download_new_music(app, demo, mtls_metube, pki, trust, monkeyp
     box = results.get_child().get_child().get_child()
     row = box.get_row_at_index(0)
     assert row.get_title() == "Pine Smoke"
+    # Who sings it and on which album (#67).
+    assert row.get_subtitle() == "Juniper Vale • Pine Smoke • 3:05"
 
     page.source_buttons["youtube"].set_active(True)
     assert settings.DownloadStore().load().source == "youtube"
@@ -505,7 +509,11 @@ def test_find_albums_and_playlists(app, demo, metube, youtube_music, monkeypatch
     assert isinstance(page, find.FindMusicPage)
     assert page.kinds.get_reveal_child()
     run_until(lambda: page.stack.get_visible_child_name() == "results")
-    assert _rows(page, "results")[0].get_title() == "Northern Tide"
+    rows = _rows(page, "results")
+    assert [(r.get_title(), r.get_subtitle()) for r in rows[:2]] == [
+        ("Northern Tide", "Harbour Lights • Saltwater Letters • 3:48"),
+        ("Lanterns on the Pier", "Harbour Lights • Saltwater Letters • 4:12")]
+    assert "Harbour Lights • Live at the Pier • 5:26" in [r.get_subtitle() for r in rows]
 
     page.kind_buttons["albums"].set_active(True)
     assert settings.DownloadStore().load().kind == "albums"
