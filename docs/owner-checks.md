@@ -153,12 +153,13 @@ MeTube, in Find New Music on YouTube Music:
 
 # Song search with artist and album (#67)
 
-Tested against the YouTube Music stand-in only; `music.youtube.com` is
-blocked in the cloud environment. On the phone, in Find New Music on
-YouTube Music → Songs:
+The search was checked against the live service from the cloud
+environment on 2026-12-07 (review of #104, `hl` `en` and `de`). On the
+phone, in Find New Music on YouTube Music → Songs:
 
 - [ ] A search for a common title lists songs with "Artist • Album •
-  3:12" under each title. Note the system language (`hl`).
+  3:12" under each title. Note the system language (`hl`) if it is
+  neither English nor German.
 - [ ] Downloading one of them puts that song (not another version) into
   MeTube and later into Navidrome.
 - [ ] Searching works with the download server unreachable; only the

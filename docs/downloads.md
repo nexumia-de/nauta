@@ -147,7 +147,8 @@ video, not a channel or playlist" (found by the owner on the phone;
 
 This client has its own HTTP connection: none of the download
 server's certificate, cookies or proxy login go to YouTube. The answer's
-layout is not official and not verified against the live service yet.
+layout is not official; it was checked against the live service on
+2026-12-07 (songs, albums, playlists; review of #104).
 The parser skips anything it doesn't recognise, so a change on
 YouTube's side gives no results rather than a crash.
 

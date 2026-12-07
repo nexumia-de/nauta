@@ -105,6 +105,9 @@ links, and waiting for a MeTube change upstream.
 - The web API is not official. When YouTube changes it, YouTube Music
   search breaks, while the YouTube source, pasted links and downloads
   keep working. The client version is copied from yt-dlp and has to be updated by hand.
-- `music.youtube.com` is blocked in the cloud environment, so this search
-  is tested only against the stand-in `nauta.demo.DemoYouTubeMusic`.
-  It has not been checked against the live service yet.
+- The tests use the stand-in `nauta.demo.DemoYouTubeMusic`. The search
+  was checked against the live service on 2026-12-07 from the cloud
+  environment (review of #104): songs, albums and playlists came back in
+  the layout `nauta/ytmusic.py` reads, with `hl` `en` and `de`.
+  Downloading the results is checked on the phone
+  ([owner checks](../owner-checks.md#song-search-with-artist-and-album-67)).
