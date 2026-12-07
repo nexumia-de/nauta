@@ -97,14 +97,17 @@ def header(window, cover_id, title, subtitle_widget, details, songs,
         box.append(subtitle_widget)
     if details:
         box.append(label(details, ("caption", "dimmed", "dim-label")))
-    buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=12)
+    # Equal pills whose labels ellipsize rather than widen the page past
+    # a 360 px phone screen (#66).
+    buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=12,
+                      homogeneous=True)
     play = Gtk.Button(child=Adw.ButtonContent(icon_name="media-playback-start-symbolic",
-                                              label="Play"))
+                                              label="Play", can_shrink=True))
     play.add_css_class("pill")
     play.add_css_class("suggested-action")
     play.connect("clicked", lambda *_: window.player.play(songs))
     shuffle = Gtk.Button(child=Adw.ButtonContent(
-        icon_name="media-playlist-shuffle-symbolic", label="Shuffle"))
+        icon_name="media-playlist-shuffle-symbolic", label="Shuffle", can_shrink=True))
     shuffle.add_css_class("pill")
     shuffle.connect("clicked", lambda *_: window.player.play(songs, shuffle=True))
     for button in (play, shuffle):
@@ -121,7 +124,7 @@ def header(window, cover_id, title, subtitle_widget, details, songs,
         box.append(more)
     if note is not None:
         box.append(note)
-    box.play_button = play
+    box.play_button, box.shuffle_button = play, shuffle
     return box
 
 
