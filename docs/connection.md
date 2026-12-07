@@ -97,7 +97,7 @@ host listed (#45):
   chosen; toolkit v0.5.0, nexumia-de/phosh-toolkit#52/#53, which also
   has `proxy_login.parse_hosts`). `ConnectionForm.apply()` writes
   `account.certificate_hosts`, so the form appears in setup,
-  Preferences → Connection and Preferences → Downloads without own code;
+  Preferences → Connection and Preferences → New Music without own code;
 - passed as `certificate_hosts_extra=` to both `proxy_login.sign_in()`
   calls in `Window` (music server and MeTube). Test
   `test_proxy_login_opens_the_login_page`, `tests/test_connection_form.py`.

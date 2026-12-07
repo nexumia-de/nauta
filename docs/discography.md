@@ -84,7 +84,7 @@ album's file.
   type, year, "N in your library", the songs. The ones the library has
   play (Play, Shuffle, the song menu); the others are greyed out with
   "Not in your library".
-- **Download** (only when songs are missing) searches YouTube Music's
+- **Add to Library** (`list-add-symbolic`, only when songs are missing) searches YouTube Music's
   albums for "<artist> <title>", takes the result with the same title and
   the artist in its subtitle, lists it through MeTube and downloads it as
   one album ([finding new music](downloads.md)). No match: a toast and

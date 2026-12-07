@@ -1,7 +1,7 @@
 """A release that is not an album of the library (a single, an EP, an
 album the library lacks): its songs from MusicBrainz, the ones the
 library has playable from wherever they are, the others greyed out, and
-Download, which finds the release on YouTube Music and sends it to the
+Add to Library, which finds the release on YouTube Music and sends it to the
 user's MeTube (docs/discography.md, docs/downloads.md)."""
 from gi.repository import Adw, Gtk, Pango
 from phosh_toolkit import tasks
@@ -57,13 +57,13 @@ def download(window, button, artist, release):
 
     def listed(answer, error):
         if error is not None:
-            failed(f"Can't download “{title}”: {describe_error(error)}")
+            failed(f"Can't add “{title}” to your library: {describe_error(error)}")
             return
         url, _name, songs = answer
         if not songs:
             failed(f"“{title}” has no songs on YouTube Music")
             return
-        find.download(window, button, url, title, songs, label="Downloading")
+        find.download(window, button, url, title, songs, label="Adding to Library")
     # Through Downloads: nothing is sent in Offline Mode.
     downloads.search(query, YOUTUBE_MUSIC, ALBUMS, found)
 
@@ -148,7 +148,7 @@ class ReleasePage(Adw.NavigationPage):
         start = None
         if len(songs) < len(tracks):
             self.download_button = Gtk.Button(child=Adw.ButtonContent(
-                icon_name="folder-download-symbolic", label="Download"))
+                icon_name="list-add-symbolic", label="Add to Library"))
             self.download_button.add_css_class("pill")
             self.download_button.connect("clicked", lambda b: download(
                 window, b, name, self.release))

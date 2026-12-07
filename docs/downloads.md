@@ -45,7 +45,7 @@ yt-dlp that **the user runs next to Navidrome**
 - Nothing in MeTube's own configuration is needed for Nauta; no
   `CUSTOM_DIRS`, no option overrides.
 
-In Nauta: preferences → Downloads, or the setup page that "Find New
+In Nauta: Preferences → New Music, or the setup page that "Find New
 Music" shows first. It is the toolkit's connection form (server
 address, client certificate, home Wi-Fi), so the rules of
 [connection](connection.md) apply unchanged:
@@ -62,7 +62,7 @@ address, client certificate, home Wi-Fi), so the rules of
 | Local address | only on a listed home Wi-Fi (`strict_local`) | the same: MeTube has no server id |
 
 The download server is optional; without it the rest of Nauta is
-unchanged. "Remove Download Server" forgets addresses, certificate and
+unchanged. "Remove MeTube Server" forgets addresses, certificate and
 proxy login; downloaded songs stay on the server.
 
 # MeTube's API, as Nauta uses it
@@ -83,7 +83,7 @@ most calls as `text/plain` with a JSON body.
 
 A URL prefix (`URL_PREFIX`) is simply part of the server address. Live
 updates come over Socket.IO in MeTube's web UI; Nauta polls
-`/history` every 2 s instead, only while the Downloads page is shown or
+`/history` every 2 s instead, only while the Library Requests page is shown or
 a download it started is running (`Downloads.watch()`).
 
 # Search
@@ -151,11 +151,11 @@ Tapping an album or playlist opens its page (pushed on the navigation
 view, swipe back closes it). It lists the songs through `/browse` on
 the link, at most 200 (`playlist_item_limit`). From there you can:
 
-- **Download All**: sends the album or playlist link itself to `/add`.
+- **Add All to Library**: sends the album or playlist link itself to `/add`.
   MeTube queues each song before it answers (up to 120 s). It writes
   the track number from the playlist position (`MusicMetadataPreProcessor`)
   and applies its playlist folder template (`OUTPUT_TEMPLATE_PLAYLIST`)[^metube].
-- **A single song**: its own download button, as in the search results.
+- **A single song**: its own Add to Library button, as in the search results.
 
 Pasting a link to an album or playlist into the search field
 (`music.youtube.com/browse/MPREb_…`, `…/playlist?list=…`, or a
@@ -163,7 +163,7 @@ Pasting a link to an album or playlist into the search field
 (`metube.collection_link`).
 
 Pasting a link to a single song or video shows it as the only result,
-titled "Pasted Link", with its download button (`metube.song_link`,
+titled "Pasted Link", with its Add to Library button (`metube.song_link`,
 #42): `youtu.be/<id>` (YouTube's Share button), `…/watch?v=<id>` and
 `…/shorts/<id>` on `music.youtube.com`, `www.youtube.com`,
 `youtube.com` and `m.youtube.com`. Share parameters (`si`, `t`,
@@ -173,27 +173,33 @@ videos, so the title is known only once MeTube reports the download.
 A `watch` link with `list=RD…` is a song played from a radio mix: the
 song is meant, not the endless mix, so it counts as a single song.
 
-# Downloading
+# Adding to the library
 
-The download button sends the result's URL to `/add` as audio in the
+The words in the app say "Add to Library", not "Download": "Download"
+means keeping music on the phone ([offline](offline.md), #68,
+[design](design.md#words-download-and-add-to-library-68)).
+
+The Add to Library button sends the result's URL to `/add` as audio in the
 chosen format (M4A (default, MeTube's own default), Opus or MP3, best
 quality) with tags and the cover written by MeTube (`audio_tags`
 `with_cover`; MeTube only uses metadata yt-dlp supplies). Nauta then
 watches `/history` until an item with the same video id (or URL) and a
-new timestamp is in `done`: "finished" shows the toast "Downloaded …
-Navidrome adds it at its next scan.", "error" shows MeTube's message.
+new timestamp is in `done`: "finished" shows the toast "“…” is on the
+server. Navidrome adds it to your library at its next scan.", "error"
+shows "Can't add “…” to your library:" and MeTube's message.
 An older download of the same song in the list is told apart by its
 timestamp, taken just before `/add`.
 
 A whole album or playlist is followed through the songs `/browse`
 listed. It is reported once, when the last of them is done:
-"Downloaded “Album”", or "Can't download “Album”: 2 of 12 songs failed
+"“Album” is on the server …", or "Can't add “Album” to your library: 2 of 12 songs failed
 (…)". A song in two albums being downloaded counts for both. A song
 that never appears in MeTube's list counts as done.
 
-The Downloads page lists MeTube's queue and done list (all of MeTube's
-downloads, also those started in its web UI) with cancel and "remove
-from the list".
+The Library Requests page (button in Find New Music's header) lists
+MeTube's queue ("In Progress", "Fetching · 42 %") and done list (all of
+MeTube's downloads, also those started in its web UI) with cancel and
+"remove from the list".
 
 # Duplicates
 
@@ -231,7 +237,7 @@ Facts as of MeTube `7e73766`[^metube]:
   albums and playlists already cover finding music. A new issue if the
   owner wants one of them.
 - Playlists with more than 200 songs: the page lists the first 200;
-  "Download All" still gets all of them.
+  "Add All to Library" still gets all of them.
 - MeTube's Socket.IO events instead of polling.
 
 # Verified on the phone (2026-11-06, owner)
@@ -239,7 +245,7 @@ Facts as of MeTube `7e73766`[^metube]:
 The owner reported that searching YouTube Music works on the phone
 against the real YouTube Music and their MeTube (#22). Pasting a link
 did not; fixed for single songs in #42 ([search](#search)). The rest of
-the phone check (album and playlist pages, Download All, track numbers,
+the phone check (album and playlist pages, Add All to Library, track numbers,
 MeTube's playlist folder) is in the
 [owner checks](owner-checks.md#album-and-playlist-search-on-the-phone-22).
 

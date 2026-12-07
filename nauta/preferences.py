@@ -1,5 +1,6 @@
 """Preferences: style and streaming quality, the connection (the setup
-form) and the account, and the download server (docs/downloads.md)."""
+form) and the account, and the MeTube server (Preferences → New Music,
+docs/downloads.md)."""
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit.style import style_row
 
@@ -119,12 +120,12 @@ class PreferencesDialog(Adw.PreferencesDialog):
     def _downloads_page(self):
         """MeTube: where it is and what it makes."""
         dl = self.window.downloads
-        page = Adw.PreferencesPage(title="Downloads",
-                                   icon_name="folder-download-symbolic")
+        page = Adw.PreferencesPage(title="New Music",
+                                   icon_name="system-search-symbolic")
         options = Adw.PreferencesGroup(
-            title="Downloads",
-            description="Find New Music searches YouTube Music and downloads "
-                        "songs with your own MeTube server.")
+            title="MeTube",
+            description="Find New Music searches YouTube Music and adds "
+                        "songs to your library with your own MeTube server.")
         options.add(format_row(dl.account, self._on_format))
         page.add(options)
         self.download_form = download_form(self.window, dl.account,
@@ -139,7 +140,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.download_save.add_css_class("suggested-action")
         self.download_save.connect("clicked", self._on_download_save)
         box.append(self.download_save)
-        self.download_remove = Gtk.Button(label="Remove Download Server")
+        self.download_remove = Gtk.Button(label="Remove MeTube Server")
         self.download_remove.add_css_class("pill")
         self.download_remove.add_css_class("destructive-action")
         self.download_remove.set_visible(dl.configured)
@@ -183,9 +184,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
     def _on_download_remove(self, *_):
         dialog = Adw.AlertDialog(
-            heading="Remove Download Server?",
+            heading="Remove MeTube Server?",
             body="Jukebox forgets MeTube's addresses, certificate and proxy "
-                 "login. Songs already downloaded stay in your library.")
+                 "login. Songs already added stay in your library.")
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("remove", "Remove")
         dialog.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE)
@@ -201,7 +202,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.downloads_page = self._downloads_page()
         self.add(self.downloads_page)
         self.set_visible_page(self.downloads_page)
-        self.toast("Download server removed")
+        self.toast("MeTube server removed")
 
     def _on_save(self, *_):
         conn = self.window.connection

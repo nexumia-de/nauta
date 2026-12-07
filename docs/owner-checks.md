@@ -141,10 +141,10 @@ MeTube, in Find New Music on YouTube Music:
 - [ ] Albums and Playlists filters: results with title and the
   "Album • Artist • Year" line. Note the system language (`hl`).
 - [ ] Opening an album and a playlist lists its songs.
-- [ ] "Download All" on an album: every song queued in MeTube, track
+- [ ] "Add All to Library" on an album: every song queued in MeTube, track
   numbers set, the album appears in Navidrome. Note the folder MeTube
   used (`OUTPUT_TEMPLATE_PLAYLIST`).
-- [ ] Downloading a single song from an album page.
+- [ ] Adding a single song to the library from an album page.
 - [ ] Pasting an album link (`…/browse/MPREb_…`) and a playlist link
   opens the album or playlist page.
 - [ ] If YouTube Music answers differently than
