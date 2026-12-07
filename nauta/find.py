@@ -1,8 +1,9 @@
 """Find new music: search YouTube Music (or YouTube) for songs, albums
-and playlists and download them into the library through the user's
-MeTube server (docs/downloads.md). Pages on the navigation view: setting
-up the download server, search, the songs of an album or playlist, and
-MeTube's list of downloads."""
+and playlists and add them to the library through the user's MeTube
+server (docs/downloads.md). Pages on the navigation view: setting up the
+download server, search, the songs of an album or playlist, and MeTube's
+list of downloads ("Library Requests"). The words for the user say "Add
+to Library": "Download" means keeping music on the phone (#68)."""
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit.connection_form import ConnectionForm, describe_error
 
@@ -51,7 +52,7 @@ def _icon_button(icon, label):
 
 
 def song_row(window, result):
-    """A song or video with its download button (row.download)."""
+    """A song or video with its Add to Library button (row.download)."""
     title = result.get("title") or result.get("url") or ""
     duration = result.get("duration")
     row = Adw.ActionRow(title=widgets.escape(title),
@@ -59,8 +60,8 @@ def song_row(window, result):
                         else widgets.escape(result.get("subtitle") or ""))
     row.set_title_lines(2)
     row.add_prefix(Gtk.Image(icon_name="audio-x-generic-symbolic"))
-    button = _icon_button("folder-download-symbolic", f"Download {title}")
-    button.set_tooltip_text("Download")
+    button = _icon_button("list-add-symbolic", f"Add {title} to Library")
+    button.set_tooltip_text("Add to Library")
     button.connect("clicked", lambda b: download(window, b, result["url"], title))
     row.add_suffix(button)
     row.download = button
@@ -70,7 +71,7 @@ def song_row(window, result):
 def mark_downloading(button):
     button.set_sensitive(False)
     button.set_icon_name("object-select-symbolic")
-    button.set_tooltip_text("Downloading")
+    button.set_tooltip_text("Adding to Library")
 
 
 def download(window, button, url, title, songs=None, label=None, then=None):
@@ -81,13 +82,14 @@ def download(window, button, url, title, songs=None, label=None, then=None):
     def done(answer, error):
         if error is not None:
             button.set_sensitive(True)
-            window.toast(f"Can't download “{title}”: {describe_error(error)}")
+            window.toast(f"Can't add “{title}” to your library: "
+                         f"{describe_error(error)}")
             return
         if label is None:
             mark_downloading(button)
         else:
             button.set_label(label)
-        window.toast(answer.get("msg") or f"Downloading “{title}”")
+        window.toast(answer.get("msg") or f"Adding “{title}” to your library")
         if then is not None:
             then()
     window.downloads.add(url, title, done, songs)
@@ -104,7 +106,7 @@ class DownloadSetupPage(Adw.NavigationPage):
     """Where the MeTube server is; shown before the first search."""
 
     def __init__(self, window, query=""):
-        super().__init__(title="Set Up Downloads")
+        super().__init__(title="Set Up MeTube")
         self.window = window
         self.query = query
         account = window.downloads.account
@@ -112,14 +114,14 @@ class DownloadSetupPage(Adw.NavigationPage):
         page = Adw.PreferencesPage()
         intro = Adw.PreferencesGroup()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        box.append(Gtk.Image(icon_name="folder-download-symbolic",
+        box.append(Gtk.Image(icon_name="system-search-symbolic",
                              pixel_size=64, opacity=0.6))
         title = Gtk.Label(label="Find New Music", wrap=True,
                           justify=Gtk.Justification.CENTER)
         title.add_css_class("title-2")
         box.append(title)
         box.append(Gtk.Label(
-            label="Search YouTube Music and download songs into your library "
+            label="Search YouTube Music and add songs to your library "
                   "with your own MeTube server. MeTube saves them on the "
                   "server, and Navidrome adds them at its next scan.",
             wrap=True, justify=Gtk.Justification.CENTER))
@@ -127,7 +129,7 @@ class DownloadSetupPage(Adw.NavigationPage):
         page.add(intro)
         for group in self.form.groups:
             page.add(group)
-        options = Adw.PreferencesGroup(title="Downloads")
+        options = Adw.PreferencesGroup(title="Audio")
         options.add(format_row(account, self._on_format))
         page.add(options)
         actions = Adw.PreferencesGroup()
@@ -165,7 +167,7 @@ class DownloadSetupPage(Adw.NavigationPage):
 
 class FindMusicPage(Adw.NavigationPage):
     """Search through MeTube (songs, videos) or YouTube Music (albums,
-    playlists) and download a result."""
+    playlists) and add a result to the library."""
 
     def __init__(self, window, query=""):
         super().__init__(title="Find New Music")
@@ -179,7 +181,7 @@ class FindMusicPage(Adw.NavigationPage):
         self.entry.connect("activate", self._on_search)
         header = Adw.HeaderBar(title_widget=Adw.Clamp(child=self.entry,
                                                       maximum_size=500))
-        list_button = _icon_button("folder-download-symbolic", "Downloads")
+        list_button = _icon_button("document-send-symbolic", "Library Requests")
         list_button.connect("clicked", lambda *_: window.nav.push(
             DownloadsPage(window)))
         header.pack_end(list_button)
@@ -200,9 +202,9 @@ class FindMusicPage(Adw.NavigationPage):
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
                                vexpand=True)
         self.stack.add_named(Adw.StatusPage(
-            icon_name="folder-download-symbolic", title="Find New Music",
-            description="Search for songs, albums or playlists and download "
-                        "them into your library. A link to an album or "
+            icon_name="system-search-symbolic", title="Find New Music",
+            description="Search for songs, albums or playlists and add "
+                        "them to your library. A link to an album or "
                         "playlist works too."), "start")
         self.stack.add_named(widgets.loading_page(), "loading")
         self.stack.add_named(Adw.StatusPage(
@@ -274,7 +276,7 @@ class FindMusicPage(Adw.NavigationPage):
         link = metube.song_link(query)
         if link:
             # A pasted song or video: MeTube can't list a single video
-            # (/browse), so it shows as the only result, ready to download.
+            # (/browse), so it shows as the only result, ready to add.
             self._query = None
             self._on_results(None, [{"url": link, "title": "Pasted Link",
                                      "subtitle": link}], None)
@@ -311,8 +313,8 @@ class FindMusicPage(Adw.NavigationPage):
         self.stack.set_visible_child_name("results")
 
     def _collection_row(self, result):
-        """An album or playlist: opens its songs; the button downloads all
-        of them."""
+        """An album or playlist: opens its songs, where all of them can be
+        added to the library."""
         title = result["title"]
         row = Adw.ActionRow(title=widgets.escape(title),
                             subtitle=widgets.escape(result.get("subtitle") or ""),
@@ -329,8 +331,8 @@ class FindMusicPage(Adw.NavigationPage):
 
 
 class CollectionPage(Adw.NavigationPage):
-    """The songs of an album or playlist, listed by MeTube: download all
-    of them at once, or single songs."""
+    """The songs of an album or playlist, listed by MeTube: add all of
+    them to the library at once, or single songs."""
 
     def __init__(self, window, result):
         title = result.get("title") or ""
@@ -365,8 +367,8 @@ class CollectionPage(Adw.NavigationPage):
             self.stack.set_visible_child_name("songs")
             return
         url, name, songs = answer
-        # An album page link became the album's playlist: "Download All"
-        # sends that.
+        # An album page link became the album's playlist: "Add All to
+        # Library" sends that.
         self.url = url
         title = self.result.get("title") or name or url
         self.set_title(title)
@@ -387,7 +389,7 @@ class CollectionPage(Adw.NavigationPage):
                          wrap=True, justify=Gtk.Justification.CENTER)
         info.add_css_class("dimmed")
         body.append(info)
-        self.download_all = _pill("Download All")
+        self.download_all = _pill("Add All to Library")
         self.download_all.connect("clicked", self._on_download_all, title, songs)
         body.append(self.download_all)
         box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE,
@@ -407,11 +409,12 @@ class CollectionPage(Adw.NavigationPage):
             for row in self.rows:
                 mark_downloading(row.download)
         download(self.window, button, self.url, title, songs,
-                 label="Downloading", then=started)
+                 label="Adding to Library", then=started)
 
 
 def status_text(item):
-    """"Waiting", "Downloading · 42 %", "Converting", "Done", "Failed: …"."""
+    """"Waiting", "Fetching · 42 %", "Converting", "Done", "Failed: …":
+    MeTube's work on the server, not a download to the phone (#68)."""
     status = item.get("status")
     if status == "finished":
         return "Done"
@@ -419,8 +422,8 @@ def status_text(item):
         return f"Failed: {item.get('msg') or item.get('error') or 'unknown error'}"
     if status == "downloading":
         percent = item.get("percent")
-        return f"Downloading · {int(percent)} %" if percent is not None \
-            else "Downloading"
+        return f"Fetching · {int(percent)} %" if percent is not None \
+            else "Fetching"
     if status == "postprocessing":
         return "Converting"
     if status == "preparing":
@@ -429,16 +432,17 @@ def status_text(item):
 
 
 class DownloadsPage(Adw.NavigationPage):
-    """MeTube's list: running downloads and finished ones."""
+    """Library Requests: MeTube's list of running and finished
+    downloads to the server."""
 
     def __init__(self, window):
-        super().__init__(title="Downloads")
+        super().__init__(title="Library Requests")
         self.window = window
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.stack.add_named(widgets.loading_page(), "loading")
         self.stack.add_named(Adw.StatusPage(
-            icon_name="folder-download-symbolic", title="No Downloads",
-            description="Songs you download appear here"), "empty")
+            icon_name="document-send-symbolic", title="No Library Requests",
+            description="Songs you add to your library appear here"), "empty")
         self.error = Adw.StatusPage(icon_name="network-offline-symbolic",
                                     title="Can't Reach MeTube")
         self.stack.add_named(self.error, "error")
@@ -483,7 +487,7 @@ class DownloadsPage(Adw.NavigationPage):
             return
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
         if running:
-            body.append(widgets.section("Downloading", self._list(running, "queue")))
+            body.append(widgets.section("In Progress", self._list(running, "queue")))
         if done:
             body.append(widgets.section("Done", self._list(done, "done")))
         clamp = Adw.Clamp(child=body, maximum_size=800, margin_top=12,
@@ -504,7 +508,7 @@ class DownloadsPage(Adw.NavigationPage):
             row.set_subtitle_lines(2)
             icon = {"finished": "object-select-symbolic",
                     "error": "dialog-error-symbolic"}.get(
-                item.get("status"), "folder-download-symbolic")
+                item.get("status"), "document-send-symbolic")
             row.add_prefix(Gtk.Image(icon_name=icon))
             if where == "queue":
                 button = _icon_button("process-stop-symbolic", f"Cancel {title}")

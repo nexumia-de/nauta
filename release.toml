@@ -43,7 +43,7 @@ actions = ["app.find-music-for('harbour lights')"]
 
 [[screenshots.shot]]
 name = "find-album"
-caption = "Downloading a whole album, or only some of its songs"
+caption = "Adding a whole album, or only some of its songs, to your library"
 actions = ["app.find-music-for('https://music.youtube.com/browse/MPREb_demoHarbour01')"]
 
 [[screenshots.shot]]

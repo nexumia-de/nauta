@@ -20,6 +20,29 @@ Light and dark follow the system; Preferences → General → Style offers
 Follow System / Light / Dark (`phosh_toolkit.style`). The metainfo
 branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 
+# Words: Download and Add to Library (#68)
+
+One meaning per term and icon (HIG):
+
+- **Download** (`folder-download-symbolic`) means keeping music on
+  this phone for offline listening ([offline](offline.md)): Download,
+  Downloaded, Remove from This Phone, the Downloaded toggle.
+- **Add to Library** (`list-add-symbolic`) means sending a song, album
+  or playlist to MeTube, which saves it on the server for Navidrome
+  ([finding new music](downloads.md)): the row buttons, "Add All to
+  Library", the release page's button; after a tap
+  `object-select-symbolic` / "Adding to Library". MeTube's list is
+  **Library Requests** (`document-send-symbolic`), its running items
+  "In Progress" with "Fetching · 42 %". Toasts: "Adding “…” to your
+  library", "“…” is on the server. Navidrome adds it to your library
+  at its next scan.", "Can't add “…” to your library: …". Preferences
+  → **New Music** (`system-search-symbolic`) holds the MeTube server.
+- Find New Music's empty page and its setup page use
+  `system-search-symbolic`, not the download arrow.
+
+Code names stay (`downloads.py`, `DownloadsPage`, `row.download`):
+MeTube does download, on the server.
+
 # Screens
 
 | Screen | Narrow (≤ 600 sp) | Wide |
@@ -36,10 +59,10 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 | Now Playing | cover, title and artist left-aligned with the star, slider, shuffle / previous / play / next / repeat (active modes in the accent colour), sleep timer note, Next Up with Clear; Lyrics and "⋮" in the header | clamped to 600 px |
 | Lyrics | lines as `title-4`, dimmed; the current line in the accent colour | clamped to 700 px |
 | Add to Playlist | `AdwDialog` (bottom sheet on phones): New Playlist…, the editable playlists | 420×520 |
-| Find New Music | search entry in the header, YouTube Music / YouTube toggle and, for YouTube Music, Songs / Albums / Playlists (linked buttons, the second row in a revealer); songs with a download button, albums and playlists as rows that open their page; Downloads button in the header | clamped to 800 px |
-| Album or playlist | title (`title-2`), details and song count (`dimmed`), "Download All" pill (`suggested-action`), songs with a download button each | clamped to 800 px |
-| Downloads | MeTube's running and finished downloads with cancel / remove | clamped to 800 px |
-| Set Up Downloads | intro, the connection form for MeTube, audio format, Connect | same |
+| Find New Music | search entry in the header, YouTube Music / YouTube toggle and, for YouTube Music, Songs / Albums / Playlists (linked buttons, the second row in a revealer); songs with an Add to Library button, albums and playlists as rows that open their page; Library Requests button in the header | clamped to 800 px |
+| Album or playlist | title (`title-2`), details and song count (`dimmed`), "Add All to Library" pill (`suggested-action`), songs with an Add to Library button each | clamped to 800 px |
+| Library Requests | MeTube's running ("In Progress") and finished downloads to the server with cancel / remove | clamped to 800 px |
+| Set Up MeTube | intro, the connection form for MeTube, audio format, Connect | same |
 
 Every page is pushed onto one `AdwNavigationView`, so the swipe back
 closes it. The player bar sits below the navigation view, outside the

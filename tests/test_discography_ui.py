@@ -136,7 +136,7 @@ def test_download_a_missing_album_through_metube(app, demo, mb_server, metube,
         assert isinstance(release, ReleasePage)
         run_until(lambda: release.stack.get_visible_child_name() == "content")
         release.download_button.emit("clicked")
-        run_until(lambda: any("Downloaded “Saltwater Letters”" in t
+        run_until(lambda: any("“Saltwater Letters” is on the server" in t
                               for t in window.toasts_seen), 20)
         added = [b for m, p, b in metube.requests if p == "add"]
         assert [b["url"] for b in added] == [
