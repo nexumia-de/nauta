@@ -90,7 +90,9 @@ is not sent while the route is offline.
   position slider with elapsed and remaining time, shuffle / previous /
   play / next / repeat, and **Next Up** (`queue_view.py`): the songs
   after the current one with their menu (remove, move up or down) and
-  the swipe that removes, and "Clear". The header has Lyrics and the
+  the swipe that removes, and "Clear", whose toast "Cleared Next Up"
+  offers Undo: the songs come back after the song that plays then
+  (`clear_upcoming` returns them, `play_next` puts them back; #69). The header has Lyrics and the
   song's "⋮" menu with the sleep timer. It is a normal page: swipe back
   closes it.
 - Playback errors show as a toast ("Can't play this song: …").

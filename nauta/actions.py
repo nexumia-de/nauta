@@ -87,9 +87,14 @@ class SongActions:
             if error is not None:
                 self.window.toast(f"Can't save this: {error}")
         liked = self.window.favourites.toggle(kind, item, done)
-        self.window.toast("Added to Liked Songs" if liked and kind == favourites.SONG
-                          else "Liked" if liked
-                          else "Removed from your likes")
+        if liked:
+            self.window.toast("Added to Liked Songs" if kind == favourites.SONG
+                              else "Liked")
+            return
+        # Short enough to fit beside Undo at 360 px.
+        self.window.toast(
+            "Removed from Likes",
+            undo=lambda: self.window.favourites.set_liked(kind, item, True, done))
 
     # --- menus ---------------------------------------------------------
 

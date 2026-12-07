@@ -190,14 +190,17 @@ class Player(GObject.Object):
         self.emit("queue-changed")
 
     def clear_upcoming(self):
-        """Remove every song after the current one."""
-        if self.upcoming:
+        """Remove every song after the current one; returns them (for
+        Undo: play_next puts them back)."""
+        removed = self.upcoming
+        if removed:
             kept = self.queue[:self.index + 1]
             if self._unshuffled is not None:
                 self._unshuffled = [s for s in self._unshuffled
                                     if any(s is k for k in kept)]
             self.queue = kept
             self.emit("queue-changed")
+        return removed
 
     def set_shuffle(self, shuffle):
         """Shuffle the songs after the current one, or put the queue back

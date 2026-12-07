@@ -1,6 +1,6 @@
 """The queue on Now Playing (docs/playback.md): what comes next, with
 each song's menu (remove, move up or down) and the swipe that removes
-it; "Clear" empties what comes next."""
+it; "Clear" empties what comes next, with Undo in its toast."""
 from gi.repository import Gtk, Pango
 
 from nauta import actions, widgets
@@ -20,7 +20,7 @@ class QueueView(Gtk.Box):
         self.clear = Gtk.Button(label="Clear", valign=Gtk.Align.CENTER,
                                 tooltip_text="Remove the songs that come next")
         self.clear.add_css_class("flat")
-        self.clear.connect("clicked", lambda b: player.clear_upcoming())
+        self.clear.connect("clicked", lambda b: self._clear())
         head.append(self.clear)
         self.append(head)
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
@@ -48,6 +48,13 @@ class QueueView(Gtk.Box):
                 song, str(i + 1), covers=self.window.covers, actions=self.actions,
                 index=i))
         self.set_visible(bool(upcoming))
+
+    def _clear(self):
+        removed = self.player.clear_upcoming()
+        if removed:
+            # Undo puts them back after the song that plays then.
+            self.window.toast("Cleared Next Up",
+                              undo=lambda: self.player.play_next(removed))
 
     def _queue_index(self, i):
         return self.player.index + 1 + i
