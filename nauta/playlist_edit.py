@@ -184,12 +184,12 @@ def delete_playlist(window, playlist, done=None):
 
 
 def save_order(window, playlist, songs, done=None):
-    """Save a playlist's songs in a new order."""
+    """Save a playlist's songs in a new order; done() after the answer,
+    also after an error, so a page shows the server's order again."""
     def answer(error, queued):
         if error is not None:
             window.toast(f"Can't save the order: {error}")
-            return
-        if queued:
+        elif queued:
             window.toast(f"Order saved. {LATER}")
         if done:
             done()

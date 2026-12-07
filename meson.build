@@ -66,6 +66,7 @@ python.install_sources(
   'nauta/queue_view.py',
   'nauta/quiet.py',
   'nauta/reader.py',
+  'nauta/reorder.py',
   'nauta/resume.py',
   'nauta/settings.py',
   'nauta/setup.py',

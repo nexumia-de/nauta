@@ -14,6 +14,20 @@ else done; what is left is here. Nothing below has been run by an agent.
 Write the result into the linked doc and tick the box (or delete the
 section) in the same commit.
 
+# Drag to reorder (#72)
+
+On the phone's touchscreen, with the Flatpak from the first release
+with #72, in an own playlist of 15 or more songs and in Next Up:
+
+- [ ] Dragging by the handle (⠿ at the row's start) moves the row and
+  the list scrolls near the top and bottom edge.
+- [ ] A vertical flick elsewhere on a row still scrolls, a right-to-left
+  swipe still runs the row's swipe, a long press still opens the menu.
+- [ ] The playlist's new order is still there after leaving and opening
+  it again.
+
+Result into [library](library.md#reordering-reorderpy).
+
 # Battery and CPU while streaming (#7)
 
 On the phone, screen off, with the Flatpak from the latest release.

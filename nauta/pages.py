@@ -4,8 +4,8 @@ artist.py, Liked Songs in liked.py."""
 from gi.repository import Adw, Gtk, Pango
 from phosh_toolkit.router import CONNECTING, OFFLINE
 
-from nauta import (actions, favourites, offline_button, playlist_edit, text,
-                   widgets)
+from nauta import (actions, favourites, offline_button, playlist_edit, reorder,
+                   text, widgets)
 from nauta.offline_store import ALBUM, PLAYLIST
 
 COVER = 200
@@ -17,6 +17,17 @@ def page(child):
                       margin_bottom=24, margin_start=12, margin_end=12)
     return Gtk.ScrolledWindow(child=clamp, hscrollbar_policy=Gtk.PolicyType.NEVER,
                               vexpand=True)
+
+
+def keep_scroll(scrolled, value):
+    """Scroll a new page body to `value` once its size is known."""
+    adjustment = scrolled.get_vadjustment()
+
+    def changed(adjustment):
+        if adjustment.get_page_size() > 0:
+            adjustment.disconnect(handler)
+            adjustment.set_value(value)
+    handler = adjustment.connect("changed", changed)
 
 
 def label(value, css=(), wrap=True):
@@ -176,9 +187,21 @@ class PlaylistPage(LoadingPage):
         self.playlist = playlist
         # The playlist as the server last answered, without waiting edits.
         self.server_playlist = None
+        self._scroll = 0.0      # where the songs were scrolled to
         # Only the answer to the latest fetch is shown.
         self._fetches = 0
         super().__init__(window, playlist.get("name") or "Playlist")
+
+    def reload(self):
+        """After an edit the songs stay on screen until the new version
+        is there, which keeps the place they were scrolled to."""
+        content = self.stack.get_child_by_name("content")
+        if content is None:
+            super().reload()
+            return
+        self._scroll = content.get_vadjustment().get_value()
+        self._fetch_id += 1
+        self.fetch()
 
     def fetch(self):
         self._fetches += 1
@@ -233,20 +256,30 @@ class PlaylistPage(LoadingPage):
                                window, PLAYLIST, playlist["id"])))
         if songs:
             song_extras = []
+            self.reorder = None
             if self.editable:
                 song_extras = [("Remove from Playlist", self._remove),
+                               ("Move to Top", lambda i: self._move(i, 0)),
                                ("Move Up", lambda i: self._move(i, i - 1)),
-                               ("Move Down", lambda i: self._move(i, i + 1))]
+                               ("Move Down", lambda i: self._move(i, i + 1)),
+                               ("Move to Bottom",
+                                lambda i: self._move(i, len(self.songs) - 1))]
+                self.reorder = reorder.Reorder(self._moved)
+            self.song_actions = actions.SongActions(window, song_extras)
             self.list = widgets.song_list(
-                songs, lambda i: window.player.play(songs, i),
+                songs, lambda i: window.player.play(self.songs, i),
                 covers=window.covers,
-                actions=actions.SongActions(window, song_extras))
+                actions=self.song_actions, reorder=self.reorder)
             body.append(self.list)
         else:
             body.append(Adw.StatusPage(
                 icon_name="view-list-bullet-symbolic", title="No Songs",
                 description="Add songs with “Add to Playlist…” in a song's menu"))
-        return page(body)
+        scrolled = page(body)
+        if self._scroll:
+            keep_scroll(scrolled, self._scroll)
+            self._scroll = 0.0
+        return scrolled
 
     def _deleted(self):
         if self.get_parent() is not None:
@@ -257,10 +290,15 @@ class PlaylistPage(LoadingPage):
                                   self.songs[index])
 
     def _move(self, index, to):
-        if not 0 <= to < len(self.songs):
-            return
+        """The menu's Move Up…: the row moves at once, then it is saved."""
+        self.reorder.move(index, to)
+
+    def _moved(self, index, to):
+        """A row was moved (dragged or from its menu): save the order once;
+        the page then shows the server's order, also after an error."""
         songs = list(self.songs)
         songs.insert(to, songs.pop(index))
+        self.songs = songs
         playlist_edit.save_order(self.window, self.playlist, songs, self.reload)
 
 

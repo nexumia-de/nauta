@@ -46,3 +46,8 @@
 .nauta-lyrics {
   background: none;
 }
+
+/* The song row being dragged by its handle (nauta/reorder.py). */
+.nauta-dragging {
+  background-color: alpha(var(--accent-bg-color), 0.25);
+}

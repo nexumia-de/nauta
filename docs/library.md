@@ -48,8 +48,10 @@ a `GtkPopoverMenu`, built when it opens:
   "Removed from Likes" offers Undo, which likes it again);
 - **Add to Playlist…**: a dialog of the user's editable playlists and
   "New Playlist…";
-- per list: **Remove from Playlist**, **Move Up**, **Move Down** (own
-  playlists), **Remove from Queue**, **Move Up**, **Move Down** (queue);
+- per list: **Remove from Playlist** (own playlists) or **Remove from
+  Queue** (Next Up), then **Move to Top**, **Move Up**, **Move Down**,
+  **Move to Bottom** (both; for the keyboard and screen readers, see
+  [reordering](#reordering-reorderpy));
 - **Song Radio**, **Go to Album**, **Go to Artist**.
 
 Album and playlist pages have the same queue and playlist entries for
@@ -66,6 +68,35 @@ back on every page (phosh-toolkit adaptive rule 9), so Nauta keeps that
 direction free. The gesture takes the drag only when it is mostly
 sideways, so scrolling is unaffected. Not yet tried on the phone's
 touchscreen (#28).
+
+# Reordering (`reorder.py`)
+
+Own playlists and Next Up have a drag handle
+(`list-drag-handle-symbolic`, 44 × 44 px, tooltip "Drag to Move") at
+the start of each row (#72). Dragging by it moves the row: the other
+rows make room as the finger passes them, the dragged row is tinted
+with the accent colour, and within 56 px of the top or bottom edge of
+the scrolled page the list scrolls (faster nearer the edge), so a song
+can travel the whole list in one drag. The order is saved **once**,
+when the finger is lifted: one `createPlaylist` with `playlistId`
+([playlists](#playlists-playlist_editpy)), or one `Player.move` for
+Next Up. A playlist page keeps its songs and scroll position while it
+fetches the saved version; if saving fails, a toast says so ("Can't
+save the order: …") and the page shows the server's order again.
+
+Only the handle starts a drag: its gesture claims the touch at once,
+so the scrolled window, the row's swipe, long press and tap give it
+up, while a drag anywhere else on the row still scrolls or swipes. The
+dragged row itself never leaves the list (its neighbours are moved
+around it), so it keeps its touch; rows move once per frame on the
+list's frame clock, after the last frame's layout, so the place under
+the finger is never read from a stale layout. If Next Up is filled
+again during a drag (the next song starts), the drag ends without a
+move. Menus and swipes act on a row's current place (`row.index`).
+
+The menu's Move to Top / Up / Down / Bottom remain for keyboard and
+screen-reader users; in a playlist the row moves at once and the order
+is saved the same way.
 
 # Likes (`favourites.py`)
 
@@ -130,7 +161,12 @@ Against the demo server, which implements these calls like Navidrome
 delete, discovery, lyrics, album orders) and `tests/test_library_ui.py`
 (menus and their actions, the swipe's thresholds, the album star,
 playlist dialogs, Liked Songs, the artist page, the kept album order).
-Screenshots at 360×720 and 1000×700.
+Screenshots at 360×720 and 1000×700. Reordering (2026-12-07):
+`tests/test_reorder.py`, and real pointer drags (XTest on Xvfb, X11
+backend) in a playlist, to the bottom edge and in Next Up; Broadway
+(the screenshot script) stops sending motion once the pointer leaves
+the pressed widget, so it can't show a drag. Not yet tried on the
+phone's touchscreen ([owner checks](owner-checks.md#drag-to-reorder-72)).
 
 [^nd-pls]: Navidrome core/playlists/playlists.go
 [^nd-ann]: Navidrome server/subsonic/media_annotation.go

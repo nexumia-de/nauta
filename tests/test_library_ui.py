@@ -222,9 +222,12 @@ def test_playlists_new_add_rename_reorder_remove_delete(window, demo):
     page._move(0, 1)
     run_until(lambda: demo._find_playlist(playlist["id"])["entries"][:2]
               == [songs[1]["id"], songs[0]["id"]])
-    # The page shows the new order before a row is removed.
+    # The page shows the new order at once, then the saved version from
+    # the server, before a row is removed.
+    assert [s["id"] for s in page.songs][:2] == [songs[1]["id"], songs[0]["id"]]
     run_until(lambda: page.stack.get_visible_child_name() == "content"
-              and [s["id"] for s in page.songs][:2] == [songs[1]["id"], songs[0]["id"]])
+              and [s["id"] for s in page.server_playlist["entry"]][:2]
+              == [songs[1]["id"], songs[0]["id"]])
     page._remove(1)
     run_until(lambda: demo._find_playlist(playlist["id"])["entries"]
               == [songs[1]["id"], songs[2]["id"]])
