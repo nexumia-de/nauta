@@ -38,8 +38,10 @@ def _menu_button():
     menu = Gio.Menu()
     menu.append("Report a Problem…", "app.report-problem")
     menu.append(f"About {NAME}", "app.about")
-    return Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
-                          tooltip_text="Main Menu", primary=True)
+    button = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
+                            tooltip_text="Main Menu", primary=True)
+    button.update_property([Gtk.AccessibleProperty.LABEL], ["Main Menu"])
+    return button
 
 
 def _offer_home_network(window):
@@ -83,8 +85,11 @@ class SetupPage(Adw.NavigationPage):
         # After a sign-out the addresses stay; a saved local address is
         # checked as well, so it stays in sight then.
         account = window.connection.account
+        self.addresses = [self.form.remote]
         if account.local_url or account.home_networks:
             page.add(self.form.home)
+            # A local address alone is enough to connect (at home).
+            self.addresses.append(self.form.local)
         bar, self.button = _bottom_bar("Connect")
         self.button.connect("clicked", self._on_connect)
         view = Adw.ToolbarView(content=page)
@@ -94,8 +99,9 @@ class SetupPage(Adw.NavigationPage):
         view.add_bottom_bar(bar)
         self.set_child(view)
         self.busy = False
-        self.form.remote.connect("entry-activated", self._on_connect)
-        self.form.remote.connect("changed", lambda *_: self._update())
+        for row in self.addresses:
+            row.connect("entry-activated", self._on_connect)
+            row.connect("changed", lambda *_: self._update())
         self._update()
         self.connect("map", lambda *_: GLib.idle_add(self._unfocus))
 
@@ -108,8 +114,8 @@ class SetupPage(Adw.NavigationPage):
         return GLib.SOURCE_REMOVE
 
     def _update(self):
-        self.button.set_sensitive(not self.busy and bool(
-            self.form.remote.get_text().strip()))
+        self.button.set_sensitive(not self.busy and any(
+            row.get_text().strip() for row in self.addresses))
 
     def _on_connect(self, *_):
         if not self.button.get_sensitive():

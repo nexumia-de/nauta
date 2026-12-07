@@ -142,12 +142,12 @@ them, streams too
   the form's Server group (address, client certificate, proxy login).
   The Home Network group is optional and needs a working remote address,
   so on a first start it is left out; after the sign-in a toast "Add a
-  local address at home?" with Set Up opens Preferences → Connection.
+  local address?" with Set Up opens Preferences → Connection.
   When the account already has a local address or home networks (back on
   setup after a sign-out), the group is shown, because Connect checks
-  that address too. Connect and Sign In sit in the page's bottom bar
-  (above the on-screen keyboard); Connect is off until an address is
-  entered. The header bar's menu has Report a Problem… and About, so
+  that address too; a local address alone is then enough to connect.
+  Connect and Sign In sit in the page's bottom bar (above the on-screen
+  keyboard); Connect is off until an address is entered. The header bar's menu has Report a Problem… and About, so
   someone stuck on setup can still report it; Preferences need an
   account and are not offered. No field has the focus when the page
   opens (GTK would focus the address and open the keyboard).

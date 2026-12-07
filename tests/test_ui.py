@@ -193,10 +193,14 @@ def test_setup_menu_and_saved_home_network(app, demo, monkeypatch):
     assert actions == ["app.report-problem", "app.about"]
     assert all(window.get_application().lookup_action(a.split(".")[1])
                for a in actions)
-    # Enter in an empty address does nothing: Connect is off.
+    # A local address alone is enough (an account used only at home).
     page.form.remote.set_text(" ")
+    assert page.button.get_sensitive()
+    # Enter in an empty address does nothing: Connect is off.
+    page.form.local.set_text("")
     assert not page.button.get_sensitive()
     page.form.remote.emit("entry-activated")
+    page.form.local.emit("entry-activated")
     assert not page.busy
     window.destroy()
 
