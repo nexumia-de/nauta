@@ -90,13 +90,15 @@ class Application(Adw.Application):
             action.connect("activate", callback)
             self.add_action(action)
         # App actions with parameters, so screenshots can open states over
-        # D-Bus (release.toml): show-view(n) for Albums (0), Artists (1)
-        # and Playlists (2); show-album, play-album, download-album and
+        # D-Bus (release.toml): show-view(n) for Albums (0), Artists (1),
+        # Playlists (2) and Search (3); show-album, play-album, download-album and
         # go-offline-with take an album id,
-        # show-artist an artist id; find-music-for searches new music for
-        # a query; show-offline-settings opens Preferences → Offline, with
-        # "list" the list of downloaded music.
+        # show-artist an artist id; search-for searches the library and
+        # find-music-for new music for a query; show-offline-settings
+        # opens Preferences → Offline, with "list" the list of downloaded
+        # music.
         for name, kind, callback in (("show-view", "i", self._on_show_view),
+                                     ("search-for", "s", self._on_search_for),
                                      ("find-music-for", "s", self._on_find_music_for),
                                      ("show-album", "s", self._on_show_album),
                                      ("show-artist", "s", self._on_show_artist),
@@ -112,7 +114,7 @@ class Application(Adw.Application):
         self.set_accels_for_action("app.preferences", ["<Control>comma"])
         self.set_accels_for_action("app.search", ["<Control>f"])
         self.set_accels_for_action("app.find-music", ["<Control>d"])
-        for n in range(3):
+        for n in range(4):
             self.set_accels_for_action(f"app.show-view({n})", [f"<Control>{n + 1}"])
 
     def do_startup(self):
@@ -262,6 +264,10 @@ class Application(Adw.Application):
     def _on_find_music_for(self, action, query):
         if self._window():
             self._window().show_find_music(query.unpack())
+
+    def _on_search_for(self, action, query):
+        if self._window():
+            self._window().show_search(query.unpack())
 
     def _on_search(self, *_):
         if self._window():

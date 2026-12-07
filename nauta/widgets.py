@@ -229,11 +229,19 @@ def nav_row(title, subtitle="", icon=None, covers=None, cover_id=None):
     return row
 
 
-def section(title, child):
+def section(title, child, suffix=None):
+    """A titled block; `suffix` (a button) sits at the title's end."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-    label = Gtk.Label(label=title, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+    label = Gtk.Label(label=title, xalign=0, ellipsize=Pango.EllipsizeMode.END,
+                      hexpand=True)
     label.add_css_class("title-4")
-    box.append(label)
+    if suffix is None:
+        box.append(label)
+    else:
+        head = Gtk.Box(spacing=6)
+        head.append(label)
+        head.append(suffix)
+        box.append(head)
     box.append(child)
     return box
 
