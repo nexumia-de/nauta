@@ -52,62 +52,119 @@
   <screenshots>
     <screenshot type="default">
       <caption>The newest albums of the library</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/albums-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/albums-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>The newest albums of the library</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/albums-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/albums-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/album-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/album-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/album-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/album-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Now playing, with the queue</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/now-playing-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/now-playing-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Now playing, with the queue</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/now-playing-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/now-playing-desktop-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>An artist with popular songs, artist radio and similar artists</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/artist-phone-light.png</image>
+      <caption>An artist with popular songs, artist radio, the discography and similar artists</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/artist-phone-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>An artist with popular songs, artist radio and similar artists</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/artist-desktop-light.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>Lyrics that follow the song</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/lyrics-phone-light.png</image>
+      <caption>An artist with popular songs, artist radio, the discography and similar artists</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/artist-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Lyrics that follow the song</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/lyrics-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/lyrics-phone-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Lyrics that follow the song</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/lyrics-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Finding new music with your own MeTube server</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/find-music-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/find-music-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Finding new music with your own MeTube server</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/find-music-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/find-music-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Downloading a whole album, or only some of its songs</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/find-album-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/find-album-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Downloading a whole album, or only some of its songs</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.4.0/find-album-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/find-album-desktop-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>An album kept on the phone for offline listening</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/downloaded-album-phone-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>An album kept on the phone for offline listening</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/downloaded-album-desktop-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Offline Mode: only the music kept on the phone, and no network used</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/offline-phone-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Offline Mode: only the music kept on the phone, and no network used</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/offline-desktop-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Download quality, networks, space limit and storage</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/offline-settings-phone-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Download quality, networks, space limit and storage</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/offline-settings-desktop-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Smart Downloads: what you play most, kept on the phone by itself</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/smart-downloads-phone-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Smart Downloads: what you play most, kept on the phone by itself</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/smart-downloads-desktop-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>What is on the phone, and what each album frees</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/downloaded-music-phone-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>What is on the phone, and what each album frees</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.5.0/downloaded-music-desktop-light.png</image>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.5.0" date="2026-12-07">
+      <description>
+        <ul>
+          <li>The artist page shows the whole discography, albums and singles and EPs, marking what is in your library; singles play the song from the album you have, and missing releases can be downloaded.</li>
+          <li>Download settings in Preferences → Offline: a download quality (original or Opus), downloads over mobile data or only at home, a space limit, the space downloads take, and Remove All Downloads, with a list of downloaded music.</li>
+          <li>Download albums, playlists and Liked Songs to the phone with the new Download button on their pages; downloaded songs are marked, play from the phone, and playlists and likes are kept up to date.</li>
+          <li>Offline Mode and a Downloaded filter: switch Offline Mode on (main menu or Preferences) to use no network at all and play only the music downloaded to the phone, or turn on Downloaded in the library, search and Liked Songs to see only what is on it; without a connection the app does the same by itself and says so in a banner.</li>
+          <li>Plays, likes and playlist edits you make without a connection are kept and sent to the server when it can be reached again.</li>
+          <li>Smart Downloads keep the music you play recently and often on the phone by themselves, shown as an automatic playlist, and make room for your own downloads when space runs out.</li>
+          <li>Downloads no longer stand still while the phone is too busy to draw smoothly.</li>
+          <li>Tapping an artist under "Fans Also Like" now opens that artist, and albums, Now Playing and other pages open even when the same kind of page is already open below.</li>
+          <li>After a revoked API key, the message says the API key was refused, not the password, and fits on a phone screen.</li>
+          <li>Downloads set to Wi-Fi only no longer run over mobile data on phones whose network service did not mark mobile data as metered.</li>
+          <li>A client certificate file that cannot be read now asks you to export it again, and the reason is shown in full on narrow screens.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-11-23">
       <description>
         <ul>
