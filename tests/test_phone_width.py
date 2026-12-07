@@ -28,6 +28,13 @@ def min_width(widget):
     return widget.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
 
 
+def title_label(header):
+    child = header.get_first_child()
+    while not (isinstance(child, Gtk.Label) and child.has_css_class("title-2")):
+        child = child.get_next_sibling()
+    return child
+
+
 def loaded(window):
     page = visible(window)
     run_until(lambda: page.stack.get_visible_child_name() == "content")
@@ -46,6 +53,7 @@ def test_album_page_fits_with_long_labels(window):
     for button in (page.header.play_button, page.header.shuffle_button):
         button.get_child().set_label(LONG)
     page.set_title(LONG * 3)
+    title_label(page.header).set_label(LONG.replace(" ", "") * 3)
     assert min_width(page) <= PHONE
 
 
