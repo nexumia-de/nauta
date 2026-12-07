@@ -94,6 +94,11 @@ def test_playlist_edits_join_and_apply(tmp_path):
     assert len(box.entries) == 2 and box.entries[1]["base"] is None
     # A song that is not where the edit expects it is found by its id.
     assert apply({"op": "remove", "index": 0, "song": "c"}, "", songs)[1] == songs[:2]
+    # Undo of a removal puts the song back at its index, or at the end.
+    assert apply({"op": "insert", "index": 1, "song": {"id": "x"}}, "",
+                 songs)[1] == [songs[0], {"id": "x"}] + songs[1:]
+    assert apply({"op": "insert", "index": 9, "song": {"id": "x"}}, "",
+                 songs)[1] == songs + [{"id": "x"}]
 
 
 def test_newer_compares_times_not_text():
@@ -383,6 +388,34 @@ def test_playlist_edits_made_offline_are_sent_in_order(conn, sender, demo):
     server = demo._find_playlist(PLAYLIST_ID)
     assert server["entries"] == [extra["id"]] + start[1:] and server["name"] == "Offline Mix"
     assert sender.problems == []
+
+
+def test_an_undone_removal_keeps_what_changed_meanwhile(conn, sender, demo):
+    before = playlist(demo)
+    start = [e["id"] for e in before["entry"]]
+    song = before["entry"][1]
+    answers = []
+    sender.edit_playlist(before, {"op": "remove", "index": 1, "song": song["id"]},
+                         lambda *a: answers.append(a))
+    run_until(lambda: answers, 10)
+    # Kept while offline; the server's playlist changes meanwhile.
+    go_offline(conn)
+    sender.edit_playlist({**before, "changed": None},
+                         {"op": "insert", "index": 1, "song": song},
+                         lambda *a: answers.append(a))
+    assert answers[-1] == (None, True)
+    conn.api.update_playlist(PLAYLIST_ID, remove=[0])
+    go_online(conn)
+    run_until(lambda: not sender.outbox.entries, 10)
+    assert demo._find_playlist(PLAYLIST_ID)["entries"] == \
+        [start[2], song["id"]] + start[3:]
+    assert sender.problems == []
+    # Sent at once when the server answers.
+    sender.edit_playlist(before, {"op": "insert", "index": 0, "song": {"id": start[0]}},
+                         lambda *a: answers.append(a))
+    run_until(lambda: len(answers) == 3, 10)
+    assert answers[-1] == (None, False)
+    assert demo._find_playlist(PLAYLIST_ID)["entries"][:2] == [start[0], start[2]]
 
 
 def test_a_playlist_changed_on_the_server_wins(conn, sender, demo):

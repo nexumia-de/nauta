@@ -282,8 +282,14 @@ class Window(Adw.ApplicationWindow):
 
     # --- events --------------------------------------------------------
 
-    def toast(self, message):
-        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(message)))
+    def toast(self, message, undo=None):
+        """Show a toast; with `undo` it offers Undo, which calls undo()."""
+        toast = Adw.Toast(title=GLib.markup_escape_text(message))
+        if undo is not None:
+            toast.set_button_label("Undo")
+            toast.connect("button-clicked", lambda t: undo())
+        self.toasts.add_toast(toast)
+        return toast
 
     def _set_wide(self, wide):
         self._wide = wide

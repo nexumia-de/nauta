@@ -21,11 +21,19 @@ FIRST_RETRY, LONGEST_RETRY = 30, 15 * 60
 CONFLICT = "conflict"
 
 
-def send_op(api, playlist_id, op):
+def send_op(api, playlist_id, op, songs=None):
+    """One edit; `songs` are the server's songs now, when already read."""
     if op["op"] == "add":
         api.update_playlist(playlist_id, add=[s["id"] for s in op["songs"]])
     elif op["op"] == "remove":
         api.update_playlist(playlist_id, remove=[op["index"]])
+    elif op["op"] == "insert":
+        # updatePlaylist only adds at the end: save the whole list with
+        # the song back in its place, read from the server just before.
+        if songs is None:
+            songs = api.playlist(playlist_id).get("entry") or []
+        api.set_playlist_songs(
+            playlist_id, [s.get("id") for s in apply(op, "", songs)[1]])
     elif op["op"] == "order":
         api.set_playlist_songs(playlist_id, op["songs"])
     elif op["op"] == "rename":
@@ -45,12 +53,13 @@ def send_playlist(api, entry, progress):
     # indexes of kept removals.
     songs = None
     for op in entry["ops"][len(progress):]:
-        if op["op"] == "remove":
+        if op["op"] in ("remove", "insert"):
             if songs is None:
                 songs = (server or api.playlist(entry["playlist"])).get("entry") or []
-            op = removal(songs, op)
+            if op["op"] == "remove":
+                op = removal(songs, op)
         if op is not None:
-            send_op(api, entry["playlist"], op)
+            send_op(api, entry["playlist"], op, songs)
             if songs is not None:
                 songs = apply(op, "", songs)[1]
         progress.append(op)

@@ -25,7 +25,7 @@ reached), these are kept in a file and sent when the route is back
 |---|---|---|
 | A song that counted as played (half of it or four minutes, [playback](playback.md#scrobbling)) | the song and the time it counted, in ms | `scrobble` with `submission=true`, `id` and `time` repeated, up to 50 plays per request |
 | A like or unlike of a song, album or artist | the item and the last action | `star` / `unstar`; an earlier action on the same item that was not sent yet is dropped |
-| An edit of an own playlist: add, remove, new order, rename | the edit, with the playlist's `changed` time the user saw | `updatePlaylist` (add, remove by index, rename) or `createPlaylist` with `playlistId` (new order) |
+| An edit of an own playlist: add, remove, put back (Undo of a removal), new order, rename | the edit, with the playlist's `changed` time the user saw (none for put back) | `updatePlaylist` (add, remove by index, rename) or `createPlaylist` with `playlistId` (new order; put back: the server's songs read just before, with the song at its index) |
 | A new playlist | its name and songs | `createPlaylist` |
 
 "Now playing" (`submission=false`) is never kept: it is not sent while

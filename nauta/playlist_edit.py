@@ -198,14 +198,32 @@ def save_order(window, playlist, songs, done=None):
 
 
 def remove_song(window, playlist, index, song, done=None):
-    """Take the song at `index` out of a playlist."""
+    """Take the song at `index` out of a playlist; the toast's Undo puts
+    it back there."""
     def answer(error, queued):
         if error is not None:
             window.toast(f"Can't remove the song: {error}")
             return
-        window.toast(f"Removed “{song.get('title')}”" + (f". {LATER}" if queued else ""))
+        window.toast(f"Removed “{song.get('title')}”" + (f". {LATER}" if queued else ""),
+                     undo=lambda: insert_song(window, playlist, index, song))
         window.playlists_changed()
         if done:
             done()
     window.sender.edit_playlist(
         playlist, {"op": "remove", "index": index, "song": song["id"]}, answer)
+
+
+def insert_song(window, playlist, index, song):
+    """Put a removed song back at `index`. Sent as the server's list with
+    the song in it, so it needs no conflict check (no `changed`): edits
+    made meanwhile stay."""
+    def answer(error, queued):
+        if error is not None:
+            window.toast(f"Can't put the song back: {error}")
+            return
+        if queued:
+            window.toast(f"Put back. {LATER}")
+        window.playlists_changed()
+    window.sender.edit_playlist(
+        {**playlist, "changed": None},
+        {"op": "insert", "index": index, "song": song}, answer)

@@ -50,7 +50,8 @@ class Outbox:
     - playlist: `playlist`, `name`, `base` (the playlist's `changed` time
       when the first edit was made; None when it need not be checked) and
       `ops`, each {"op": "add", "songs": [song dicts]}, {"op": "remove",
-      "index", "song"}, {"op": "order", "songs": [ids]} or {"op":
+      "index", "song"}, {"op": "insert", "index", "song": song dict}
+      (Undo of a removal), {"op": "order", "songs": [ids]} or {"op":
       "rename", "name"}
     - create: `name`, `songs` (song dicts)
 
@@ -238,6 +239,9 @@ def apply(op, name, songs):
         if op is not None:
             songs = songs[:op["index"]] + songs[op["index"] + 1:]
         return name, songs
+    if op["op"] == "insert":
+        index = min(max(op["index"], 0), len(songs))
+        return name, songs[:index] + [op["song"]] + songs[index:]
     if op["op"] == "order":
         by_id = {s.get("id"): s for s in songs}
         return name, [by_id[i] for i in op["songs"] if i in by_id]

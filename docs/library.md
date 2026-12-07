@@ -44,7 +44,8 @@ a `GtkPopoverMenu`, built when it opens:
 
 - **Play Next** (inserted after the current song) and **Add to Queue**
   (at the end), each with a toast;
-- **Add to Liked Songs** / **Remove from Liked Songs**;
+- **Add to Liked Songs** / **Remove from Liked Songs** (the toast
+  "Removed from Liked Songs" offers Undo, which likes it again);
 - **Add to Playlist…**: a dialog of the user's editable playlists and
   "New Playlist…";
 - per list: **Remove from Playlist**, **Move Up**, **Move Down** (own
@@ -71,6 +72,8 @@ touchscreen (#28).
 Navidrome's "starred" songs, albums and artists[^nd-ann]. Nauta loads
 the ids once with `getStarred2` after sign-in and keeps them current;
 a change shows at once ("changed") and is undone if the server refuses.
+Unliking (the star or the song menu) acts at once; its toast offers
+Undo, which likes the item again (GNOME HIG: undo, not confirm; #69).
 The star sits on album and artist pages and on Now Playing.
 **Liked Songs** is the first row of the Playlists view: liked songs
 with Play and Shuffle, then liked albums and artists. It reloads after
@@ -81,7 +84,11 @@ the old list.
 
 - New: `createPlaylist` with `name` and `songId`s.
 - Add: `updatePlaylist` `songIdToAdd` (at the end).
-- Remove: `updatePlaylist` `songIndexToRemove` (0-based)[^nd-pls].
+- Remove: `updatePlaylist` `songIndexToRemove` (0-based)[^nd-pls]. The
+  toast "Removed “…”" offers Undo (#69): an `insert` edit that reads the
+  server's songs, puts the song back at its old index and saves the list
+  like a new order, so edits made meanwhile stay and it needs no conflict
+  check ([outbox](outbox.md)). `updatePlaylist` can only add at the end.
 - Rename: `updatePlaylist` `name`.
 - New order: `createPlaylist` with `playlistId` and all `songId`s, which
   **replaces** the songs[^nd-pls]; the Subsonic API has no move.
