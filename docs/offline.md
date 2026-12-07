@@ -105,6 +105,12 @@ The engine is `phosh_toolkit`'s `Downloader`
 time, saved queue, resume with `Range`, retry with backoff, room check.
 It never sees an address or credentials: `offline_fetch.Source.open`
 makes the request through the account's connection.
+Every hand-off from a worker thread to the main loop (the engine's
+`notify`, the burst of `changed`, the streaming `problem`, the format
+probe, a call refused in Offline Mode) uses
+`GLib.idle_add(…, priority=GLib.PRIORITY_DEFAULT)`: at the default idle
+priority it never runs while slow frames keep the window redrawing (a
+spinner on a busy phone), #98.
 
 # Download settings (#55)
 

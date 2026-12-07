@@ -74,6 +74,23 @@ def test_an_album_is_downloaded_whole(manager, conn, demo):
     assert not list(manager.root.rglob("*.part*"))
 
 
+def test_downloads_finish_while_frames_are_slow(manager, conn, slow_frames):
+    # The engine's workers hand each change over at default priority; as
+    # idle sources they never ran while a window kept redrawing (#98).
+    changes = []
+    manager.connect("changed", lambda m: changes.append(True))
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    run_until(finished(manager, ALBUM, ALBUM_ID), 30)
+    assert changes
+
+
+def test_the_streaming_notice_arrives_while_frames_are_slow(manager, slow_frames):
+    problems = []
+    manager.connect("problem", lambda m, text: problems.append(text))
+    manager._on_streaming()
+    run_until(lambda: problems, 3)
+
+
 def test_credentials_stay_in_the_request_body(manager, conn, demo):
     manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
     run_until(finished(manager, ALBUM, ALBUM_ID), 30)

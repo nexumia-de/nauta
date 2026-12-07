@@ -57,7 +57,8 @@ class Quiet:
         if not self.quiet:
             return False
         error = refusal()
-        GLib.idle_add(lambda: (done(None, error), GLib.SOURCE_REMOVE)[1])
+        GLib.idle_add(lambda: (done(None, error), GLib.SOURCE_REMOVE)[1],
+                      priority=GLib.PRIORITY_DEFAULT)
         return True
 
     def resolve(self, done=None):
