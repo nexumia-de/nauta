@@ -41,8 +41,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         modes = [value for value, _ in loudness.MODES]
         self.loudness_row = Adw.ComboRow(
             title="Volume Normalisation",
-            subtitle="Uses the songs' ReplayGain tags; takes effect with the "
-                     "next song",
+            subtitle="Uses ReplayGain tags",
             model=Gtk.StringList.new([name for _, name in loudness.MODES]))
         self.loudness_row.set_selected(modes.index(account.replay_gain)
                                        if account.replay_gain in modes else 0)

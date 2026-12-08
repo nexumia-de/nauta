@@ -38,8 +38,9 @@ beginning). Signing out clears the queue and so the file.
 # Volume normalisation (`loudness.py`)
 
 GStreamer's `rgvolume` as playbin's audio filter reads the ReplayGain
-tags in the stream: Off, per song (default) or per album, in
-Preferences → Playback; songs without tags play 6 dB lower, and the
+tags in the stream: Off, Per Song (default) or Per Album, in
+Preferences → Playback (short names, so the choice is not cut at 360 px,
+#73); songs without tags play 6 dB lower, and the
 headroom is 0 dB, so tagged loud songs are not clipped. It takes effect
 with the next song. Whether Navidrome keeps the tags in converted
 streams is not checked yet.
@@ -93,7 +94,9 @@ is not sent while the route is offline.
   [reordering](library.md#reordering-reorderpy)) and the swipe that
   removes, and "Clear", whose toast "Cleared Next Up"
   offers Undo: the songs come back after the song that plays then
-  (`clear_upcoming` returns them, `play_next` puts them back; #69). The header has Lyrics and the
+  (`clear_upcoming` returns them, `play_next` puts them back; #69). From
+  900 sp wide (a desktop window) Next Up is a column of its own beside
+  the player, so it starts at the top (#73). The header has Lyrics and the
   song's "⋮" menu with the sleep timer. It is a normal page: swipe back
   closes it.
 - Playback errors show as a toast ("Can't play this song: …").

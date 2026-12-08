@@ -202,7 +202,7 @@ class PlaylistsView(View):
                 smart_page.subtitle(len(window.offline.smart.songs()))))
             top.append(smart)
             self.smart_row = smart
-        new = widgets.nav_row("New Playlist", icon="list-add-symbolic")
+        new = widgets.button_row("New Playlist…", "list-add-symbolic")
         new.connect("activated", lambda r: playlist_edit.new_playlist(
             window, done=window.show_playlist))
         top.append(new)

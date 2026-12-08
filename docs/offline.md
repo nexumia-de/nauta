@@ -301,7 +301,7 @@ Offline Mode too.
   at the first downloaded song; a play with none downloaded says so
   ("None of these songs is downloaded").
 - **Not available offline**: Find New Music (the menu item and the
-  button of an empty search are off), Song Radio and the album's Radio
+  button of an empty search are off), Song Radio and Album Radio
   (menu items off), the artist page's Artist Radio, Popular and Fans Also
   Like (rows with the tooltip "Not available offline"). A GTK menu item
   has no tooltip: it is only greyed. The Download button says "Go online to

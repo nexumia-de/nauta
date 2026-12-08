@@ -52,10 +52,12 @@ a `GtkPopoverMenu`, built when it opens:
   Queue** (Next Up), then **Move to Top**, **Move Up**, **Move Down**,
   **Move to Bottom** (both; for the keyboard and screen readers, see
   [reordering](#reordering-reorderpy));
-- **Song Radio**, **Go to Album**, **Go to Artist**.
+- **Song Radio**, **Go to Album**, **Go to Artist**; on an album page
+  without Go to Album for that album, on an artist page without Go to
+  Artist for that artist (`SongActions(album_id=…, artist_id=…)`, #73).
 
 Album and playlist pages have the same queue and playlist entries for
-all their songs in a "⋮" next to Play and Shuffle; albums also Radio
+all their songs in a "⋮" next to Play and Shuffle; albums also Album Radio
 and Go to Artist, own playlists Rename… and Delete Playlist….
 
 # Swipe (`swipe.py`)
@@ -149,8 +151,8 @@ random albums.
 
 # Radio and discovery (`artist.py`, `actions.py`)
 
-- **Song Radio**: the song, then `getSimilarSongs2` for it; **Radio**
-  of an album and **Artist Radio** play `getSimilarSongs2` for the album
+- **Song Radio**: the song, then `getSimilarSongs2` for it; **Album
+  Radio** and **Artist Radio** play `getSimilarSongs2` for the album
   or artist id.
 - Artist page: **Popular** (`getTopSongs` with the artist's name, 5
   songs), **Discography** ([artist discography](discography.md)) and

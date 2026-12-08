@@ -12,7 +12,7 @@ if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
     pytest.skip("needs a display", allow_module_level=True)
 
 from test_library_ui import open_album, window  # noqa: E402,F401
-from gi.repository import Gtk  # noqa: E402  (version set there)
+from gi.repository import Graphene, Gtk  # noqa: E402  (version set there)
 
 pytestmark = pytest.mark.usefixtures("quiet")
 
@@ -29,8 +29,18 @@ def ids(songs):
     return [s["id"] for s in songs]
 
 
+def laid_out(listbox):
+    """The rows' places match their order: no move waits for a layout."""
+    tops = [r.compute_point(listbox, Graphene.Point())[1].y
+            for r in rows(listbox)]
+    return tops == sorted(tops) and len(set(tops)) == len(tops)
+
+
 def finger_on(reorder, row):
-    """Put the finger on the middle of `row`."""
+    """Put the finger on the middle of `row`. Rows just moved (a step or
+    a cancelled drag) keep their old places until the next layout, so
+    wait for it: else the finger lands on another row."""
+    run_until(lambda: laid_out(row.get_parent()))
     reorder.point(row, 10, row.get_height() / 2)
 
 

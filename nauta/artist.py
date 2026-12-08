@@ -82,9 +82,11 @@ class ArtistPage(LoadingPage):
         if offline:
             body.append(widgets.section("Popular", unavailable("Popular Songs")))
         elif top:
-            body.append(widgets.section("Popular", widgets.song_list(
+            self.top_actions = actions.SongActions(window, artist_id=artist.get("id"))
+            self.top_list = widgets.song_list(
                 top, lambda i: window.player.play(top, i), covers=window.covers,
-                actions=actions.SongActions(window))))
+                actions=self.top_actions, artist=artist.get("name"))
+            body.append(widgets.section("Popular", self.top_list))
         # The library albums, replaced by the whole discography once
         # MusicBrainz answers (docs/discography.md).
         self.discography = DiscographySection(window, artist, albums)

@@ -71,6 +71,8 @@ def test_song_menu_queue_like_and_go_to(window, demo):
     songs = page.album["song"]
     first = page.list.get_row_at_index(0)
     assert first.more.get_tooltip_text() == "More"   # "⋮" on every row
+    # The album's own artist is not repeated under every song (#73).
+    assert not first.title_label.get_next_sibling().get_visible()
     page.list.emit("row-activated", first)
     run_until(lambda: window.player.song is not None)
 
@@ -92,6 +94,9 @@ def test_song_menu_queue_like_and_go_to(window, demo):
     menu, group = window_actions(window).song_menu(song, 5)
     texts = all_labels(menu)
     assert "Remove from Liked Songs" in texts and "Go to Artist" in texts
+    # On its album's page the menu does not offer that page (#73).
+    assert "Go to Album" in texts
+    assert "Go to Album" not in all_labels(page.song_actions.song_menu(song, 5)[0])
     activate(group, "like")
     run_until(lambda: song["id"] not in demo.starred)
     assert window.toasts_seen[-1] == "Removed from Likes"
@@ -101,6 +106,27 @@ def test_song_menu_queue_like_and_go_to(window, demo):
     activate(group, "artist")
     from nauta.artist import ArtistPage
     assert isinstance(visible(window), ArtistPage)
+
+
+def test_album_artist_shows_it_opens_the_artist(window):
+    """A chevron and the accent colour, not only a flat button that looks
+    like a heading (#73)."""
+    from nauta.artist import ArtistPage
+    page = open_album(window)
+    link = page.header.get_first_child().get_next_sibling().get_next_sibling()
+    label = link.get_child().get_first_child()
+    assert label.get_label() == "Harbour Lights" and label.has_css_class("accent")
+    assert label.get_next_sibling().get_icon_name() == "go-next-symbolic"
+    link.emit("clicked")
+    assert isinstance(visible(window), ArtistPage)
+
+
+def test_new_playlist_asks_and_has_no_chevron(window):
+    window.show_view(2)
+    playlists = window.main.views["playlists"]
+    run_until(lambda: playlists.get_visible_child_name() == "content")
+    row = playlists.top.get_last_child()
+    assert row.get_title() == "New Playlist…"
 
 
 def window_actions(window):
@@ -156,7 +182,7 @@ def test_album_like_and_collection_menu(window, demo):
     from nauta.actions import collection_menu
     from nauta.favourites import ALBUM as KIND
     menu, group = collection_menu(window, page.album["song"], KIND, page.album)
-    assert {"Play Next", "Add to Queue", "Add to Playlist…", "Radio",
+    assert {"Play Next", "Add to Queue", "Add to Playlist…", "Album Radio",
             "Go to Artist"} <= set(all_labels(menu))
     activate(group, "add-to-queue")
     assert len(window.player.queue) == len(page.album["song"])
@@ -330,6 +356,12 @@ def test_artist_page_popular_radio_and_similar(window):
     assert isinstance(page, ArtistPage)
     run_until(lambda: page.stack.get_visible_child_name() == "content")
     assert len(page.top) == 5
+    # Popular songs name only their album, and their menu does not offer
+    # this artist again (#73).
+    row = page.top_list.get_row_at_index(0)
+    assert row.title_label.get_next_sibling().get_label() == page.top[0]["album"]
+    texts = all_labels(page.top_actions.song_menu(page.top[0], 0)[0])
+    assert "Go to Album" in texts and "Go to Artist" not in texts
     assert [a["name"] for a in page.similar] == ["The Copper Gulls", "Juniper Vale"]
     page.radio.emit("clicked")
     run_until(lambda: window.player.song is not None)

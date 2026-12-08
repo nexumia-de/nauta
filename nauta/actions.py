@@ -61,10 +61,14 @@ class SongActions:
     """The menu and swipe of song rows in one list. `extras` are
     (label, callback(index)) for this list only (Remove from Playlist,
     Move Up…). `swipe` replaces the swipe's action: (icon, label,
-    callback(song, index))."""
+    callback(song, index)). `album_id` and `artist_id` are the album or
+    artist of the page the list is on: the menu leaves out Go to Album or
+    Go to Artist for them (#73)."""
 
-    def __init__(self, window, extras=(), swipe=None, show_queue=True):
+    def __init__(self, window, extras=(), swipe=None, show_queue=True,
+                 album_id=None, artist_id=None):
         self.window = window
+        self.album_id, self.artist_id = album_id, artist_id
         self.extras = list(extras)
         self.swipe = swipe or ("list-add-symbolic", "Add to Queue",
                                lambda song, index: self.add_to_queue([song]))
@@ -125,11 +129,11 @@ class SongActions:
         go.append("Song Radio", "item.radio")
         actions["radio"] = lambda: start_radio(window, song["id"], song)
         needs_server = ["radio"]
-        if song.get("albumId"):
+        if song.get("albumId") and song["albumId"] != self.album_id:
             go.append("Go to Album", "item.album")
             actions["album"] = lambda: window.show_album(
                 {"id": song["albumId"], "name": song.get("album")})
-        if song.get("artistId"):
+        if song.get("artistId") and song["artistId"] != self.artist_id:
             go.append("Go to Artist", "item.artist")
             actions["artist"] = lambda: window.show_artist(
                 {"id": song["artistId"], "name": song.get("artist")})
@@ -159,7 +163,7 @@ def collection_menu(window, songs, kind=None, item=None, extras=()):
     mine.append("Add to Playlist…", "item.add-to-playlist")
     actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(window, songs)
     if item is not None and kind == favourites.ALBUM:
-        mine.append("Radio", "item.radio")
+        mine.append("Album Radio", "item.radio")
         actions["radio"] = lambda: start_radio(window, item["id"])
     for n, (label, callback) in enumerate(extras):
         mine.append(label, f"item.extra-{n}")

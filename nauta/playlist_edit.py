@@ -53,9 +53,7 @@ def choose_playlist(window, songs):
             return
         box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         box.add_css_class("boxed-list")
-        new = Adw.ButtonRow(title="New Playlist…", start_icon_name="list-add-symbolic") \
-            if hasattr(Adw, "ButtonRow") else widgets.nav_row("New Playlist…",
-                                                              icon="list-add-symbolic")
+        new = widgets.button_row("New Playlist…", "list-add-symbolic")
         new.connect("activated", lambda r: (dialog.close(),
                                             new_playlist(window, songs)))
         box.append(new)
