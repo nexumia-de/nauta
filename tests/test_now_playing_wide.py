@@ -48,3 +48,22 @@ def descendants(widget):
         yield child
         yield from descendants(child)
         child = child.get_next_sibling()
+
+
+def test_player_takes_the_whole_width_when_nothing_comes_next(window):
+    """With an empty Next Up the column beside the player is hidden, so
+    the player is not pushed into the left half of a wide window."""
+    page = open_album(window)
+    window.player.play(page.album["song"], len(page.album["song"]) - 1)
+    window.show_now_playing()
+    playing = visible(window)
+    window.set_default_size(1000, 700)
+    window.present()
+    run_until(lambda: playing.wide)
+    assert not playing.queue.get_visible()
+    assert not playing.side.get_visible()
+    # A song added to Next Up opens the column; clearing closes it again.
+    window.player.play_next([page.album["song"][0]])
+    run_until(lambda: playing.side.get_visible())
+    window.player.clear_upcoming()
+    run_until(lambda: not playing.side.get_visible())

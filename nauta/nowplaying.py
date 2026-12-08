@@ -118,6 +118,9 @@ class NowPlayingPage(Adw.NavigationPage):
         wide.connect("unapply", lambda *_: self._set_wide(False))
         layout.add_breakpoint(wide)
         self.wide = False
+        # An empty Next Up hides itself; its column goes too, so the player
+        # is not pushed into the left half.
+        self.queue.connect("notify::visible", lambda *_: self._show_side())
         view = Adw.ToolbarView(content=layout)
         header = Adw.HeaderBar()
         self.lyrics = _button("format-justify-left-symbolic", "Lyrics",
@@ -157,9 +160,12 @@ class NowPlayingPage(Adw.NavigationPage):
         self.queue.get_parent().remove(self.queue)
         (self.side_box if wide else self.body).append(self.queue)
         self.queue.set_margin_top(0 if wide else 24)
-        self.side.set_visible(wide)
+        self._show_side()
         # Wide, the player is centred in the window's height.
         self.clamp.set_valign(Gtk.Align.CENTER if wide else Gtk.Align.FILL)
+
+    def _show_side(self):
+        self.side.set_visible(self.wide and self.queue.get_visible())
 
     # --- the song -------------------------------------------------------
 
