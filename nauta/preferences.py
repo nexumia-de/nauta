@@ -59,7 +59,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
         self.connection_page = connection_page = Adw.PreferencesPage(
             title="Connection", icon_name="network-server-symbolic")
-        self.form = connection_form(window, account, toast=self.toast)
+        self.form = connection_form(window, account)
         for group in self.form.groups:
             connection_page.add(group)
         actions = Adw.PreferencesGroup()
@@ -131,8 +131,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
                         "songs with your own MeTube server.")
         options.add(format_row(dl.account, self._on_format))
         page.add(options)
-        self.download_form = download_form(self.window, dl.account,
-                                           toast=self.toast)
+        self.download_form = download_form(self.window, dl.account)
         for group in self.download_form.groups:
             page.add(group)
         actions = Adw.PreferencesGroup()

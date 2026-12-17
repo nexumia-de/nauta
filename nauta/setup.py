@@ -5,12 +5,13 @@ preferences. Its home network group is optional: on a first start it is
 left out and offered after the sign-in (#71)."""
 from gi.repository import Adw, Gio, GLib, Gtk
 from phosh_toolkit.connection_form import ConnectionForm, describe_error
+from phosh_toolkit.form_message import FormMessage
 from phosh_toolkit.http import AUTH
 
 from nauta import NAME, USER_AGENT, connection, settings
 
 
-def connection_form(window, account, toast=None):
+def connection_form(window, account):
     return ConnectionForm(
         window, account, settings.certificates(), connection.probe_with,
         USER_AGENT,
@@ -18,7 +19,7 @@ def connection_form(window, account, toast=None):
         home_description="On these Wi-Fi networks Jukebox talks to the server "
                          "directly. The local address is used only on the "
                          "networks listed here.",
-        toast=toast, proxy_basic=True)
+        proxy_basic=True)
 
 
 def _bottom_bar(label):
@@ -163,6 +164,11 @@ class SignInPage(Adw.NavigationPage):
         group.add(self.password)
         group.add(self.use_key)
         page.add(group)
+        # The reason a sign-in failed, wrapped under the group (a toast is
+        # cut off at 360 px and goes away while the person retypes).
+        self.message = FormMessage(group)
+        for row in (self.user, self.password):
+            row.connect("changed", lambda *_: self.message.clear())
         self._on_use_key()
         bar, self.button = _bottom_bar("Sign In")
         self.button.connect("clicked", self._on_sign_in)
@@ -181,6 +187,7 @@ class SignInPage(Adw.NavigationPage):
     def _on_use_key(self, *_):
         self.password.set_title("API Key" if self.use_key.get_active() else "Password")
         self.password.remove_css_class("error")
+        self.message.clear()
 
     def _on_sign_in(self, *_):
         user = self.user.get_text().strip()
@@ -194,11 +201,11 @@ class SignInPage(Adw.NavigationPage):
         def done(info, error):
             self.button.set_sensitive(True)
             if error is not None:
-                self.password.add_css_class("error")
                 if auth == connection.API_KEY and getattr(error, "kind", None) == AUTH:
-                    self.window.toast("Wrong API key")
+                    text = "Wrong API key"
                 else:
-                    self.window.toast(describe_error(error))
+                    text = describe_error(error)
+                self.message.show(text, self.password)
                 return
             self.form.apply(conn.account)
             conn.save()
