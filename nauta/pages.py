@@ -107,7 +107,7 @@ def header(window, cover_id, title, subtitle_widget, details, songs,
     if subtitle_widget is not None:
         box.append(subtitle_widget)
     if details:
-        box.append(label(details, ("caption", "dimmed", "dim-label")))
+        box.append(label(details, ("caption", "dimmed")))
     # Equal pills whose labels ellipsize rather than widen the page past
     # a 360 px phone screen (#66).
     buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=12,

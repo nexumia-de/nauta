@@ -295,7 +295,7 @@ Offline Mode too.
   show; an answer to an earlier load or search never replaces a later
   one (also when it comes from the other source).
 - **Greyed out**: while offline a song row that is not downloaded gets
-  `dim-label`, the tooltip "Not downloaded" and cannot be activated
+  `dimmed`, the tooltip "Not downloaded" and cannot be activated
   (`offline_button.availability`). The player skips such songs for next,
   previous, the end of a song, Play and Shuffle; the restored queue starts
   at the first downloaded song; a play with none downloaded says so

@@ -42,7 +42,7 @@ class NowPlayingPage(Adw.NavigationPage):
         self.artist = Gtk.Label(wrap=True, xalign=0,
                                 wrap_mode=Pango.WrapMode.WORD_CHAR)
         self.artist.add_css_class("dimmed")
-        self.artist.add_css_class("dim-label")
+        self.artist.add_css_class("dimmed")
         labels.append(self.title)
         labels.append(self.artist)
         about.append(labels)

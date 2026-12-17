@@ -35,7 +35,7 @@ class Reorder:
         image.set_size_request(44, 44)
         image.set_cursor_from_name("grab")
         image.add_css_class("dimmed")
-        image.add_css_class("dim-label")
+        image.add_css_class("dimmed")
         image.update_property([Gtk.AccessibleProperty.LABEL], ["Drag to Move"])
         drag = Gtk.GestureDrag()
         drag.connect("drag-begin", lambda g, x, y: self.begin(g, row))

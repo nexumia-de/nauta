@@ -103,7 +103,7 @@ class LyricsPage(Adw.NavigationPage):
             label.add_css_class("title-4")
             if self.synced:
                 label.add_css_class("dimmed")
-                label.add_css_class("dim-label")
+                label.add_css_class("dimmed")
             row = Gtk.ListBoxRow(child=label, activatable=self.synced)
             box.append(row)
             self.labels.append(label)
@@ -131,9 +131,8 @@ class LyricsPage(Adw.NavigationPage):
         for i in (self.current, index):
             if 0 <= i < len(self.labels):
                 on = i == index
-                for css in ("dimmed", "dim-label"):
-                    (self.labels[i].remove_css_class if on
-                     else self.labels[i].add_css_class)(css)
+                (self.labels[i].remove_css_class if on
+                 else self.labels[i].add_css_class)("dimmed")
                 (self.labels[i].add_css_class if on
                  else self.labels[i].remove_css_class)("accent")
         self.current = index

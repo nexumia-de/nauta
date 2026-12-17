@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-17
+* **Update**: #115, the toolkit's page composition rules: every `dim-label` is now `dimmed` (libadwaita 1.7, as in the Flatpak runtime; host builds on 1.5 show no dimming) and the Storage description in Offline preferences has no trailing period. Internal styling only, no changelog fragment.
+
 ## 2026-12-08
 * **Fix**: second review pass of #113: CI failed in `tests/test_reorder.py::test_a_drag_put_back_or_cancelled_saves_nothing` (on `main` too, about every other run). After a cancelled drag the rows are back in order but keep their old places until the next layout; the test put the finger on a row at once and so on the wrong row. `finger_on()` now waits for the layout. Test only; the app reads the finger from the next gesture event, after the layout.
 * **Fix**: review of #113 (#73): in a wide window with nothing in Next Up (the last song plays, or after Clear) the empty column beside the player still took half the width and pushed the player to the left; the column now shows only while Next Up has songs ([visual design](design.md)). New test in `tests/test_now_playing_wide.py`.
