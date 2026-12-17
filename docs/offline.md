@@ -127,7 +127,11 @@ to downloads and Smart Downloads alike[^nauta-117].
   place are removed), finished songs stay and play where they are. A toast
   offers **Move Downloads** (`offline_move.py`, a worker thread with a
   progress dialog and Stop): per song the copy is written as a hidden
-  `.<name>.part`, renamed, the index changed on the main loop and only
+  `.<name>.part`, published with the toolkit's
+  `download_publish.publish_new` (an atomic hard link that refuses a
+  taken name; a file that appears during the copy is never replaced:
+  in the user's folder the song takes the next free name, `(2)`, and
+  below the app's own directory it stays where it is, #123), the index changed on the main loop and only
   then the old file deleted, so a stop, a lost card or a crash leaves
   every song at the old or the new place. Moving back to *In the App*
   works the same.

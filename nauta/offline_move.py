@@ -12,6 +12,9 @@ import threading
 from pathlib import Path
 
 from gi.repository import GLib
+from phosh_toolkit import download_publish
+
+PUBLISH_TRIES = 20
 
 log = logging.getLogger("nauta.offline")
 
@@ -72,8 +75,6 @@ class Move:
         source, target, folder, rel = plan
         if not Path(source).is_file():
             return False
-        if target.exists():
-            raise FileExistsError(f"{target.name} exists")
         if folder:
             # The folder itself must be there: never made on a card
             # that is out.
@@ -86,13 +87,14 @@ class Move:
                 shutil.copyfileobj(src, dst, 1024 * 1024)
                 dst.flush()
                 os.fsync(dst.fileno())
-            os.replace(part, target)
+            target, rel = self._publish(song_id, part, target, folder, rel,
+                                        names)
         except OSError:
-            try:
-                part.unlink()
-            except OSError:
-                pass
+            part.unlink(missing_ok=True)
             raise
+        if target is None:
+            part.unlink(missing_ok=True)
+            return False        # the song stays where it is
         kept = self._on_main(
             lambda: self.store.commit_move(song_id, source, folder, rel))
         if not kept:
@@ -103,6 +105,28 @@ class Move:
             return False
         self._on_main(self._unlink_stale)
         return True
+
+    def _publish(self, song_id, part, target, folder, rel, names):
+        """Give the finished copy its name without replacing a file
+        that is there now (toolkit `publish_new`). A taken name in the
+        user's folder is left alone and the next free one is tried; a
+        taken name below the app's own directory, or no free name, is
+        a refusal: (None, None) and the song stays at its old place."""
+        for _ in range(PUBLISH_TRIES):
+            try:
+                download_publish.publish_new(part, target)
+                return target, rel
+            except FileExistsError:
+                log.info("move %s: %s appeared, trying another name",
+                         song_id, target.name)
+            if not folder:
+                return None, None
+            plan = self._on_main(lambda: self.store.plan_move(song_id, names))
+            if plan is None:
+                return None, None
+            target, rel = plan[1], plan[3]
+            target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        return None, None
 
     def _moved(self, result, finished):
         if not self._closed:
