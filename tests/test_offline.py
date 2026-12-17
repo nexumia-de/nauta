@@ -185,8 +185,10 @@ def test_the_stream_call_is_the_fallback_when_downloads_are_off(manager, conn, d
     manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
     run_until(finished(manager, ALBUM, ALBUM_ID), 30)
     assert len([r for r in demo.requests if "/rest/stream" in r[1]]) == 6
-    # The refused `download` is tried once, then every song streams.
-    assert len([r for r in demo.requests if "/rest/download" in r[1]]) == 1
+    # Both workers may ask `download` before the first refusal switches
+    # to stream (Source._switch); after that every song streams.
+    asked = len([r for r in demo.requests if "/rest/download" in r[1]])
+    assert 1 <= asked <= offline.WORKERS
     assert len(problems) == 1 and "streaming" in problems[0]
     assert all(r[2]["format"] == "raw" for r in demo.requests if "/rest/stream" in r[1])
 
