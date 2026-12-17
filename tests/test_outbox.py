@@ -366,6 +366,23 @@ def test_an_edit_while_a_direct_one_is_on_its_way_waits_for_it(conn, sender, dem
     assert entry["name"] == "B" and len(held) == 2      # now it is sent
 
 
+def test_an_edit_behind_one_on_its_way_is_not_reported_as_kept_for_later(
+        conn, sender, demo, monkeypatch):
+    before = playlist(demo)
+    held = held_calls(conn, monkeypatch)
+    answers = []
+    sender.edit_playlist(before, {"op": "rename", "name": "A"},
+                         lambda *a: answers.append(a))     # on its way
+    sender.edit_playlist(before, {"op": "rename", "name": "B"},
+                         lambda *a: answers.append(a))     # online: behind it
+    assert answers == [(None, outbox_sender.BEHIND)]
+    assert answers[0][1] is not True
+    go_offline(conn)
+    sender.edit_playlist(before, {"op": "rename", "name": "C"},
+                         lambda *a: answers.append(a))     # really kept
+    assert answers[1] == (None, True)
+
+
 def playlist(demo):
     return demo._playlist(demo._find_playlist(PLAYLIST_ID), True)
 

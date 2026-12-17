@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-17
+* **Fix**: #111: a playlist edit made while another one of the same playlist was still on its way said "It is sent when the server can be reached again" although the server was reachable. `Sender.edit_playlist` now answers `queued=BEHIND` for an edit kept behind one on its way (online) and `True` only when kept for a missing server; `playlist_edit.py` shows the plain toast for BEHIND. New test in `tests/test_outbox.py`.
+
 ## 2026-12-08
 * **Fix**: second review pass of #113: CI failed in `tests/test_reorder.py::test_a_drag_put_back_or_cancelled_saves_nothing` (on `main` too, about every other run). After a cancelled drag the rows are back in order but keep their old places until the next layout; the test put the finger on a row at once and so on the wrong row. `finger_on()` now waits for the layout. Test only; the app reads the finger from the next gesture event, after the layout.
 * **Fix**: review of #113 (#73): in a wide window with nothing in Next Up (the last song plays, or after Clear) the empty column beside the player still took half the width and pushed the player to the left; the column now shows only while Next Up has songs ([visual design](design.md)). New test in `tests/test_now_playing_wide.py`.
