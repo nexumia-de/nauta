@@ -6,7 +6,9 @@ from phosh_toolkit import download_network
 
 from nauta import offline_quality, text
 from nauta.offline_button import follow
+from nauta.offline_folder_ui import folder_group
 from nauta.offline_list import DownloadedPage
+from nauta.play_cache_ui import cache_group
 from nauta.smart_preferences import smart_group
 
 # Seconds between two readings of the disk while downloads change.
@@ -79,6 +81,9 @@ def offline_page(dialog, window, first=None):
     row.connect("notify::selected", on_quality)
     page.add(quality)
 
+    page.folder = folder_group(dialog, window, manager)
+    page.add(page.folder)
+
     # --- networks -----------------------------------------------------------
     network = Adw.PreferencesGroup(title="Network")
     mobile = Adw.SwitchRow(
@@ -112,6 +117,9 @@ def offline_page(dialog, window, first=None):
     page.smart = smart_group(window)
     page.add(page.smart)
 
+    page.cache = cache_group(dialog, window, manager)
+    page.add(page.cache)
+
     # --- space ----------------------------------------------------------------
     space = Adw.PreferencesGroup(
         title="Storage",
@@ -134,7 +142,8 @@ def offline_page(dialog, window, first=None):
     rows = {}
     for name, title, opens in (("downloads", "Downloads", True),
                                ("smart", "Smart Downloads", False),
-                               ("cache", "Cache", False),
+                               ("plays", "Play Cache", False),
+                               ("cache", "Other Cache", False),
                                ("free", "Free Space", False)):
         rows[name] = bar_row(title, opens)
         space.add(rows[name])
@@ -189,7 +198,7 @@ def bar_row(title, opens):
 
 def show_storage(rows, numbers):
     total = max(numbers["total"], 1)
-    for name in ("downloads", "smart", "cache", "free"):
+    for name in ("downloads", "smart", "plays", "cache", "free"):
         rows[name].set_subtitle(text.size(numbers[name]))
         rows[name].bar.set_fraction(min(1.0, numbers[name] / total))
 

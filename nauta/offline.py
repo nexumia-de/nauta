@@ -11,17 +11,20 @@ from gi.repository import Gio, GLib, GObject
 from phosh_toolkit import download_network, download_storage, route
 from phosh_toolkit.download_fetch import SPACE
 from phosh_toolkit.download_queue import DONE, FAILED, PAUSED, RUNNING
-from phosh_toolkit.downloads import Downloader
 from phosh_toolkit.http import AUTH
 
 from nauta import offline_quality, settings
 from nauta.offline_extras import Extras
 from nauta.offline_fetch import Source
+from nauta.local_library import is_local
+from nauta.offline_folder import CHECK_EVERY, Folder
 from nauta.offline_jobs import Jobs, unlink
+from nauta.offline_move import Move
 from nauta.offline_manage import (FAILING, FINISHED, FULL, NONE, PAUSE, WAITING,  # noqa: F401
                                   WORKING, Manage)
 from nauta.offline_store import LIKED, LIKED_ID, Store
 from nauta.offline_updates import Updates
+from nauta.play_cache import PlayCache
 from nauta.smart import Smart
 
 log = logging.getLogger("nauta.offline")
@@ -45,7 +48,7 @@ def connection_root(connection):
                 or account_root(connection.account))
 
 
-class Offline(Manage, Jobs, GObject.Object):
+class Offline(Manage, Jobs, Folder, Move, GObject.Object):
     """Signals: "changed" when a song finished, a collection was added,
     removed or brought up to date, or the network condition moved;
     "problem" (message) for something the user should read once."""
@@ -59,16 +62,10 @@ class Offline(Manage, Jobs, GObject.Object):
         self.connection = connection
         self.root = Path(root or connection_root(connection))
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.store = Store(self.root)
+        self.store = Store(self.root, connection.account.download_folder or None)
         self._source = Source(connection, self._on_streaming)
-        self.downloader = Downloader(
-            self.root, self._source.open,
-            # Default priority for every hand-off to the main loop: an idle
-            # source never runs while slow frames keep the window
-            # redrawing (phosh-toolkit docs/downloads.md, #98).
-            notify=lambda job: GLib.idle_add(
-                self._on_job, job, priority=GLib.PRIORITY_DEFAULT),
-            workers=WORKERS)
+        self._folder_problem = None
+        self.downloader = self._make_downloader(WORKERS)
         self._change_pending = False
         # Songs that were downloading when the room last grew, see Manage.
         self._measured_early = set()
@@ -83,13 +80,23 @@ class Offline(Manage, Jobs, GObject.Object):
         self._synced_once = False
         self._block_reported = False
         self._closed = False
+        # nauta.local_music.LocalMusic, set by the window: songs from
+        # folders on the phone.
+        self.local = None
+        self.cache = PlayCache(
+            self.root.parent / "plays" if hasattr(connection, "offline_root")
+            else settings.cache_dir() / "plays" / self.root.name,
+            lambda: connection.account.play_cache_mb * 1000 * 1000,
+            self.store.is_done, self._cache_changed)
         self.extras = Extras(connection, self.store)
         self.updates = Updates(connection, self.store, self._apply,
                                self._synced)
         self._handlers = []
         self._timer = 0
+        self._checker = 0
         self.downloader.limit = offline_quality.limit_bytes(
             connection.account.download_limit)
+        self.check_folders()
         if self.store.readable:
             # Not after a broken index: the files may still be wanted.
             for stray in self.store.stray_files():
@@ -108,6 +115,7 @@ class Offline(Manage, Jobs, GObject.Object):
         if favourites is not None:
             self._connect(favourites, "saved", lambda f, item_id: self._liked_saved())
         self._timer = GLib.timeout_add_seconds(SYNC_EVERY, self._on_timer)
+        self._checker = GLib.timeout_add_seconds(CHECK_EVERY, self._on_check)
         self.update_network()
         if not self._synced_once:
             # No route yet: choose from the history, ask the server later.
@@ -128,21 +136,45 @@ class Offline(Manage, Jobs, GObject.Object):
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
+        if self._checker:
+            GLib.source_remove(self._checker)
+            self._checker = 0
         self.smart.close()
         self.downloader.stop()
 
     # --- what is on the phone -----------------------------------------
 
     def downloaded(self, song_id):
+        """On the phone: downloaded, or a file in a music folder."""
+        if is_local(song_id):
+            return self.local is not None and self.local.path(song_id) is not None
         return self.store.is_done(song_id)
 
     def path(self, song_id):
         """The file of a downloaded song, or None."""
         return self.store.path(song_id)
 
-    def uri(self, song_id):
-        path = self.path(song_id)
+    def uri(self, song_id, bitrate=None):
+        """The file:// URI of a downloaded or cached song, or None.
+        `bitrate` is what streaming would ask for now: a cached song of
+        a lower quality is not used (None: any, offline)."""
+        if is_local(song_id):
+            path = self.local.path(song_id) if self.local is not None else None
+            return Gio.File.new_for_path(str(path)).get_uri() if path else None
+        path = self.path(song_id) or self.cache.path(song_id, bitrate)
         return Gio.File.new_for_path(str(path)).get_uri() if path else None
+
+    def playable(self, song_id):
+        """Whether the song plays from the phone: downloaded or cached."""
+        return self.downloaded(song_id) or (
+            not is_local(song_id) and self.cache.has(song_id))
+
+    def cache_sink(self, path, status, headers):
+        """The media proxy's tee hook (runs on its request thread)."""
+        return None if self._closed else self.cache.sink(path, status, headers)
+
+    def _cache_changed(self):
+        GLib.idle_add(self._emit_changed, priority=GLib.PRIORITY_DEFAULT)
 
     def status(self, kind, item_id):
         """(state, songs on the phone, songs in the collection)."""
@@ -155,7 +187,7 @@ class Offline(Manage, Jobs, GObject.Object):
         jobs = [job for job in self.downloader.jobs() if job.id in mine]
         failed = [job for job in jobs if job.state == FAILED]
         if self.downloader.blocked is not None or any(
-                job.error != SPACE for job in failed):
+                job.error != SPACE for job in failed) or self.folder_problem():
             return FAILING, done, total
         if failed:
             return FULL, done, total
@@ -222,8 +254,10 @@ class Offline(Manage, Jobs, GObject.Object):
         self.emit("changed")
 
     def played(self, song):
-        """The player counted a song as played (smart downloads)."""
-        self.smart.played(song)
+        """The player counted a song as played (smart downloads). A local
+        song is not on the server to download."""
+        if not is_local(song["id"]):
+            self.smart.played(song)
 
     def _liked_saved(self):
         """A song was liked or unliked: Liked Songs follow at once."""
@@ -282,15 +316,17 @@ class Offline(Manage, Jobs, GObject.Object):
             return GLib.SOURCE_REMOVE
         if job is not None and job.state == DONE:
             entry = self.store.songs.get(job.id)
-            if entry is None or job.target != self.store.target(job.id):
+            if entry is None or job.target != self.store.job_target(job.id):
                 # Nobody wants it, or the server replaced the song with
                 # another format while this file finished.
-                unlink(self.root / job.target)
+                unlink(self.downloader.root / job.target)
             elif job.size == ((entry["size"] or None) if job.resumable else None) \
                     and self.store.finish(job.id, job.done,
                                           keep_old=self._again is not None):
                 self.extras.add(job.id)
                 self._unlink_stale()
+                # Not kept twice.
+                self.cache.forget(job.id)
         elif job is not None and job.state == FAILED and job.error == SPACE:
             self.failed_for_space(job.id)
         blocked = self.downloader.blocked

@@ -78,9 +78,21 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     run_until(lambda: sign_in.button.get_sensitive() and sign_in.message.text)
     assert "Wrong" in sign_in.message.text
     assert sign_in.password.has_css_class("error")
+    # Focus is on the field to fix, not on the user name.
+    focus = window.get_focus()
+    assert focus is not None and (focus is sign_in.password
+                                  or focus.is_ancestor(sign_in.password))
     # The message goes away when the person edits the field.
     sign_in.password.set_text(PASSWORD)
     assert not sign_in.message.text
+    # An empty user name says so, marks its row, and the mark goes with
+    # the message when the person types.
+    sign_in.user.set_text("")
+    sign_in.button.emit("clicked")
+    assert sign_in.message.text == "Enter your user name"
+    assert sign_in.user.has_css_class("error")
+    sign_in.user.set_text("robin")
+    assert not sign_in.message.text and not sign_in.user.has_css_class("error")
     sign_in.password.set_text(PASSWORD)
     offered = []
     monkeypatch.setattr(window.toasts, "add_toast", offered.append)

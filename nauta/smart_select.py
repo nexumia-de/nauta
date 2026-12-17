@@ -17,7 +17,7 @@ HALF_LIFE_DAYS = 14
 SONG_FIELDS = ("id", "title", "album", "artist", "albumId", "artistId",
                "track", "discNumber", "year", "coverArt", "duration",
                "suffix", "size", "contentType", "bitRate", "replayGain",
-               "playCount")
+               "playCount", "displayAlbumArtist", "albumArtists")
 
 
 def weight(plays, now):

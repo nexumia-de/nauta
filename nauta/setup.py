@@ -192,7 +192,8 @@ class SignInPage(Adw.NavigationPage):
     def _on_sign_in(self, *_):
         user = self.user.get_text().strip()
         if not user:
-            self.user.add_css_class("error")
+            self.message.show("Enter your user name", self.user)
+            self.user.grab_focus()
             return
         conn = self.window.connection
         auth = self.auth
@@ -206,6 +207,9 @@ class SignInPage(Adw.NavigationPage):
                 else:
                     text = describe_error(error)
                 self.message.show(text, self.password)
+                # The field to fix, its text selected to retype it.
+                self.password.grab_focus()
+                self.password.select_region(0, -1)
                 return
             self.form.apply(conn.account)
             conn.save()

@@ -382,7 +382,7 @@ class SearchPage(Adw.NavigationPage):
         self.downloaded.set_sensitive(not offline)
         self.downloaded.set_active(True if offline else self._wanted)
         self._syncing = False
-        label = "Downloads only while offline" if offline else "Downloaded Only"
+        label = "On this phone only while offline" if offline else "On This Phone"
         self.downloaded.set_tooltip_text(label)
         self.downloaded.update_property([Gtk.AccessibleProperty.LABEL], [label])
         self.find.set_sensitive(not offline)

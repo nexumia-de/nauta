@@ -6,11 +6,13 @@ source and the connection."""
 import logging
 import os
 import threading
+from pathlib import Path
 
 from gi.repository import GLib
 from phosh_toolkit.download_queue import Job
 
 from nauta import offline_quality
+from nauta.offline_names import DEPTH
 from nauta.offline_store import entry_targets
 
 log = logging.getLogger("nauta.offline")
@@ -18,6 +20,7 @@ log = logging.getLogger("nauta.offline")
 
 class Jobs:
     def _enqueue(self, song_ids):
+        names = self.store.names() if self.store.folder else None
         for song_id in song_ids:
             entry = self.store.songs.get(song_id)
             if entry is None:
@@ -35,7 +38,8 @@ class Jobs:
             else:
                 size, resumable = entry["size"] or None, True
                 self._source.formats.pop(song_id, None)
-            job = Job(song_id, self.store.target(song_id), size=size,
+            self.store.place(song_id, names)
+            job = Job(song_id, self.store.job_target(song_id), size=size,
                       estimate=quality.estimate(entry.get("duration")) or None,
                       resumable=resumable)
             queued = self.downloader.get(song_id)
@@ -110,13 +114,28 @@ class Jobs:
             self.downloader.cancel(song_id)
             self._source.formats.pop(song_id, None)
             for target in entry_targets(song_id, entry):
-                unlink(self.root / target)
+                remove(self.root, target)
         self.extras.discard(dropped)
 
     def _unlink_stale(self):
         """Delete the files the index has left behind."""
         for target in self.store.take_stale():
-            unlink(self.root / target)
+            remove(self.root, target)
+
+
+def remove(root, target):
+    """Delete a song file the app wrote. In a folder of the user's (an
+    absolute target) the album and artist folders that became empty
+    go too, never the folder itself and never a folder that holds
+    anything else (rmdir refuses)."""
+    path = Path(root) / target
+    unlink(path)
+    if Path(target).is_absolute():
+        for parent in list(path.parents)[:DEPTH]:
+            try:
+                parent.rmdir()
+            except OSError:
+                break
 
 
 def unlink(path):

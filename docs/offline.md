@@ -15,6 +15,12 @@ sources:
   - id: nauta-56
     resource: https://github.com/nexumia-de/nauta/issues/56
     title: Nauta, Offline mode - Downloaded filter, offline switch and playing without the server
+  - id: nauta-82
+    resource: https://github.com/nexumia-de/nauta/issues/82
+    title: Nauta, play cache
+  - id: nauta-117
+    resource: https://github.com/nexumia-de/nauta/issues/117
+    title: Nauta, download folder with readable names
   - id: nauta-55
     resource: https://github.com/nexumia-de/nauta/issues/55
     title: Nauta, download settings and storage (quality, mobile data, space limit, remove all)
@@ -49,7 +55,7 @@ Decisions (owner, delegated 2026-11-30, in nexumia-de/nauta#53)[^nauta-53]:
 | Collections | Album, playlist, Liked Songs; no single songs |
 | Space | A download never starts when it would leave less than 500 MB free (the engine's `RESERVE`); no limit unless the user sets one |
 
-What is **not** here yet, by issue: the play cache (#82). Done: plays
+Done: the download folder (#117, [below](#download-folder-117)) and the play cache (#82, [below](#play-cache-82)). Done: plays
 and likes made offline (#57, [outbox](outbox.md)); the download settings
 (#55, [below](#download-settings-55)); the Downloaded filter, Offline
 Mode and pages from the phone (#56,
@@ -73,9 +79,123 @@ another user or server has its own directory.
 | `lyrics/<hash>.json` | `getLyricsBySongId`'s `structuredLyrics`; an empty file where the server has none |
 | `queue.json` | The engine's saved queue |
 
-Song files are named from a hash, never from server data. The files
-carry their own tags, so ReplayGain works as when streaming
-([playback](playback.md)).
+Song files in the app's own directory are named from a hash, never from
+server data. The files carry their own tags, so ReplayGain works as when
+streaming ([playback](playback.md)). For a [download
+folder](#download-folder-117) the names are readable.
+
+# Download folder (#117)
+
+**Preferences → Offline → Download Folder** (`offline_folder_ui.py`,
+toolkit `FolderRow`): *In the App* (default, everything above) or a
+folder from the file chooser, e.g. on the microSD card
+(`Account.download_folder`, the path as the portal gave it). It applies
+to downloads and Smart Downloads alike[^nauta-117].
+
+- **Names**: `<Album Artist>/<Album>/<disc>-<track> <Title>.<ext>`
+  (`offline_names.py`; the disc only when a song of the album says there
+  is more than one, else `<track> <Title>`; the album artist is
+  `displayAlbumArtist`, else `albumArtists[0]`, else `artist`; `.opus` or
+  `.mp3` for a converted quality). Every part goes through the toolkit's
+  `safe_name()` (no `/`, none of `<>:"\|?*`, at most 240 bytes). A name that
+  is taken, by another song or by a file of the user's, gets ` (2)`,
+  `(3)` (`unique_name`, case-insensitive for FAT); a file of the user's
+  is never replaced.
+- **Index** (stays in the app's directory with `queue.json`, covers,
+  lyrics and the collection snapshots): an entry has `meta` (what names
+  the file), and for a song in the folder `dir` (the folder) and `path`
+  (below it). Entries without them, the whole index of before, are
+  unchanged (the hashed path below `songs/`): no migration step is
+  needed. `Store.place()` decides the path when a song is queued and keeps
+  it (`offline_places.py`); a target is below the offline root, or
+  absolute for a song in the folder, so `root / target` is always the
+  file. The engine gets the path below its own root (`Store.job_target`).
+- **Engine**: `Downloader(folder, …, state_dir=app dir, external=True,
+  used=…)`. The space limit counts the app's directory plus Nauta's own
+  files and unfinished parts in the folder, never the user's other files;
+  the 500 MB reserve is the folder's disk (`offline_folder.py`).
+- **Removing** (a collection, Remove All, Smart Downloads making room,
+  a replaced song) deletes only files in the index that the app has
+  finished writing (`offline_entries.written`; a queued song already
+  has its name, and a file there may be the user's: of an unfinished
+  song only the engine's hidden part goes) and then the artist
+  and album folders if they became empty (`offline_jobs.remove`, at
+  most two levels, `rmdir` refuses a folder with anything else in it).
+  Nothing else in the folder is touched, the folder itself never.
+- **Changing the folder** (`Offline.apply_folder`): a new engine for the
+  new folder, unfinished songs are placed there (their parts in the old
+  place are removed), finished songs stay and play where they are. A toast
+  offers **Move Downloads** (`offline_move.py`, a worker thread with a
+  progress dialog and Stop): per song the copy is written as a hidden
+  `.<name>.part`, renamed, the index changed on the main loop and only
+  then the old file deleted, so a stop, a lost card or a crash leaves
+  every song at the old or the new place. Moving back to *In the App*
+  works the same.
+- **Folder gone** (card out, grant revoked): `Offline.check_folders()`
+  (at start, every 10 s, on a job's failure) marks the folders that are
+  not there (`Store.unavailable`): their songs count as not downloaded
+  (`is_done`, `counts`, `path`), collections show the failing state, a
+  banner on the main page says "The download folder is not available ·
+  Downloads wait" with **Try Again**, and the engine is blocked
+  (toolkit kind `folder`; the folder is never created on a card that is
+  out). When the folder is back the waiting downloads go on by
+  themselves.
+- Files carry their tags as the server sent them; no retagging.
+- Not here yet: songs of the folder showing up as local music
+  (#116; the offline index will tell them apart, so a download folder
+  inside a Music Folder does not show its songs twice).
+
+# Play cache (#82)
+
+Songs streamed recently stay on the phone (`play_cache.py`,
+`play_cache_ui.py`)[^nauta-82]. The media proxy is the only place that sees
+the bytes of a played song, so the window gives it a `tee` hook
+(toolkit v0.11.0, [shared connection](../../phosh-toolkit/docs/shared-connection.md#play-cache-hook-mediaproxytee));
+no song is fetched twice.
+
+- **What is kept**: a whole answer of `stream` (a `200`, or a `206` from 0
+  to the end, with a length) of the original file, or of any song the
+  server did not convert: the index records the `maxBitRate` that was
+  asked (`bitrate`, 0 the original) as the mark of a lower quality. A song
+  the server converts live has no length and is never kept. A seek, a
+  stop or a changed route aborts the sink and leaves nothing. Not kept: a
+  downloaded song, a song already cached in this quality or better, a
+  song bigger than the limit, anything when the disk has less than the
+  500 MB reserve to spare, and nothing at all in Offline Mode (the proxy
+  refuses).
+- **How**: the sink runs on the proxy's request thread, never the main
+  loop: `write()` goes straight into the hidden part file
+  `.<name>.<n>.part` (mode 0600; two requests for one song each get their
+  own part), `finish()` renames it to `<sha256 of the song id>.<suffix>`
+  (suffix from `Content-Type`) and records it. Several threads share one
+  lock-guarded index. The main loop only hears `changed`.
+- **Where**: `$XDG_CACHE_HOME/nauta/plays/<account>/` with `plays.json`
+  (`{song id: {file, bytes, bitrate, last}}`), so the system may clear it
+  like any cache; the demo keeps it next to its offline root. Parts and
+  files no entry knows are swept at start.
+- **Limit**: Preferences → Offline → **Play Cache** → *Size* (Off, 250
+  MB, 500 MB, 1, 2, 4 GB; default 1 GB, `Account.play_cache_mb`). After each
+  song and when the size is lowered, the least recently played songs go
+  until the total fits (`last` is set when it is kept and when it is
+  played). **Clear Cache** acts at once ("Play cache cleared"; nothing the
+  user made is lost).
+- **Playing**: `Offline.uri(song id, bitrate)` is the downloaded file, else
+  the cached one (not one in a lower quality than the stream quality now
+  asks for, unless offline: then any), so it plays from the file like a
+  download, online and offline; `Offline.playable()` ungreys cached
+  rows offline. A song that is downloaded afterwards leaves the cache
+  (`PlayCache.forget`); the download never reads the cache.
+- **Storage**: its own row and bar *Play Cache* next to Downloads and
+  Smart Downloads; *Other Cache* is what is left of the cache directory
+  (covers).
+- **Free Up Space Automatically** (the setting of [smart
+  downloads](smart-downloads.md)): a download that fails for room on the
+  disk first takes cached songs, least recently played first
+  (`Offline.free_cache`), then smart downloads, never the user's
+  downloads. Not when the limit, not the disk, is what is missing.
+- Offline, only songs that were played to the end through the proxy are
+  there; the pages offline still list downloaded collections only, but a
+  cached song in the queue or Next Up plays.
 
 # Modules
 
@@ -85,6 +205,13 @@ carry their own tags, so ReplayGain works as when streaming
 | `offline_entries` | Where an entry's file is (also in another quality), what it takes, what a removal or a change of quality keeps for undo. Pure |
 | `offline_requality` | The index's sizes (what a collection frees) and Download Again with undo. Pure; a mixin of the store |
 | `offline_quality` | The quality presets and the space limits. Pure |
+| `play_cache` | The play cache: index, the proxy's sink, limit and eviction. No GTK |
+| `play_cache_ui` | Preferences → Offline → Play Cache |
+| `offline_names` | The readable path of a song in the download folder. Pure |
+| `offline_places` | Where a song is (app directory or user's folder), naming, moving. A mixin of the store |
+| `offline_folder` | The engine for the folder, is the folder there, `apply_folder`. A mixin of `Offline` |
+| `offline_move` | Move Downloads. A mixin of `Offline` |
+| `offline_folder_ui` | Preferences → Offline → Download Folder and the move dialog |
 | `offline_extras` | Cover and lyrics saved with each finished song, one song at a time |
 | `offline_sync` | What the server says a collection holds now (`Fresh`, `fetch`). Blocking |
 | `offline_updates` | `Updates`: one sync at a time, collection after collection; a sync asked for meanwhile follows with its kinds |
@@ -328,6 +455,17 @@ screenshots (`release.toml` shot `downloaded-album`); `app.offline-mode` switche
 Offline Mode, `app.go-offline-with('<album id>')` downloads an album and
 then switches it on (shot `offline`).
 
+- `tests/test_offline_folder.py`: names, collisions, the index of an
+  older version, an album and Smart Downloads in a folder, removal that
+  keeps the user's files, a missing folder and its return, a download that
+  waits for the folder, changing the folder, Move Downloads both ways and
+  stopped; `tests/test_offline_settings_ui.py`: the row, the toast, the
+  banner.
+- `tests/test_play_cache.py`: the cache on its own (sink, aborted stream,
+  limit, least recently played, qualities, two streams of one song, not
+  kept with a download) and through the real proxy, connection and demo
+  server (replay from the file, off, limit, a download takes the song
+  over, a full disk takes the cache first).
 - `tests/test_offline_store.py`: reference counts, undo, replaced
   files, a broken index, stray files, hashed names.
 - `tests/test_offline.py`: the real engine and connection against the
@@ -388,6 +526,10 @@ then switches it on (shot `offline`).
   cut short by a broken connection is not kept as a complete file (a
   body without a length: toolkit [downloads](../../phosh-toolkit/docs/downloads.md)
   lists it as not verified). The demo imitates the answers.
+
+[^nauta-82]: https://github.com/nexumia-de/nauta/issues/82
+
+[^nauta-117]: https://github.com/nexumia-de/nauta/issues/117
 
 [^nauta-53]: https://github.com/nexumia-de/nauta/issues/53#issuecomment-7279157929
 [^nauta-54]: https://github.com/nexumia-de/nauta/issues/54
