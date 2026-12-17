@@ -1,10 +1,10 @@
 ---
 type: Concept
 title: Local music
-description: Songs from folders on the phone in the library - the Music Folders setting, the scanner and its index, how albums are grouped, how a file is matched with a song the phone already has, how the phone's pages and the player use them, and what of issue 116 is still to do.
+description: Songs from folders on the phone in the library - the Music Folders setting, the scanner and its index, how albums are grouped, how a file is matched with a song the phone or the server has, how the phone's and the server's pages and the player use them, the demo folder, and what of issue 116 is still to do.
 tags: [local-music, library, scanner, gstreamer, flatpak, offline]
 resource: ../nauta/local_music.py
-generated: { by: claude-code/2.1.332, at: 2026-12-17T18:00:00Z }
+generated: { by: claude-code/2.1.332, at: 2026-12-17T19:30:00Z }
 sources:
   - id: nauta-116
     resource: https://github.com/nexumia-de/nauta/issues/116
@@ -12,15 +12,18 @@ sources:
   - id: toolkit-folders
     resource: ../../phosh-toolkit/docs/folders.md
     title: phosh-toolkit, Folders the user chooses
+  - id: nd-lists
+    resource: https://github.com/navidrome/navidrome/blob/c18b046/server/subsonic/album_lists.go
+    title: Navidrome server/subsonic/album_lists.go at c18b046 (getAlbumList2 size at most 500) and helpers.go (AlbumID3 musicBrainzId is the MusicBrainz album id)
 ---
 
-# What is done (first part of #116)
+# What is done
 
 Songs the user has as files appear in Nauta's library next to the
-server's music[^nauta-116]. This part makes the folders, the scan and the
-phone's pages; the merge into the server's pages, likes, playlists and plays
-of local songs, and the use without a server follow (see [still
-to do](#still-to-do)).
+server's music[^nauta-116]. The first part made the folders, the scan and
+the phone's pages; the second the merge into the server's pages and the
+demo folder. Likes, playlists and plays of local songs and the use without a
+server follow (see [still to do](#still-to-do)).
 
 - **Music Folders** (Preferences → General, `preferences.py`, the toolkit's
   `FolderGroup`, [folders](../../phosh-toolkit/docs/folders.md)):
@@ -61,8 +64,9 @@ to do](#still-to-do)).
   the same normalised (letters and digits only, no accents, case folded)
   artist, album, title and track number with a duration within 2 seconds
   (a file whose length is unknown, an mp3 without a header, matches on its
-  tags). Used now to show a local song that is also a download once: the
-  download is shown and plays. The server's songs are not matched yet.
+  tags). Used to show a local song that is also a download once (the
+  download is shown and plays) and to find the server's songs that are a
+  file ([in the server's pages](#in-the-servers-pages)).
 - **The phone's pages** (`stored.Stored`): the albums, artists, search and
   covers of the phone include local songs, so they show with the **On This
   Phone** toggle (the Downloaded toggle, renamed: tooltip "On This Phone",
@@ -80,6 +84,62 @@ to do](#still-to-do)).
   scan the paths of the offline index (`Window._own_files`), so a download
   folder inside a Music Folder does not show its songs twice.
 
+- **The row mark** of a song on the phone says "Downloaded" for a download
+  and "On this phone" for a file in a music folder (same icon,
+  `offline_button.mark`).
+
+# In the server's pages
+
+Online, the server's answers get the local songs (`local_merge.Overlay`,
+`local_online.Online`, called by `Reader.read` in the worker of the
+request):
+
+- **What the server has**: its whole album list (`getAlbumList2`
+  `alphabeticalByName`, 500 a call, Navidrome's limit[^nd-lists], at most
+  40 calls) and its artists, fetched once and kept 15 minutes. A local
+  album is the server's when the MusicBrainz album id (`musicBrainzId` of
+  the server's album[^nd-lists]) or the normalised album artist and name are
+  the same; a local artist when the normalised name is. The others are
+  *local only* and carry `merged: True`. A failure of these calls leaves
+  the page with the server's music only (logged).
+- **Albums**: local-only albums sort into the server's pages for Name and
+  Artist (each page takes those up to its last album; the albums view
+  counts only the server's albums for the next offset); with Recently
+  Added they come after the last page; Recently Played, Most Played, Liked
+  and Random have none (no plays, likes or random order known for files).
+  Where the server sorts otherwise (Navidrome sorts album artists without
+  "The"), a page's end never falls below the one before, so a local album
+  shows once, perhaps a few places off. A failure while merging leaves the
+  server's answer as it is.
+- **Artists**: local-only artists sorted in by name. An artist page of the
+  server gets the local-only albums of the artist of the same name.
+- **Album page of the server**: its songs that are a file (the `Matcher`:
+  recording id, else tags and duration) play from the file; the album's files
+  the server does not have (a bonus track) are added in track order, with
+  song count and length.
+- **Search**: the local-only artists, albums and songs that hold every word
+  are added after the server's, up to the same counts.
+- **A server's song that is a file** (album page, search, Liked Songs,
+  playlist): noted in `LocalMusic.aliases` {server id: local id} for this
+  session. `Offline.downloaded`, `uri` and `playable` use the file (a
+  download first), so it plays from the file, in Offline Mode too, and the
+  row mark shows; the song keeps the server's id, so plays and likes go to
+  the server's song. A queue restored after a restart streams until the
+  song's page was shown again.
+- A scan that found other songs reloads every loaded view of the main
+  page (`MainPage.phone_changed`), not only those of the phone.
+
+# Demo folder
+
+`NAUTA_DEMO` gives the demo account a music folder of its own (not
+`~/Music`): `demo_local.make_folder` writes the files listed in
+`tests/data/demo/local.json` with GStreamer (sine tones, mono 8 kHz flac,
+tags by `taginject`, a gradient `cover.png`): the local-only album *Tape
+Hiss Summer* by *Juniper Static*, and two songs of the server's *Low Tide*
+(matched by recording id) with a bonus track the server lacks. The store
+screenshot `local-music` shows the local album (`release.toml`). The tests
+make their files with the same `demo_local.make`.
+
 - **What a file only on the phone can't do yet** (until the hand-over):
   its song menu has no Like, Add to Playlist, Song Radio, Go to Album or
   Go to Artist (a menu item has no tooltip to say why, so they are left
@@ -94,22 +154,18 @@ to do](#still-to-do)).
 
 # Still to do
 
-What of #116 is not here, in the order the issue lists it:
+What of #116 is not here:
 
-- Merge into the server's pages online (albums, artists, search, Liked
-  Songs with the server's music): a local song that is on the server is shown
-  once and plays from the file; local-only songs are added. Needs the match
-  against the server's songs (the `Matcher` is ready).
 - Local likes, local playlist entries (with their position after a server
   entry) and local plays with hand-over to the server when a song is
   matched; the marks "only on this phone" and "3 songs only on this
-  phone". 
+  phone": #131.
 - Use without a server account (a second choice beside Connect on the first
-  start).
-- A demo library with a local folder for screenshots and the release
-  screenshots.
+  start): #132.
+- Rescan on pull to refresh: Nauta has no pull to refresh yet.
 - On the phone: scan time and memory for the owner's `~/Music`, a folder on
-  the microSD card ([owner checks](owner-checks.md#local-music-116)).
+  the microSD card, and the time of the server's album list for a large
+  library ([owner checks](owner-checks.md#local-music-116)).
 
 # Tests
 
@@ -118,9 +174,17 @@ file, the scan (hidden, broken and non-audio files, only changed files read
 again, skipped downloads, stop, embedded picture, the index on disk),
 grouping, the match, `LocalMusic` in its thread (folder change, a folder
 that is gone), the phone's library with local songs and a duplicate;
-`tests/test_local_ui.py`: Music Folders in Preferences, the phone's pages
-and playing a local file. The audio files are made by GStreamer at test time
-(`tests/local_files.py`). `conftest.py` makes the default Music folder
+`tests/test_local_merge.py`: the overlay (albums the server has by id and
+by name, local albums sorted into pages by name, by artist and after the
+newest, artists, an artist page, an album page with a file and a bonus
+track, search, Liked Songs and playlists noting their files) and
+`Online` (the server's lists fetched once and again after 15 minutes, no
+merge without files or when the lists fail);
+`tests/test_local_ui.py`: Music Folders in Preferences, the phone's pages,
+a local-only album after the server's, the demo's *Low Tide* playing its
+file and showing the bonus track, and playing a local file. The audio files
+are made by GStreamer at test time (`nauta/demo_local.py`). `conftest.py` makes the default Music folder
 empty so no test scans the real `~/Music`.
 
 [^nauta-116]: https://github.com/nexumia-de/nauta/issues/116
+[^nd-lists]: https://github.com/navidrome/navidrome/blob/c18b046/server/subsonic/album_lists.go

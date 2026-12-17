@@ -7,7 +7,7 @@ import threading
 
 from phosh_toolkit.http import NETWORK, SERVER, HttpError
 
-from nauta.local_library import Matcher, is_local
+from nauta.local_library import Matcher, is_local, matches
 from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST, key
 
 NOT_HERE = "Not on this phone"
@@ -204,8 +204,7 @@ class Stored:
         words = query.casefold().split()
 
         def has(*fields):
-            haystack = " ".join(f or "" for f in fields).casefold()
-            return all(w in haystack for w in words)
+            return matches(words, *fields)
         return {
             "artist": [a for a in self.artists() if has(a["name"])][:count],
             "album": [a for a in self.albums(size=10 ** 6)

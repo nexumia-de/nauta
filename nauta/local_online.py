@@ -1,0 +1,76 @@
+"""Local songs in the server's pages (docs/local-music.md): the server's
+albums and artists, fetched once and kept for a while, the Overlay of
+the local library on them, and the server's answers to the pages with
+the local songs merged in. Blocking calls, for worker threads. No GTK."""
+import logging
+import threading
+import time
+
+from nauta.local_merge import Overlay
+
+log = logging.getLogger("nauta.local")
+
+# getAlbumList2 answers at most 500 albums a call (Navidrome
+# server/subsonic/album_lists.go); 40 pages: 20 000 albums.
+PAGE, MAX_PAGES = 500, 40
+# Seconds the server's album and artist lists are kept.
+KEEP = 15 * 60
+# The calls of nauta.api.Subsonic whose answers get the local songs.
+METHODS = ("albums", "artists", "artist", "album", "search", "starred",
+           "playlist")
+
+
+def catalogue(api):
+    """(albums, artists): every album and artist of the server."""
+    albums = []
+    for page in range(MAX_PAGES):
+        found = api.albums("alphabeticalByName", PAGE, page * PAGE)
+        albums += found
+        if len(found) < PAGE:
+            break
+    return albums, api.artists()
+
+
+class Online:
+    """`local` is nauta.local_music.LocalMusic; its `aliases` are filled
+    with the server's songs that are a file."""
+
+    def __init__(self, local, fetch=catalogue, clock=time.monotonic):
+        self.local = local
+        self._fetch = fetch
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._catalogue = None     # (time, albums, artists)
+        self._overlay = None
+        self._songs = None         # the local songs the overlay was made of
+
+    def forget(self):
+        """Fetch the server's lists again at the next page (pull to
+        refresh, another account)."""
+        with self._lock:
+            self._catalogue = self._overlay = self._songs = None
+
+    def answer(self, api, method, *args):
+        """getattr(api, method)(*args), with the local songs merged in.
+        A failure of the merge leaves the server's answer as it is."""
+        result = getattr(api, method)(*args)
+        if method not in METHODS or not self.local.has_songs():
+            return result
+        try:
+            return getattr(self.overlay(api), method)(result, *args)
+        except Exception as error:  # the page shows the server's music
+            log.warning("local: not merged into %s: %s", method, error)
+            return result
+
+    def overlay(self, api):
+        with self._lock:
+            now = self._clock()
+            if self._catalogue is None or now - self._catalogue[0] > KEEP:
+                self._catalogue = (now, *self._fetch(api))
+                self._overlay = None
+            local = self.local
+            if self._overlay is None or self._songs is not local.songs:
+                self._songs = local.songs
+                self._overlay = Overlay(local.songs, local.albums, local.artists,
+                                        *self._catalogue[1:], aliases=local.aliases)
+            return self._overlay

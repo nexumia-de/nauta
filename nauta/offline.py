@@ -148,7 +148,11 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         """On the phone: downloaded, or a file in a music folder."""
         if is_local(song_id):
             return self.local is not None and self.local.path(song_id) is not None
-        return self.store.is_done(song_id)
+        return self.store.is_done(song_id) or self._file(song_id) is not None
+
+    def _file(self, song_id):
+        """The file in a music folder a server's song is, or None."""
+        return self.local.path(song_id) if self.local is not None else None
 
     def path(self, song_id):
         """The file of a downloaded song, or None."""
@@ -161,7 +165,8 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         if is_local(song_id):
             path = self.local.path(song_id) if self.local is not None else None
             return Gio.File.new_for_path(str(path)).get_uri() if path else None
-        path = self.path(song_id) or self.cache.path(song_id, bitrate)
+        path = self.path(song_id) or self._file(song_id) or \
+            self.cache.path(song_id, bitrate)
         return Gio.File.new_for_path(str(path)).get_uri() if path else None
 
     def playable(self, song_id):

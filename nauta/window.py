@@ -16,6 +16,7 @@ from nauta.main_page import MainPage
 from nauta.musicbrainz import MusicBrainz
 from nauta.liked import LikedPage
 from nauta.local_music import LocalMusic
+from nauta.local_online import Online
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
 from nauta.offline import Offline, connection_root
@@ -67,6 +68,8 @@ class Window(Adw.ApplicationWindow):
         self.offline = None
         # nauta.local_music.LocalMusic: songs from folders on the phone.
         self.local = None
+        # nauta.local_online.Online: the local songs in the server's pages.
+        self.local_online = None
         # nauta.stored.Stored: the library as the phone holds it; pages
         # read it through `read` while offline.
         self.library = None
@@ -166,6 +169,7 @@ class Window(Adw.ApplicationWindow):
             self.player.offline = self.offline
             self.local = LocalMusic(self.connection.account, self._own_files)
             self.offline.local = self.local
+            self.local_online = Online(self.local)
             self.library = Stored(
                 self.offline.store, self.offline.extras,
                 lambda: self.favourites.ids if self.favourites.loaded else None,
@@ -213,7 +217,7 @@ class Window(Adw.ApplicationWindow):
     def _stop_offline(self):
         if self.local is not None:
             self.local.close()
-            self.local = None
+            self.local = self.local_online = None
         if self.offline is not None:
             self.offline.close()
             self.offline = None

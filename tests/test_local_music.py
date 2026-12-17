@@ -9,7 +9,7 @@ import pytest
 from gi.repository import Gio
 
 from conftest import run_until
-from local_files import make
+from nauta.demo_local import make
 from nauta import local_library, local_scan, local_tags
 from nauta.local_music import LocalMusic
 from nauta.offline_store import ALBUM, Store
