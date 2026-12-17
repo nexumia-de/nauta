@@ -429,8 +429,11 @@ Offline Mode too.
   hidden. A downloaded album or playlist page shows its songs as
   downloaded, the ones not on the phone yet greyed out.
 - **Downloaded toggle**: a button in the header of the main page (one
-  state for Albums, Artists and Playlists), of search and of Liked Songs.
-  Offline it is on and cannot be turned off. While a route is searched
+  state for Albums, Artists and Playlists), of search and of Liked Songs
+  (`offline_button.filter_toggle`). Its icon is `drive-harddisk-symbolic`,
+  not the Download action's arrow (#128); tooltip and accessible label
+  are "Show Downloaded Only" in every state. Offline it is on and cannot
+  be turned off; the offline banner says why. While a route is searched
   for ("Connecting…") the pages and the toggle stay with the source they
   show; an answer to an earlier load or search never replaces a later
   one (also when it comes from the other source).

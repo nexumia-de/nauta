@@ -18,7 +18,7 @@ class LikedPage(LoadingPage):
         super().__init__(window, "Liked Songs")
         self._handler = window.favourites.connect("saved", self._on_changed)
         self._route = window.connection.connect("state-changed", self._on_state)
-        self.downloaded = Gtk.ToggleButton(icon_name="folder-download-symbolic")
+        self.downloaded = offline_button.filter_toggle()
         self.downloaded.connect("toggled", self._on_downloaded)
         self.header_bar.pack_end(self.downloaded)
         self.connect("hidden", self._on_hidden)
@@ -41,9 +41,6 @@ class LikedPage(LoadingPage):
         self.downloaded.set_sensitive(not offline)
         self.downloaded.set_active(True if offline else self._wanted)
         self._syncing = False
-        label = "On this phone only while offline" if offline else "On This Phone"
-        self.downloaded.set_tooltip_text(label)
-        self.downloaded.update_property([Gtk.AccessibleProperty.LABEL], [label])
         self.only_downloaded = self.downloaded.get_active()
         if offline != self._offline:
             self._offline = offline
