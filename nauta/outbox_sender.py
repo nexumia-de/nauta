@@ -76,6 +76,10 @@ def _key(entry):
     return None
 
 
+# edit_playlist: kept behind an edit on its way, while the server is there.
+BEHIND = "behind"
+
+
 def refused(error):
     """The server understood and said no (a Subsonic error answer), as
     opposed to not being reached, an HTTP error or an answer that is not
@@ -166,16 +170,19 @@ class Sender(GObject.Object):
     def edit_playlist(self, playlist, op, done):
         """Edit a playlist: sent now when the server answers, else kept
         (also when earlier edits of it wait, to keep the order).
-        done(error, queued)."""
+        done(error, queued): `queued` is False when sent, True when kept
+        until the server can be reached, BEHIND when it follows an edit
+        on its way (sent a moment later, no reason to tell the user)."""
         key = (PLAYLIST, playlist["id"])
 
-        def keep(first=False, check=True):
+        def keep(first=False, check=True, queued=True):
             self.outbox.edit_playlist(playlist, op, first, check)
             self.flush()
-            done(None, True)
+            done(None, queued)
         if key in self._direct:
-            # After our own edit on its way: no conflict check.
-            keep(check=False)
+            # After our own edit on its way: no conflict check. Not kept
+            # for a missing server: the answer says BEHIND, not True.
+            keep(check=False, queued=BEHIND if not self.offline else True)
             return
         if self.offline or self.outbox.holds_playlist(playlist["id"]):
             keep()

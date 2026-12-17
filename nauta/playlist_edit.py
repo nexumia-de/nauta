@@ -36,7 +36,7 @@ def choose_playlist(window, songs):
                 window.toast(f"Can't add to “{playlist.get('name')}”: {error}")
                 return
             window.toast(f"Added to “{playlist.get('name')}”"
-                         + (f". {LATER}" if queued else ""))
+                         + (f". {LATER}" if queued is True else ""))
             window.playlists_changed()
         window.sender.edit_playlist(playlist, {"op": "add", "songs": list(songs)},
                                     done)
@@ -145,7 +145,7 @@ def rename_playlist(window, playlist, done=None):
             if error is not None:
                 window.toast(f"Can't rename the playlist: {error}")
                 return
-            if queued:
+            if queued is True:
                 window.toast(f"Renamed. {LATER}")
             window.playlists_changed()
             if done:
@@ -187,7 +187,7 @@ def save_order(window, playlist, songs, done=None):
     def answer(error, queued):
         if error is not None:
             window.toast(f"Can't save the order: {error}")
-        elif queued:
+        elif queued is True:
             window.toast(f"Order saved. {LATER}")
         if done:
             done()
@@ -202,7 +202,7 @@ def remove_song(window, playlist, index, song, done=None):
         if error is not None:
             window.toast(f"Can't remove the song: {error}")
             return
-        window.toast(f"Removed “{song.get('title')}”" + (f". {LATER}" if queued else ""),
+        window.toast(f"Removed “{song.get('title')}”" + (f". {LATER}" if queued is True else ""),
                      undo=lambda: insert_song(window, playlist, index, song))
         window.playlists_changed()
         if done:
@@ -219,7 +219,7 @@ def insert_song(window, playlist, index, song):
         if error is not None:
             window.toast(f"Can't put the song back: {error}")
             return
-        if queued:
+        if queued is True:
             window.toast(f"Put back. {LATER}")
         window.playlists_changed()
     window.sender.edit_playlist(
