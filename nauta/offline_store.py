@@ -12,7 +12,7 @@ from phosh_toolkit import download_storage
 
 from nauta.offline_entries import (Removal, entry_target,  # noqa: F401
                                    entry_targets, job_target, old_target,
-                                   target_for)
+                                   target_for, written)
 from nauta import offline_names
 from nauta.offline_places import Places
 from nauta.offline_quality import ORIGINAL
@@ -151,7 +151,7 @@ class Store(Places, Requality):
         replaced (new size or format) is downloaded again."""
         suffix, size = song.get("suffix") or "", song.get("size") or 0
         known = bool(entry["suffix"] or entry["size"])
-        was = entry_target(song_id, entry) if known else None
+        was = entry_target(song_id, entry) if known and written(entry) else None
         if known and (entry["suffix"], entry["size"]) != (suffix, size):
             entry["done"] = False
             forget_place(entry)

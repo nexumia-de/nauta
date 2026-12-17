@@ -10,6 +10,7 @@ from phosh_toolkit import router
 from conftest import run_until
 from nauta import connection, offline, offline_names, offline_sync, settings
 from nauta.demo import AUDIO_BYTES, PASSWORD
+from nauta.offline_entries import entry_targets
 from nauta.offline_store import ALBUM, SMART, SMART_ID, Store
 
 ALBUM_ID = "al-195308cfb6d233b94d9b"      # Low Tide, six songs
@@ -82,6 +83,36 @@ def test_a_file_of_the_user_is_never_taken_over(tmp_path):
     store.set_collection(ALBUM, "a1", "Album", [song()])
     store.place("s1")
     assert store.songs["s1"]["path"] == "Artist/Album/03 Title (2).flac"
+
+
+def test_an_unfinished_song_never_deletes_a_file_at_its_name(tmp_path):
+    # A queued song has its readable name at once; the user may put a
+    # file there (a rip named the same way) before it is downloaded.
+    card = tmp_path / "card"
+    card.mkdir()
+    store = Store(tmp_path / "app", card)
+    store.set_collection(ALBUM, "a1", "Album", [song()])
+    store.place("s1")
+    mine = card / store.songs["s1"]["path"]
+    mine.parent.mkdir(parents=True)
+    mine.write_bytes(b"mine")
+    removal = store.remove_collection(ALBUM, "a1")
+    assert entry_targets("s1", removal.dropped["s1"]) == []
+    # A change of quality does not hand it over for deletion either.
+    store.set_collection(ALBUM, "a1", "Album", [song()])
+    store.place("s1")
+    store.retarget_unfinished("opus")
+    store.place("s1")
+    store.requalify("mp3")
+    assert store.take_stale() == []
+    assert mine.read_bytes() == b"mine"
+    # Once the app has written it, the file is the app's to delete.
+    store.set_collection(ALBUM, "a2", "Other", [song(id="s2", track=5)])
+    store.place("s2")
+    store.finish("s2", 10)
+    path = str(card / store.songs["s2"]["path"])
+    done = store.remove_collection(ALBUM, "a2")
+    assert entry_targets("s2", done.dropped["s2"]) == [path]
 
 
 def test_an_index_of_an_older_version_keeps_its_hashed_files(tmp_path):

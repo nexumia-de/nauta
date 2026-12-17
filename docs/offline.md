@@ -115,7 +115,10 @@ to downloads and Smart Downloads alike[^nauta-117].
   files and unfinished parts in the folder, never the user's other files;
   the 500 MB reserve is the folder's disk (`offline_folder.py`).
 - **Removing** (a collection, Remove All, Smart Downloads making room,
-  a replaced song) deletes only files in the index and then the artist
+  a replaced song) deletes only files in the index that the app has
+  finished writing (`offline_entries.written`; a queued song already
+  has its name, and a file there may be the user's: of an unfinished
+  song only the engine's hidden part goes) and then the artist
   and album folders if they became empty (`offline_jobs.remove`, at
   most two levels, `rmdir` refuses a folder with anything else in it).
   Nothing else in the folder is touched, the folder itself never.

@@ -60,10 +60,19 @@ def old_target(song_id, entry):
     return target_for(song_id, old["ext"], old["quality"], old["size"])
 
 
+def written(entry):
+    """True if the file of `entry` is one the app wrote, so it may be
+    deleted. A song placed in a folder of the user's has its readable
+    name from the moment it is queued; until it is done a file at that
+    name is not the app's (the user may have put one there) and only
+    the engine's hidden part is, which the engine deletes itself."""
+    return bool(entry.get("done")) or not (entry.get("dir") and entry.get("path"))
+
+
 def entry_targets(song_id, entry):
-    """Every file an entry may have on disk."""
-    return [t for t in (entry_target(song_id, entry), old_target(song_id, entry))
-            if t is not None]
+    """Every file of an entry that the app wrote and may delete."""
+    own = entry_target(song_id, entry) if written(entry) else None
+    return [t for t in (own, old_target(song_id, entry)) if t is not None]
 
 
 def entry_bytes(entry):

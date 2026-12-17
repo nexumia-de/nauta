@@ -3,7 +3,7 @@ what a collection frees, what a song still needs, and downloading songs
 again in another quality while the old files stay until the new ones are
 complete. A mixin of `nauta.offline_store.Store`, which holds `songs`,
 `collections`, `stale` and `save()`."""
-from nauta.offline_entries import (Change, entry_bytes, entry_target,
+from nauta.offline_entries import (Change, entry_bytes, entry_target, written,
                                    entry_targets, expected_bytes, old_target)
 from nauta.offline_quality import ORIGINAL
 
@@ -59,7 +59,7 @@ class Requality:
         (their parts are the engine's to drop)."""
         for song_id, entry in self.songs.items():
             if not entry["done"] and (entry.get("quality") or ORIGINAL) != quality:
-                was = entry_target(song_id, entry)
+                was = entry_target(song_id, entry) if written(entry) else None
                 entry["quality"], entry["ext"] = quality, ""
                 forget_place(entry)
                 if was is not None:
@@ -87,7 +87,7 @@ class Requality:
                                 "bytes": entry.get("bytes") or entry["size"],
                                 **{k: entry[k] for k in ("dir", "path")
                                    if entry.get(k)}}
-            elif was is not None:
+            elif was is not None and written(entry):
                 self.stale.append(was)
             entry.update(quality=quality, ext="", done=False, bytes=0)
             forget_place(entry)
