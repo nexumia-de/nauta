@@ -284,3 +284,18 @@ streaming quality of Original:
 - [ ] Skipping through songs does not fill the cache with half songs.
 
 Result into [offline](offline.md#play-cache-82).
+
+# Local music (#116)
+
+On the phone, with the Flatpak from the first release with #116:
+
+- [ ] `~/Music` with a few albums: Preferences → General → Music Folders
+  lists it; after a moment On This Phone shows the albums with their covers,
+  and a song plays with the screen off and in flight mode.
+- [ ] A folder on the microSD card added with Add Folder…: its songs appear;
+  taking the card out makes the folder "Not available" and the songs go.
+- [ ] Note how long the first scan of your `~/Music` takes and whether the
+  app stays responsive (the scan reads each file with GStreamer; if it is
+  too slow, the issue says to try `mutagen`).
+
+Result into [local music](local-music.md).

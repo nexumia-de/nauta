@@ -156,6 +156,13 @@ class MainPage(Adw.NavigationPage):
         action.set_state(value)
         self.views["albums"].set_sort(value.unpack())
 
+    def phone_changed(self):
+        """The songs on the phone changed (a scan of the music folders
+        found others): the views that show the phone read them again."""
+        for view in self.views.values():
+            if view.loaded and view.phone:
+                view.load()
+
     def playlists_changed(self):
         """Load the playlists again (one was made, changed or deleted)."""
         view = self.views["playlists"]
@@ -173,7 +180,7 @@ class MainPage(Adw.NavigationPage):
         self.downloaded.set_sensitive(not offline)
         self.downloaded.set_active(True if offline else self._wanted)
         self._syncing = False
-        label = "Downloads only while offline" if offline else "Downloaded Only"
+        label = "On this phone only while offline" if offline else "On This Phone"
         self.downloaded.set_tooltip_text(label)
         self.downloaded.update_property([Gtk.AccessibleProperty.LABEL], [label])
         if conn.state == CONNECTING:

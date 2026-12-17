@@ -64,6 +64,10 @@ class Account:
     # Songs streamed recently are kept up to this many MB (nauta.play_cache);
     # 0: off.
     play_cache_mb: int = 1000
+    # Music from folders on the phone (docs/local-music.md): added folders
+    # as the file chooser gave them, and the switch of ~/Music.
+    music_folders: list = field(default_factory=list)
+    music_default_on: bool = True
     # Smart downloads (docs/smart-downloads.md): off by default (owner,
     # nexumia-de/nauta#53), how many songs they keep, and whether they
     # make room for the user's own downloads.

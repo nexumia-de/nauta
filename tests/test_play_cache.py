@@ -10,7 +10,7 @@ from phosh_toolkit import router
 from phosh_toolkit.proxy import MediaProxy
 
 from conftest import run_until
-from nauta import connection, offline, offline_sync, play_cache, settings
+from nauta import connection, offline, offline_sync, settings
 from nauta.demo import AUDIO_BYTES, PASSWORD
 from nauta.offline_store import ALBUM
 from nauta.play_cache import PlayCache

@@ -21,8 +21,10 @@ class Reader:
 
     def has_downloads(self):
         offline = self.window.offline
-        return offline is not None and any(
-            entry["done"] for entry in offline.store.songs.values())
+        local = self.window.local
+        return (local is not None and local.has_songs()) or (
+            offline is not None and any(
+                entry["done"] for entry in offline.store.songs.values()))
 
     def read(self, method, done, *args, only_downloaded=False):
         """done(result, error) of `method` (a name of nauta.api.Subsonic)

@@ -16,6 +16,7 @@ from phosh_toolkit.http import AUTH
 from nauta import offline_quality, settings
 from nauta.offline_extras import Extras
 from nauta.offline_fetch import Source
+from nauta.local_library import is_local
 from nauta.offline_folder import CHECK_EVERY, Folder
 from nauta.offline_jobs import Jobs, unlink
 from nauta.offline_move import Move
@@ -79,6 +80,9 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         self._synced_once = False
         self._block_reported = False
         self._closed = False
+        # nauta.local_music.LocalMusic, set by the window: songs from
+        # folders on the phone.
+        self.local = None
         self.cache = PlayCache(
             self.root.parent / "plays" if hasattr(connection, "offline_root")
             else settings.cache_dir() / "plays" / self.root.name,
@@ -141,6 +145,9 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
     # --- what is on the phone -----------------------------------------
 
     def downloaded(self, song_id):
+        """On the phone: downloaded, or a file in a music folder."""
+        if is_local(song_id):
+            return self.local is not None and self.local.path(song_id) is not None
         return self.store.is_done(song_id)
 
     def path(self, song_id):
@@ -151,12 +158,16 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         """The file:// URI of a downloaded or cached song, or None.
         `bitrate` is what streaming would ask for now: a cached song of
         a lower quality is not used (None: any, offline)."""
+        if is_local(song_id):
+            path = self.local.path(song_id) if self.local is not None else None
+            return Gio.File.new_for_path(str(path)).get_uri() if path else None
         path = self.path(song_id) or self.cache.path(song_id, bitrate)
         return Gio.File.new_for_path(str(path)).get_uri() if path else None
 
     def playable(self, song_id):
         """Whether the song plays from the phone: downloaded or cached."""
-        return self.downloaded(song_id) or self.cache.has(song_id)
+        return self.downloaded(song_id) or (
+            not is_local(song_id) and self.cache.has(song_id))
 
     def cache_sink(self, path, status, headers):
         """The media proxy's tee hook (runs on its request thread)."""
@@ -243,8 +254,10 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         self.emit("changed")
 
     def played(self, song):
-        """The player counted a song as played (smart downloads)."""
-        self.smart.played(song)
+        """The player counted a song as played (smart downloads). A local
+        song is not on the server to download."""
+        if not is_local(song["id"]):
+            self.smart.played(song)
 
     def _liked_saved(self):
         """A song was liked or unliked: Liked Songs follow at once."""

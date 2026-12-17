@@ -30,6 +30,12 @@ def xdg(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_home_music(monkeypatch):
+    """The tests never scan the real ~/Music (docs/local-music.md)."""
+    monkeypatch.setattr("phosh_toolkit.folders.default_path", lambda name: None)
+
+
+@pytest.fixture(autouse=True)
 def no_musicbrainz(monkeypatch):
     """Tests never ask the real MusicBrainz or Cover Art Archive: a
     window made without the demo stand-in (an artist page in test_ui.py)

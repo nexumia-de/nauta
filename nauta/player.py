@@ -11,6 +11,7 @@ from phosh_toolkit.media import Media
 from phosh_toolkit.router import OFFLINE
 
 from nauta import loudness
+from nauta.local_library import is_local
 
 log = logging.getLogger("nauta.player")
 
@@ -365,6 +366,8 @@ class Player(GObject.Object):
         self._scrobble(song, False)
 
     def _scrobble(self, song, submission):
+        if is_local(song["id"]):
+            return      # a file on the phone: the server doesn't know it
         if submission and self.offline is not None:
             self.offline.played(song)       # the smart downloads' history
         if submission and self.sender is not None:
