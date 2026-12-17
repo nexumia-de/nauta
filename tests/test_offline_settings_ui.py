@@ -219,3 +219,38 @@ def test_an_album_that_does_not_fit_says_how_much_is_missing(window):
               .startswith("Waiting for space, "), 30)
     assert notes[0].get_label().startswith("Waiting for space, ")
     assert "missing" in notes[0].get_label()
+
+
+def test_the_download_folder_is_chosen_and_the_old_songs_can_move(window, prefs, tmp_path):
+    download_album(window)
+    page = prefs.offline_page
+    account = window.connection.account
+    card = tmp_path / "card"
+    card.mkdir()
+    assert page.folder.row.get_subtitle() == "In the App"
+    page.folder.row.choose(str(card))
+    assert account.download_folder == str(card)
+    assert window.connection.store.load().download_folder == str(card)
+    assert window.offline.downloader.root == card
+    toast = prefs.toasts_seen[-1]
+    assert toast.get_title() == "6 songs stay in the old place"
+    assert toast.get_button_label() == "Move Downloads"
+    toast.emit("button-clicked")
+    run_until(lambda: not window.offline.movable(), 30)
+    assert len(list(card.rglob("*.flac"))) == 6
+
+
+def test_a_missing_download_folder_shows_a_banner_until_it_is_back(window, tmp_path):
+    card = tmp_path / "card"
+    card.mkdir()
+    window.connection.account.download_folder = str(card)
+    window.offline.apply_folder()
+    banner = window.main.folder_banner
+    assert not banner.get_revealed()
+    card.rmdir()
+    window.offline.check_folders()
+    assert banner.get_revealed()
+    assert banner.get_title() == "The download folder is not available · Downloads wait"
+    card.mkdir()
+    banner.emit("button-clicked")
+    assert not banner.get_revealed()

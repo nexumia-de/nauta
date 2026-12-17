@@ -77,7 +77,7 @@ class Manage:
         songs (an estimate for converted ones)."""
         need = self.store.needed(kind, item_id, offline_quality.lookup)
         room = download_storage.room(
-            self.downloader.used(), download_storage.free(self.root),
+            self.downloader.used(), download_storage.free(self.downloader.root),
             self.downloader.limit)
         return max(0, need - room)
 
@@ -86,9 +86,11 @@ class Manage:
     def storage(self):
         """Bytes: what the downloads of this account take on disk, what
         the cache takes, what is free and the disk's size."""
-        usage = shutil.disk_usage(self.root)
+        folder = self.downloader.root
+        usage = shutil.disk_usage(folder if folder.is_dir() else self.root)
         smart = self.store.freed_by(SMART, SMART_ID)
-        return {"downloads": max(0, download_storage.used(self.root) - smart),
+        own = download_storage.used(self.root) + self.store.external_bytes()
+        return {"downloads": max(0, own - smart),
                 "smart": smart,
                 "cache": download_storage.used(settings.cache_dir()),
                 "free": usage.free, "total": usage.total}

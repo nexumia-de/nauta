@@ -8,6 +8,13 @@ from nauta.offline_entries import (Change, entry_bytes, entry_target,
 from nauta.offline_quality import ORIGINAL
 
 
+def forget_place(entry):
+    """The song is downloaded again: it gets a new place (its new file
+    may have another suffix, and the old file stays where it is)."""
+    entry.pop("dir", None)
+    entry.pop("path", None)
+
+
 class Requality:
     # --- sizes ----------------------------------------------------------
 
@@ -54,6 +61,7 @@ class Requality:
             if not entry["done"] and (entry.get("quality") or ORIGINAL) != quality:
                 was = entry_target(song_id, entry)
                 entry["quality"], entry["ext"] = quality, ""
+                forget_place(entry)
                 if was is not None:
                     self.stale.append(was)
         self.save()
@@ -76,10 +84,13 @@ class Requality:
                 entry["old"] = {"quality": entry.get("quality") or ORIGINAL,
                                 "ext": entry.get("ext") or entry["suffix"],
                                 "size": entry["size"],
-                                "bytes": entry.get("bytes") or entry["size"]}
+                                "bytes": entry.get("bytes") or entry["size"],
+                                **{k: entry[k] for k in ("dir", "path")
+                                   if entry.get(k)}}
             elif was is not None:
                 self.stale.append(was)
             entry.update(quality=quality, ext="", done=False, bytes=0)
+            forget_place(entry)
         if not saved:
             return None
         self.save()

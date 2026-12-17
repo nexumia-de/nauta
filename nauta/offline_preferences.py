@@ -6,6 +6,7 @@ from phosh_toolkit import download_network
 
 from nauta import offline_quality, text
 from nauta.offline_button import follow
+from nauta.offline_folder_ui import folder_group
 from nauta.offline_list import DownloadedPage
 from nauta.smart_preferences import smart_group
 
@@ -78,6 +79,9 @@ def offline_page(dialog, window, first=None):
             offer_again(dialog, manager, other)
     row.connect("notify::selected", on_quality)
     page.add(quality)
+
+    page.folder = folder_group(dialog, window, manager)
+    page.add(page.folder)
 
     # --- networks -----------------------------------------------------------
     network = Adw.PreferencesGroup(title="Network")

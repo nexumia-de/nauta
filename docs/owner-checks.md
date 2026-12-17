@@ -253,3 +253,21 @@ prints all thread stacks when a UI test times out.
   so nothing breaks. Switching to the aggregate `flatpak / Flatpak OK`
   (toolkit `docs/branch-protection.md`) is optional and needs the
   ruleset imported again in the repository settings.
+
+# Download folder (#117)
+
+On the phone, with the Flatpak from the first release with #117:
+
+- [ ] Preferences → Offline → Download Folder: choose a folder on the
+  microSD card; download an album: the files are there as
+  `Artist/Album/NN Title.ext`, the file manager and another player show
+  them.
+- [ ] Smart Downloads write into the card as well.
+- [ ] Take the card out while a download runs: the banner says the folder
+  is not available, the downloaded songs of the card are not playable
+  (greyed offline); put it back: the downloads go on and play again.
+- [ ] Move Downloads from *In the App* to the card and back (the rename
+  over the target and the directory sync on FAT/exFAT are not tried on a
+  card yet).
+
+Result into [offline](offline.md#download-folder-117).

@@ -15,6 +15,9 @@ sources:
   - id: nauta-56
     resource: https://github.com/nexumia-de/nauta/issues/56
     title: Nauta, Offline mode - Downloaded filter, offline switch and playing without the server
+  - id: nauta-117
+    resource: https://github.com/nexumia-de/nauta/issues/117
+    title: Nauta, download folder with readable names
   - id: nauta-55
     resource: https://github.com/nexumia-de/nauta/issues/55
     title: Nauta, download settings and storage (quality, mobile data, space limit, remove all)
@@ -49,7 +52,7 @@ Decisions (owner, delegated 2026-11-30, in nexumia-de/nauta#53)[^nauta-53]:
 | Collections | Album, playlist, Liked Songs; no single songs |
 | Space | A download never starts when it would leave less than 500 MB free (the engine's `RESERVE`); no limit unless the user sets one |
 
-What is **not** here yet, by issue: the play cache (#82). Done: plays
+What is **not** here yet, by issue: the play cache (#82). Done: the download folder (#117, [below](#download-folder-117)). Done: plays
 and likes made offline (#57, [outbox](outbox.md)); the download settings
 (#55, [below](#download-settings-55)); the Downloaded filter, Offline
 Mode and pages from the phone (#56,
@@ -73,9 +76,68 @@ another user or server has its own directory.
 | `lyrics/<hash>.json` | `getLyricsBySongId`'s `structuredLyrics`; an empty file where the server has none |
 | `queue.json` | The engine's saved queue |
 
-Song files are named from a hash, never from server data. The files
-carry their own tags, so ReplayGain works as when streaming
-([playback](playback.md)).
+Song files in the app's own directory are named from a hash, never from
+server data. The files carry their own tags, so ReplayGain works as when
+streaming ([playback](playback.md)). For a [download
+folder](#download-folder-117) the names are readable.
+
+# Download folder (#117)
+
+**Preferences → Offline → Download Folder** (`offline_folder_ui.py`,
+toolkit `FolderRow`): *In the App* (default, everything above) or a
+folder from the file chooser, e.g. on the microSD card
+(`Account.download_folder`, the path as the portal gave it). It applies
+to downloads and Smart Downloads alike[^nauta-117].
+
+- **Names**: `<Album Artist>/<Album>/<disc>-<track> <Title>.<ext>`
+  (`offline_names.py`; the disc only when a song of the album says there
+  is more than one, else `<track> <Title>`; the album artist is
+  `displayAlbumArtist`, else `albumArtists[0]`, else `artist`; `.opus` or
+  `.mp3` for a converted quality). Every part goes through the toolkit's
+  `safe_name()` (no `/`, none of `<>:"\|?*`, at most 240 bytes). A name that
+  is taken, by another song or by a file of the user's, gets ` (2)`,
+  `(3)` (`unique_name`, case-insensitive for FAT); a file of the user's
+  is never replaced.
+- **Index** (stays in the app's directory with `queue.json`, covers,
+  lyrics and the collection snapshots): an entry has `meta` (what names
+  the file), and for a song in the folder `dir` (the folder) and `path`
+  (below it). Entries without them, the whole index of before, are
+  unchanged (the hashed path below `songs/`): no migration step is
+  needed. `Store.place()` decides the path when a song is queued and keeps
+  it (`offline_places.py`); a target is below the offline root, or
+  absolute for a song in the folder, so `root / target` is always the
+  file. The engine gets the path below its own root (`Store.job_target`).
+- **Engine**: `Downloader(folder, …, state_dir=app dir, external=True,
+  used=…)`. The space limit counts the app's directory plus Nauta's own
+  files and unfinished parts in the folder, never the user's other files;
+  the 500 MB reserve is the folder's disk (`offline_folder.py`).
+- **Removing** (a collection, Remove All, Smart Downloads making room,
+  a replaced song) deletes only files in the index and then the artist
+  and album folders if they became empty (`offline_jobs.remove`, at
+  most two levels, `rmdir` refuses a folder with anything else in it).
+  Nothing else in the folder is touched, the folder itself never.
+- **Changing the folder** (`Offline.apply_folder`): a new engine for the
+  new folder, unfinished songs are placed there (their parts in the old
+  place are removed), finished songs stay and play where they are. A toast
+  offers **Move Downloads** (`offline_move.py`, a worker thread with a
+  progress dialog and Stop): per song the copy is written as a hidden
+  `.<name>.part`, renamed, the index changed on the main loop and only
+  then the old file deleted, so a stop, a lost card or a crash leaves
+  every song at the old or the new place. Moving back to *In the App*
+  works the same.
+- **Folder gone** (card out, grant revoked): `Offline.check_folders()`
+  (at start, every 10 s, on a job's failure) marks the folders that are
+  not there (`Store.unavailable`): their songs count as not downloaded
+  (`is_done`, `counts`, `path`), collections show the failing state, a
+  banner on the main page says "The download folder is not available ·
+  Downloads wait" with **Try Again**, and the engine is blocked
+  (toolkit kind `folder`; the folder is never created on a card that is
+  out). When the folder is back the waiting downloads go on by
+  themselves.
+- Files carry their tags as the server sent them; no retagging.
+- Not here yet: songs of the folder showing up as local music
+  (#116; the offline index will tell them apart, so a download folder
+  inside a Music Folder does not show its songs twice).
 
 # Modules
 
@@ -85,6 +147,11 @@ carry their own tags, so ReplayGain works as when streaming
 | `offline_entries` | Where an entry's file is (also in another quality), what it takes, what a removal or a change of quality keeps for undo. Pure |
 | `offline_requality` | The index's sizes (what a collection frees) and Download Again with undo. Pure; a mixin of the store |
 | `offline_quality` | The quality presets and the space limits. Pure |
+| `offline_names` | The readable path of a song in the download folder. Pure |
+| `offline_places` | Where a song is (app directory or user's folder), naming, moving. A mixin of the store |
+| `offline_folder` | The engine for the folder, is the folder there, `apply_folder`. A mixin of `Offline` |
+| `offline_move` | Move Downloads. A mixin of `Offline` |
+| `offline_folder_ui` | Preferences → Offline → Download Folder and the move dialog |
 | `offline_extras` | Cover and lyrics saved with each finished song, one song at a time |
 | `offline_sync` | What the server says a collection holds now (`Fresh`, `fetch`). Blocking |
 | `offline_updates` | `Updates`: one sync at a time, collection after collection; a sync asked for meanwhile follows with its kinds |
@@ -328,6 +395,12 @@ screenshots (`release.toml` shot `downloaded-album`); `app.offline-mode` switche
 Offline Mode, `app.go-offline-with('<album id>')` downloads an album and
 then switches it on (shot `offline`).
 
+- `tests/test_offline_folder.py`: names, collisions, the index of an
+  older version, an album and Smart Downloads in a folder, removal that
+  keeps the user's files, a missing folder and its return, a download that
+  waits for the folder, changing the folder, Move Downloads both ways and
+  stopped; `tests/test_offline_settings_ui.py`: the row, the toast, the
+  banner.
 - `tests/test_offline_store.py`: reference counts, undo, replaced
   files, a broken index, stray files, hashed names.
 - `tests/test_offline.py`: the real engine and connection against the
@@ -388,6 +461,8 @@ then switches it on (shot `offline`).
   cut short by a broken connection is not kept as a complete file (a
   body without a length: toolkit [downloads](../../phosh-toolkit/docs/downloads.md)
   lists it as not verified). The demo imitates the answers.
+
+[^nauta-117]: https://github.com/nexumia-de/nauta/issues/117
 
 [^nauta-53]: https://github.com/nexumia-de/nauta/issues/53#issuecomment-7279157929
 [^nauta-54]: https://github.com/nexumia-de/nauta/issues/54

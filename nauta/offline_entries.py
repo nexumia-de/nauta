@@ -1,6 +1,8 @@
 """Pure functions over the entries of the offline index (docs/offline.md):
 where a song's file is, what it takes, and what a removal or a change of
 quality leaves to undo. No disk, no network, no GTK."""
+from pathlib import Path
+
 from phosh_toolkit import download_storage
 
 from nauta.offline_quality import ORIGINAL
@@ -19,14 +21,32 @@ def target_for(song_id, suffix, quality=ORIGINAL, size=0):
         f"{song_id}:{quality}:{size}", suffix)
 
 
+def placed(folder, path):
+    """The path of a file in a folder the user chose, as a target below
+    the offline root: absolute, so `root / target` is the file itself."""
+    return str(Path(folder) / path)
+
+
 def entry_target(song_id, entry):
     """The file of an index entry, None for a conversion whose format
-    is not known yet (no file exists)."""
+    is not known yet (no file exists). A song in a folder the user
+    chose has its `dir` and its readable `path` below it; every other
+    song is named from a hash below the offline root."""
+    if entry.get("dir") and entry.get("path"):
+        return placed(entry["dir"], entry["path"])
     quality = entry.get("quality") or ORIGINAL
     ext = entry.get("ext") or (entry["suffix"] if quality == ORIGINAL else "")
     if not ext and quality != ORIGINAL:
         return None
     return target_for(song_id, ext, quality, entry["size"])
+
+
+def job_target(song_id, entry):
+    """The path the download engine is told: below its own root, which
+    is the user's folder for a song placed there."""
+    if entry.get("dir") and entry.get("path"):
+        return entry["path"]
+    return entry_target(song_id, entry)
 
 
 def old_target(song_id, entry):
@@ -35,6 +55,8 @@ def old_target(song_id, entry):
     old = entry.get("old")
     if not old:
         return None
+    if old.get("dir") and old.get("path"):
+        return placed(old["dir"], old["path"])
     return target_for(song_id, old["ext"], old["quality"], old["size"])
 
 
@@ -51,6 +73,18 @@ def entry_bytes(entry):
         total += entry.get("bytes") or entry["size"] or 0
     if entry.get("old"):
         total += entry["old"].get("bytes") or entry["old"]["size"] or 0
+    return total
+
+
+def external_bytes(entry):
+    """What an entry's finished files take in folders the user chose
+    (not below the offline root)."""
+    total = 0
+    if entry.get("done") and entry.get("dir"):
+        total += entry.get("bytes") or entry["size"] or 0
+    old = entry.get("old")
+    if old and old.get("dir"):
+        total += old.get("bytes") or old["size"] or 0
     return total
 
 

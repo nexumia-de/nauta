@@ -78,11 +78,17 @@ class MainPage(Adw.NavigationPage):
         header.pack_end(self.sort_button)
         self.banner = Adw.Banner(button_label="Try Again")
         self._listen(self.banner, "button-clicked", self._on_banner)
+        # The download folder is gone (a card taken out): downloads wait.
+        self.folder_banner = Adw.Banner(
+            title="The download folder is not available · Downloads wait",
+            button_label="Try Again")
+        self._listen(self.folder_banner, "button-clicked", self._on_folder_banner)
         self.bar = Adw.ViewSwitcherBar(stack=self.stack, reveal=True)
 
         toolbar = Adw.ToolbarView(content=self.stack)
         toolbar.add_top_bar(header)
         toolbar.add_top_bar(self.banner)
+        toolbar.add_top_bar(self.folder_banner)
         toolbar.add_bottom_bar(self.bar)
         self.set_child(toolbar)
         self.header = header
@@ -119,6 +125,10 @@ class MainPage(Adw.NavigationPage):
             if view.loaded:
                 view.load()
         self._on_view()
+
+    def _on_folder_banner(self, banner):
+        if self.window.offline is not None:
+            self.window.offline.retry_folder()
 
     def _on_banner(self, banner):
         connection = self.window.connection
@@ -182,6 +192,9 @@ class MainPage(Adw.NavigationPage):
                     view.load()
 
     def _banner(self, conn):
+        manager = self.window.offline
+        self.folder_banner.set_revealed(
+            manager is not None and manager.folder_problem() is not None)
         offline = conn.state == OFFLINE
         downloads = self.window.reader.has_downloads()
         if offline and conn.quiet:
