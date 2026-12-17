@@ -258,11 +258,11 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         self._enqueue(wanted)
         self.emit("changed")
 
-    def played(self, song):
+    def played(self, song, at=None):
         """The player counted a song as played (smart downloads). A local
         song is not on the server to download."""
         if not is_local(song["id"]):
-            self.smart.played(song)
+            self.smart.played(song, at)
 
     def _liked_saved(self):
         """A song was liked or unliked: Liked Songs follow at once."""

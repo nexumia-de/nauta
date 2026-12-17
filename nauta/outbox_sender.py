@@ -134,9 +134,9 @@ class Sender(GObject.Object):
         be reached."""
         return self.offline or getattr(error, "kind", None) == NETWORK
 
-    def play(self, song_id):
-        """A song counted as played, now."""
-        self.outbox.play(song_id)
+    def play(self, song_id, at=None):
+        """A song counted as played, now or at `at` (ms)."""
+        self.outbox.play(song_id, at)
         self.flush()
 
     def star(self, kind, item_id, liked):

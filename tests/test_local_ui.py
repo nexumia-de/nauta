@@ -14,6 +14,7 @@ from nauta.demo_local import make  # noqa: E402
 from nauta.local_merge import MERGED  # noqa: E402
 from nauta.preferences import PreferencesDialog  # noqa: E402
 from test_library_ui import all_labels, window  # noqa: E402,F401
+from test_offline_settings_ui import labels  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("quiet")
 
@@ -105,24 +106,20 @@ def test_a_finished_scan_updates_the_phones_view(window, folder):
     run_until(lambda: "Zero" in [e.data["name"] for e in view.store], 15)
 
 
-# --- what the server can't do for a file only on the phone ----------------------
+# --- what a file only on the phone can do (docs/local-music.md#hand-over) -------
 
-def test_a_local_song_has_no_like_playlist_radio_or_server_links(window, folder):
+def test_a_local_song_can_be_liked_and_put_in_a_playlist_but_has_no_radio(
+        window, folder):
     from nauta.actions import SongActions
     add_folder(window, folder)
     local = next(iter(window.local.songs.values()))
     menu, group = SongActions(window).song_menu(local, 0)
     labels = all_labels(menu)
-    assert "Play Next" in labels and "Add to Queue" in labels
-    for gone in ("Add to Liked Songs", "Add to Playlist…", "Song Radio",
-                 "Go to Album", "Go to Artist"):
+    assert {"Play Next", "Add to Queue", "Add to Liked Songs",
+            "Add to Playlist…"} <= set(labels)
+    for gone in ("Song Radio", "Go to Album", "Go to Artist"):
         assert gone not in labels
-    assert not group.has_action("like") and not group.has_action("radio")
-    # A server song still has them.
-    server = {"id": "tr-1", "title": "S", "albumId": "al-1", "artistId": "ar-1"}
-    menu, group = SongActions(window).song_menu(server, 0)
-    assert {"Add to Liked Songs", "Add to Playlist…", "Song Radio"} <= \
-        set(all_labels(menu))
+    assert group.has_action("like") and not group.has_action("radio")
 
 
 def test_a_local_album_page_has_no_like_download_or_radio(window, folder):
@@ -137,22 +134,77 @@ def test_a_local_album_page_has_no_like_download_or_radio(window, folder):
     assert not album_button(window, album, songs).get_visible()
     menu, _group = actions.collection_menu(window, songs, favourites.ALBUM, album)
     labels = all_labels(menu)
-    assert "Play Next" in labels
-    assert not {"Add to Playlist…", "Album Radio", "Go to Artist"} & set(labels)
+    assert "Play Next" in labels and "Add to Playlist…" in labels
+    assert not {"Album Radio", "Go to Artist"} & set(labels)
 
 
-def test_a_local_album_opens_online_from_the_phone_and_now_playing_cant_like(
-        window, folder):
+def test_a_local_song_liked_in_now_playing_is_in_liked_songs(window, folder):
+    from nauta import offline_button
     add_folder(window, folder)
     album = next(iter(window.local.albums.values()))
     window.show_album({"id": album["id"], "name": album["name"]})
     page = visible(window)
     run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
     assert [s["title"] for s in page.album["song"]] == ["Nothing", "Less"]
-    songs = page.album["song"]
-    window.player.play(songs, 0)
+    window.player.play(page.album["song"], 0)
     run_until(lambda: window.player.position > 0.2, 15)
     window.show_now_playing()
     now = visible(window)
-    assert not now.like.get_sensitive()
-    assert now.like.get_tooltip_text() == "Only on this phone, can't be liked yet"
+    assert now.like.get_sensitive()
+    now.like.emit("clicked")
+    song = window.player.song
+    assert window.favourites.liked(song) and window.local_state.liked(song["id"])
+    mark = offline_button.mark(window, song["id"])
+    assert mark.get_visible() and mark.get_tooltip_text() == "Only on this phone"
+    window.show_liked()
+    liked = visible(window)
+    run_until(lambda: liked.stack.get_visible_child_name() == "content", 15)
+    assert "Nothing" in [s["title"] for s in liked.songs]
+
+
+def test_a_playlist_keeps_local_entries_in_their_place(window, folder):
+    from nauta import playlist_edit
+    add_folder(window, folder)
+    nothing = next(s for s in window.local.songs.values() if s["title"] == "Nothing")
+    playlist = {"id": "pl-commute", "name": "Commute"}
+    playlist_edit.add_local(window, playlist, [nothing])
+    run_until(lambda: window.local_state.count("pl-commute") == 1, 15)
+    window.show_playlist(playlist)
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
+    assert page.songs[-1]["title"] == "Nothing"
+    assert "1 song only on this phone" in "\n".join(labels(page))
+    # Moved to the top: kept on the phone, the server's order unchanged.
+    server = [s["id"] for s in page.songs[:-1]]
+    page._moved(len(page.songs) - 1, 0)
+    run_until(lambda: page.stack.get_visible_child_name() == "content"
+              and page.songs[0]["title"] == "Nothing", 15)
+    assert [s["id"] for s in page.songs[1:]] == server
+    # Removed with Undo.
+    page._remove(0)
+    assert window.local_state.count("pl-commute") == 0
+    window.undos["Removed “Nothing”"]()
+    assert window.local_state.count("pl-commute") == 1
+
+
+def test_what_waits_is_handed_over_when_the_server_has_the_song(
+        window, demo, tmp_path):
+    folder = tmp_path / "Music"
+    folder.mkdir()
+    make(str(folder / "01.flac"), seconds=3, title="Morning Swell",
+         artist="Harbour Lights", album="Low Tide", track_number=1,
+         musicbrainz_trackid="rec-lowtide-1")
+    add_folder(window, folder)
+    local = next(iter(window.local.songs.values()))
+    window.favourites.set_liked("song", local, True)
+    window.local_state.play(local, at=1234)
+    window.local_state.add("pl-commute", [local], None)
+    # A server page read online looks for the waiting song.
+    window.show_album({"id": LOW_TIDE, "name": "Low Tide"})
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
+    server_id = page.album["song"][0]["id"]
+    run_until(lambda: not window.local_state.pending, 15)
+    run_until(lambda: server_id in window.favourites.ids, 15)
+    playlist = next(p for p in demo.playlists if p["id"] == "pl-commute")
+    run_until(lambda: playlist["entries"][:1] == [server_id], 15)
