@@ -3,6 +3,7 @@ Songs (docs/offline.md), and the "downloaded" mark of song rows."""
 from gi.repository import Adw, Gtk
 from phosh_toolkit.router import OFFLINE
 
+from nauta.local_library import is_local
 from nauta import offline as offline_module
 from nauta import offline_sync, text
 from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST
@@ -131,8 +132,11 @@ def follow(manager, widget, update):
 
 
 def album_button(window, album, songs):
-    return download_button(window, ALBUM, album["id"], lambda: offline_sync.album(
+    button = download_button(window, ALBUM, album["id"], lambda: offline_sync.album(
         {**album, "song": songs}))
+    # An album of files on the phone is on the phone already.
+    button.set_visible(not is_local(album["id"]))
+    return button
 
 
 def playlist_button(window, playlist, songs):
