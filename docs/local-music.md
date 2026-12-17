@@ -80,6 +80,18 @@ to do](#still-to-do)).
   scan the paths of the offline index (`Window._own_files`), so a download
   folder inside a Music Folder does not show its songs twice.
 
+- **What a file only on the phone can't do yet** (until the hand-over):
+  its song menu has no Like, Add to Playlist, Song Radio, Go to Album or
+  Go to Artist (a menu item has no tooltip to say why, so they are left
+  out); a collection menu has no Add to Playlist, Album Radio or Go to
+  Artist; the heart of a local album, artist and of Now Playing is
+  insensitive with the tooltip "Only on this phone, can't be liked yet",
+  Artist Radio too ("Only on this phone, no radio yet"); the album's Download
+  button is hidden (it is on the phone). Album, artist and lyrics pages of
+  local ids are read from the phone also online (`Reader.read`), and the
+  artist page asks no server for popular songs and similar artists.
+  Nothing is scrobbled.
+
 # Still to do
 
 What of #116 is not here, in the order the issue lists it:
@@ -91,8 +103,7 @@ What of #116 is not here, in the order the issue lists it:
 - Local likes, local playlist entries (with their position after a server
   entry) and local plays with hand-over to the server when a song is
   matched; the marks "only on this phone" and "3 songs only on this
-  phone". Until then like, add to playlist and Radio on a local song go to
-  the server and fail.
+  phone". 
 - Use without a server account (a second choice beside Connect on the first
   start).
 - A demo library with a local folder for screenshots and the release

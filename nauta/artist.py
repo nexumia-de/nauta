@@ -5,6 +5,7 @@ from gi.repository import Adw, Gtk
 
 from nauta import actions, favourites, text, widgets
 from nauta.discography_view import DiscographySection
+from nauta.local_library import is_local
 from nauta.pages import LoadingPage, label, page
 
 # Popular songs shown.
@@ -36,7 +37,7 @@ class ArtistPage(LoadingPage):
         if error is not None:
             self.loaded(None, error)
             return
-        if self.window.reader.phone():
+        if self.window.reader.phone() or is_local(artist["id"]):
             # Popular songs, radio and similar artists need the server.
             self.loaded((artist, None, None), None)
             return
@@ -74,7 +75,10 @@ class ArtistPage(LoadingPage):
         self.radio.connect("clicked", lambda b: actions.start_radio(
             window, artist["id"]))
         buttons.append(self.radio)
-        if offline:
+        if is_local(artist["id"]):
+            self.radio.set_sensitive(False)
+            self.radio.set_tooltip_text("Only on this phone, no radio yet")
+        elif offline:
             self.radio.set_sensitive(False)
             self.radio.set_tooltip_text(NOT_OFFLINE)
         body.append(buttons)
