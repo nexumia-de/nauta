@@ -115,7 +115,7 @@ def offline_page(dialog, window, first=None):
     # --- space ----------------------------------------------------------------
     space = Adw.PreferencesGroup(
         title="Storage",
-        description="Downloads never leave less than 500 MB of the disk free.")
+        description="Downloads never leave less than 500 MB of the disk free")
     limit = Adw.ComboRow(
         title="Space Limit",
         model=Gtk.StringList.new([offline_quality.limit_name(g)
