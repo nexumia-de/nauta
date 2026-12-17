@@ -104,7 +104,9 @@ The engine is `phosh_toolkit`'s `Downloader`
 ([downloads](../../phosh-toolkit/docs/downloads.md)): two songs at a
 time, saved queue, resume with `Range`, retry with backoff, room check.
 It never sees an address or credentials: `offline_fetch.Source.open`
-makes the request through the account's connection.
+makes the request through the account's connection and passes the engine's
+`cancellable` on to `Client.open()`, so stop, pause, cancel and network off
+also end a request that still waits for its headers.
 Every hand-off from a worker thread to the main loop (the engine's
 `notify`, the burst of `changed`, the streaming `problem`, the format
 probe, a call refused in Offline Mode) uses
@@ -295,7 +297,7 @@ Offline Mode too.
   show; an answer to an earlier load or search never replaces a later
   one (also when it comes from the other source).
 - **Greyed out**: while offline a song row that is not downloaded gets
-  `dim-label`, the tooltip "Not downloaded" and cannot be activated
+  `dimmed`, the tooltip "Not downloaded" and cannot be activated
   (`offline_button.availability`). The player skips such songs for next,
   previous, the end of a song, Play and Shuffle; the restored queue starts
   at the first downloaded song; a play with none downloaded says so

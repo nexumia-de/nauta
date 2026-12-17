@@ -63,7 +63,7 @@ class ArtistPage(LoadingPage):
                         key=lambda a: a.get("year") or 0, reverse=True)
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         body.append(label(artist.get("name") or "", ("title-1",)))
-        body.append(label(text.albums(len(albums)), ("dimmed", "dim-label")))
+        body.append(label(text.albums(len(albums)), ("dimmed",)))
         buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
         self.like = actions.like_button(window, favourites.ARTIST, artist)
         buttons.append(self.like)

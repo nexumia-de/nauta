@@ -144,6 +144,8 @@ class Window(Adw.ApplicationWindow):
         # be another account with its own downloads.
         self._stop_offline()
         self._stop_sender()
+        if self.main is not None:
+            self.main.close()
         self.main = None
         self.nav.replace([SetupPage(self)])
 

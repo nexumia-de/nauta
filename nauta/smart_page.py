@@ -37,7 +37,7 @@ class SmartPage(LoadingPage):
         top.append(label("Chosen by the app from what you play recently and "
                          "often, and kept up to date. Change it in "
                          "Preferences → Offline.",
-                         ("caption", "dimmed", "dim-label")))
+                         ("caption", "dimmed")))
         body.append(top)
         if songs:
             self.list = widgets.song_list(
