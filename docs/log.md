@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-17
+* **Fix**: #109: after Sign Out the old `MainPage` stayed alive through its handlers (the connection's `state-changed`, the offline library's `changed`, and the signals on its own stack, toggle, action and banner, which kept it from being collected) and reloaded its views for the next account. `Window.show_setup()` now calls `MainPage.close()`, which disconnects them all. New test in `tests/test_offline_ui.py` (weakref after `gc.collect()`). The search page of #107 will need the same when it lands.
 * **Fix**: #111: a playlist edit made while another one of the same playlist was still on its way said "It is sent when the server can be reached again" although the server was reachable. `Sender.edit_playlist` now answers `queued=BEHIND` for an edit kept behind one on its way (online) and `True` only when kept for a missing server; `playlist_edit.py` shows the plain toast for BEHIND. New test in `tests/test_outbox.py`.
 
 ## 2026-12-08
