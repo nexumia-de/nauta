@@ -8,7 +8,7 @@ import pytest
 from phosh_toolkit import router
 
 from conftest import run_until
-from nauta import connection, offline, offline_names, offline_sync, settings
+from nauta import connection, offline, offline_move, offline_names, offline_sync, settings
 from nauta.demo import AUDIO_BYTES, PASSWORD
 from nauta.offline_entries import entry_targets
 from nauta.offline_store import ALBUM, SMART, SMART_ID, Store
@@ -363,6 +363,69 @@ def test_a_name_in_the_new_folder_is_not_overwritten(conn, card):
         assert moved(manager).moved == 6
         assert mine.read_bytes() == b"mine"
         assert (mine.parent / "01 Morning Swell (2).flac").is_file()
+    finally:
+        manager.close()
+
+
+def appear_during_copy(monkeypatch, wanted):
+    """The user's file comes while the first song is being copied."""
+    real = offline_move.shutil.copyfileobj
+
+    def copy(src, dst, size):
+        if not wanted.exists():
+            wanted.write_bytes(b"mine")
+        real(src, dst, size)
+    monkeypatch.setattr(offline_move.shutil, "copyfileobj", copy)
+
+
+@pytest.mark.parametrize("no_links", [False, True])
+def test_a_file_that_appears_during_the_move_is_kept(
+        conn, card, monkeypatch, no_links):
+    if no_links:
+        def refuse(*args, **kwargs):
+            raise PermissionError(1, "Operation not permitted")
+        monkeypatch.setattr(os, "link", refuse)
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        songs = conn.api.album(ALBUM_ID)["song"]
+        mine = card / "Harbour Lights" / "Low Tide" / "01 Morning Swell.flac"
+        appear_during_copy(monkeypatch, mine)
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        result = moved(manager)
+        assert (result.moved, result.failed) == (6, 0)
+        assert mine.read_bytes() == b"mine"
+        moved_song = mine.parent / "01 Morning Swell (2).flac"
+        assert moved_song.stat().st_size == AUDIO_BYTES
+        assert not [f for f in card.rglob("*") if f.name.endswith(".part")]
+        assert not list(manager.root.glob("songs/*"))
+        assert all(manager.path(s["id"]).is_file() for s in songs)
+    finally:
+        manager.close()
+
+
+def test_a_taken_name_in_the_app_keeps_the_song_where_it_is(conn, card):
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        assert moved(manager).moved == 6
+        conn.account.download_folder = ""
+        manager.apply_folder()
+        song_id = manager.movable()[0]
+        _source, target, _folder, _rel = manager.store.plan_move(
+            song_id, manager.store.names())
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"in the way")
+        old = manager.path(song_id)
+        result = moved(manager)
+        assert (result.moved, result.failed) == (5, 0)
+        assert target.read_bytes() == b"in the way"
+        assert manager.path(song_id) == old and old.is_file()
     finally:
         manager.close()
 
