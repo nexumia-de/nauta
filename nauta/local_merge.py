@@ -87,6 +87,10 @@ class Overlay:
         self._matcher = Matcher(self._extra)
         self._ends = {}
 
+    def server_album(self, song):
+        """The server's album id of a local song, None if only here."""
+        return self.album_ids.get(song.get("albumId"))
+
     def alias(self, songs):
         """Note the server's `songs` that are also a file; the list as
         it was."""

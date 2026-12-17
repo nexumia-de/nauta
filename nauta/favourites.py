@@ -5,6 +5,8 @@ import logging
 
 from gi.repository import GObject
 
+from nauta.local_library import is_local
+
 log = logging.getLogger("nauta.favourites")
 
 SONG, ALBUM, ARTIST = "song", "album", "artist"
@@ -27,6 +29,8 @@ class Favourites(GObject.Object):
         self.loaded = False
         # nauta.outbox_sender.Sender: likes made offline wait there.
         self.sender = None
+        # nauta.local_state.LocalState: likes of songs only on this phone.
+        self.local = None
         self._handlers = []
 
     def attach(self, sender):
@@ -64,6 +68,8 @@ class Favourites(GObject.Object):
 
     def liked(self, item):
         """Whether a song, album or artist dict is liked."""
+        if is_local(item.get("id")):
+            return self.local is not None and self.local.liked(item["id"])
         if self.loaded:
             return item.get("id") in self.ids
         return bool(item.get("starred")) or item.get("id") in self.ids
@@ -72,6 +78,16 @@ class Favourites(GObject.Object):
         """Like or unlike; changes at once and back on an error.
         done(error)."""
         item_id = item["id"]
+        if is_local(item_id):
+            # Only on this phone: kept here until the server has the song
+            # (docs/local-music.md#hand-over).
+            if self.local is not None and kind == SONG:
+                self.local.set_liked(item, liked)
+                self.emit("changed", item_id)
+                self.emit("saved", item_id)
+            if done:
+                done(None)
+            return
         before = item_id in self.ids
         (self.ids.add if liked else self.ids.discard)(item_id)
         self.emit("changed", item_id)

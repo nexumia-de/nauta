@@ -1,0 +1,109 @@
+"""Likes, playlist entries and plays of songs only on this phone and
+their hand-over to the server (docs/local-music.md#hand-over):
+nauta.local_state and the search in nauta.local_online. No GTK."""
+from nauta import local_online
+from nauta.local_state import END, ENTRY, LocalState, insertions
+
+from test_local_merge import COAST, Api, library, local_music
+
+L1 = {"id": "local:1", "title": "Here", "artist": "Ann", "path": "/m/1.flac"}
+L2 = {"id": "local:2", "title": "There", "artist": "Ann"}
+S1, S2, S3 = ({"id": f"s{n}", "title": f"S{n}"} for n in (1, 2, 3))
+
+
+def state(tmp_path):
+    return LocalState(tmp_path / "local-only.json")
+
+
+def test_likes_and_plays_are_kept_on_disk(tmp_path):
+    s = state(tmp_path)
+    s.set_liked(L1, True)
+    s.set_liked(L2, True)
+    s.set_liked(L2, False)
+    s.play(L1, at=5)
+    again = state(tmp_path)
+    assert again.liked("local:1") and not again.liked("local:2")
+    assert "path" not in again.likes["local:1"]
+    assert again.plays == [{"song": {k: v for k, v in L1.items() if k != "path"},
+                            "time": 5}]
+    assert again.pending == {"local:1"}
+
+
+def test_a_broken_file_is_an_empty_state(tmp_path):
+    (tmp_path / "local-only.json").write_text("[1")
+    assert state(tmp_path).pending == frozenset()
+
+
+def test_local_entries_follow_the_server_song_before_them(tmp_path):
+    s = state(tmp_path)
+    added = s.add("pl", [L1, S2, L2], tail="s1")
+    assert added == [L1, L2]
+    merged = s.merged("pl", [S1, S2, S3])
+    assert [m["id"] for m in merged] == ["s1", "local:1", "s2", "local:2", "s3"]
+    assert merged[1][ENTRY] == 0 and ENTRY not in merged[0]
+    assert s.count("pl") == 2
+    # The server song an entry follows is gone: the entry comes last.
+    assert [m["id"] for m in s.merged("pl", [S2, S3])] == \
+        ["s2", "local:2", "s3", "local:1"]
+    # Not known when added: at the end; at the start of an empty one.
+    s.add("other", [L1], tail=END)
+    s.add("empty", [L1], tail=None)
+    assert [m["id"] for m in s.merged("other", [S1])] == ["s1", "local:1"]
+    assert [m["id"] for m in s.merged("empty", [S1])] == ["local:1", "s1"]
+
+
+def test_removing_with_undo_and_a_new_order(tmp_path):
+    s = state(tmp_path)
+    s.add("pl", [S1, L1, L2], tail=None)
+    n, entry = s.remove("pl", 0)
+    assert [m["id"] for m in s.merged("pl", [S1])] == ["s1", "local:2"]
+    s.insert("pl", n, entry)
+    merged = s.merged("pl", [S1, S2])
+    assert [m["id"] for m in merged] == ["s1", "local:1", "local:2", "s2"]
+    # local:2 moved to the top, s2 before local:1.
+    order = [merged[2], merged[0], merged[3], merged[1]]
+    assert s.set_order("pl", order) == [S1, S2]
+    assert [m["id"] for m in s.merged("pl", [S1, S2])] == \
+        ["local:2", "s1", "s2", "local:1"]
+
+
+def test_hand_over_takes_what_waits_for_the_found_songs(tmp_path):
+    s = state(tmp_path)
+    s.set_liked(L1, True)
+    s.set_liked(L2, True)
+    s.play(L1, at=7)
+    s.add("pl", [L1, L2], tail="s1")
+    server = {"id": "tr-9", "title": "Here"}
+    handed = s.hand_over({"local:1": server})
+    assert handed == {"likes": [server], "plays": [(server, 7)],
+                      "entries": {"pl": [("s1", server, {
+                          "after": "s1", "song": {
+                              k: v for k, v in L1.items() if k != "path"}})]}}
+    assert s.pending == {"local:2"} and s.plays == []
+    assert [m["id"] for m in state(tmp_path).merged("pl", [S1])] == ["s1", "local:2"]
+    s.restore("pl", [entry for _a, _s, entry in handed["entries"]["pl"]])
+    assert s.count("pl") == 2
+
+
+def test_insertions_put_handed_songs_after_their_server_song():
+    a, b, c = {"id": "a"}, {"id": "b"}, {"id": "c"}
+    assert insertions([S1, S2], [("s1", a), ("s1", b), (None, c)]) == \
+        [(0, c), (2, a), (3, b)]
+    assert insertions([S1], [("gone", a)]) == [(1, a)]
+
+
+def test_the_server_album_is_searched_once_for_waiting_songs():
+    local = local_music()
+    songs, _albums, _artists, _ = library()
+    here = next(i for i, s in songs.items() if s["title"] == "One!")
+    alone = next(i for i, s in songs.items() if s["title"] == "Zero")
+    found, calls = [], []
+    api = Api()
+    album = api.album
+    api.album = lambda album_id: calls.append(album_id) or album(album_id)
+    online = local_online.Online(local, pending=lambda: {here, alone},
+                                 found=found.append)
+    online.answer(api, "artists")
+    online.answer(api, "artists")
+    assert calls == ["al-c"]     # Zulu is not on the server
+    assert found == [{here: COAST[0]}]

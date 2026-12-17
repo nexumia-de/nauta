@@ -155,15 +155,22 @@ def mark(window, song_id):
     manager = window.offline
     if manager is None:
         return None
-    image = Gtk.Image(icon_name="folder-download-symbolic", pixel_size=14,
+    # A song only on this phone has its own mark: other devices don't
+    # see it, not even in a shared playlist (docs/local-music.md).
+    only_here = is_local(song_id)
+    image = Gtk.Image(icon_name="phone-symbolic" if only_here
+                      else "folder-download-symbolic", pixel_size=14,
                       valign=Gtk.Align.CENTER)
     image.add_css_class("dimmed")
 
     def update(widget):
         here = manager.downloaded(song_id)
-        widget.set_visible(here)
-        if here:
+        widget.set_visible(here or only_here)
+        if only_here:
+            label = "Only on this phone"
+        elif here:
             label = "Downloaded" if manager.path(song_id) else "On this phone"
+        if here or only_here:
             widget.set_tooltip_text(label)
             widget.update_property([Gtk.AccessibleProperty.LABEL], [label])
     follow(manager, image, update)
