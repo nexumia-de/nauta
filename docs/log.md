@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-17
+* **Update**: phosh-toolkit pinned to `v0.11.0` (commit `3d7fc7d`) in the manifest and the reusable workflows; `tests.yml` installs its packages with the toolkit's `apt-install` action (lock timeout, download retries). The tag changes the part-file name of the toolkit's `Downloader` (`.<name>.part`), which Nauta does not use: its offline store has its own part files (`stray_files` ignores `.part` and `.part.json` suffixes). Form error messages: see the next entry.
+
 ## 2026-12-08
 * **Fix**: second review pass of #113: CI failed in `tests/test_reorder.py::test_a_drag_put_back_or_cancelled_saves_nothing` (on `main` too, about every other run). After a cancelled drag the rows are back in order but keep their old places until the next layout; the test put the finger on a row at once and so on the wrong row. `finger_on()` now waits for the layout. Test only; the app reads the finger from the next gesture event, after the layout.
 * **Fix**: review of #113 (#73): in a wide window with nothing in Next Up (the last song plays, or after Clear) the empty column beside the player still took half the width and pushed the player to the left; the column now shows only while Next Up has songs ([visual design](design.md)). New test in `tests/test_now_playing_wide.py`.
