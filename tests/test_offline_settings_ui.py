@@ -254,3 +254,33 @@ def test_a_missing_download_folder_shows_a_banner_until_it_is_back(window, tmp_p
     card.mkdir()
     banner.emit("button-clicked")
     assert not banner.get_revealed()
+
+
+def test_the_play_cache_size_is_saved_and_clear_cache_empties_it(window, prefs):
+    page = prefs.offline_page
+    account = window.connection.account
+    assert account.play_cache_mb == 1000 and page.cache.size_row.get_selected() == 3
+    cache = window.offline.cache
+    sink = cache.sink("/rest/stream?id=s1", 200, {"Content-Length": "5"})
+    sink.write(b"12345")
+    sink.finish()
+    assert window.offline.storage()["plays"] == 5
+    page.cache.size_row.set_selected(0)
+    assert account.play_cache_mb == 0 and not cache.has("s1")
+    assert window.connection.store.load().play_cache_mb == 0
+    page.cache.size_row.set_selected(4)
+    assert account.play_cache_mb == 2000
+    sink = cache.sink("/rest/stream?id=s2", 200, {"Content-Length": "5"})
+    sink.write(b"12345")
+    sink.finish()
+    page.cache.clear_button.emit("clicked")
+    assert not cache.has("s2")
+    assert prefs.toasts_seen[-1].get_title() == "Play cache cleared"
+    assert "plays" in page.storage_rows
+
+
+def test_the_window_gives_the_proxy_the_cache_hook(window):
+    sink = window._tee("/rest/stream?id=s9", 200, {"Content-Length": "3"})
+    assert sink is not None
+    sink.abort()
+    assert window.proxy.tee == window._tee

@@ -62,6 +62,8 @@ python.install_sources(
   'nauta/outbox.py',
   'nauta/outbox_sender.py',
   'nauta/pages.py',
+  'nauta/play_cache.py',
+  'nauta/play_cache_ui.py',
   'nauta/play_history.py',
   'nauta/player.py',
   'nauta/release.py',

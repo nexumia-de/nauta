@@ -49,7 +49,7 @@ class Window(Adw.ApplicationWindow):
         # Artists' discographies (docs/discography.md).
         self.musicbrainz = musicbrainz or MusicBrainz()
         self.release_covers = ReleaseCovers(self.musicbrainz, self.covers)
-        self.proxy = MediaProxy(connection.forward)
+        self.proxy = MediaProxy(connection.forward, tee=self._tee)
         # A song playing when the route changes (Wi-Fi gone) moves to the
         # new address (phosh-toolkit docs/shared-connection.md).
         self.proxy.follow(connection)
@@ -148,6 +148,11 @@ class Window(Adw.ApplicationWindow):
             self.main.close()
         self.main = None
         self.nav.replace([SetupPage(self)])
+
+    def _tee(self, path, status, headers):
+        """The play cache's hook; runs on the proxy's request thread."""
+        offline = self.offline
+        return offline.cache_sink(path, status, headers) if offline else None
 
     def _start_offline(self):
         if self.offline is None:

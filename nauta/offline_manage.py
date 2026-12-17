@@ -59,8 +59,24 @@ class Manage:
         if current is None or current.state != FAILED \
                 or current.error != SPACE:
             return
-        if not self.retry_measured_early(current):
+        if not self.retry_measured_early(current) \
+                and not self.free_cache(current):
             self.smart.make_room(current)
+
+    def free_cache(self, job):
+        """A download lacks room on the disk: songs of the play cache go
+        first, the least recently played first (never a download), when
+        the user allows it. Returns whether room was made."""
+        account = self.connection.account
+        need = job.missing or job.size or job.estimate or 1
+        short = download_storage.free(self.downloader.root) \
+            - self.downloader.reserve < need
+        if not (account.free_up_space and short and self.cache.total()):
+            return False
+        if not self.cache.free(need):
+            return False
+        self.retry_space()
+        return True
 
     def retry_measured_early(self, job):
         """A song waits for space (the engine's current job): queue it
@@ -90,9 +106,10 @@ class Manage:
         usage = shutil.disk_usage(folder if folder.is_dir() else self.root)
         smart = self.store.freed_by(SMART, SMART_ID)
         own = download_storage.used(self.root) + self.store.external_bytes()
+        plays = self.cache.total()
         return {"downloads": max(0, own - smart),
-                "smart": smart,
-                "cache": download_storage.used(settings.cache_dir()),
+                "smart": smart, "plays": plays,
+                "cache": max(0, download_storage.used(settings.cache_dir()) - plays),
                 "free": usage.free, "total": usage.total}
 
     # --- quality ----------------------------------------------------------

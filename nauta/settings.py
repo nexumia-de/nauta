@@ -61,6 +61,9 @@ class Account:
     # The folder downloads go to, as the file chooser gave it; "": in
     # the app's own directory (docs/offline.md).
     download_folder: str = ""
+    # Songs streamed recently are kept up to this many MB (nauta.play_cache);
+    # 0: off.
+    play_cache_mb: int = 1000
     # Smart downloads (docs/smart-downloads.md): off by default (owner,
     # nexumia-de/nauta#53), how many songs they keep, and whether they
     # make room for the user's own downloads.

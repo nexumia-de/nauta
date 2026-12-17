@@ -271,3 +271,16 @@ On the phone, with the Flatpak from the first release with #117:
   card yet).
 
 Result into [offline](offline.md#download-folder-117).
+
+# Play cache (#82)
+
+On the phone, with the Flatpak from the first release with #82 and a
+streaming quality of Original:
+
+- [ ] Play a song to the end, then switch on flight mode and play it again
+  from History or Next Up: it plays.
+- [ ] Preferences → Offline: the Play Cache bar grows with what was
+  played; Clear Cache empties it; a size of 250 MB keeps about that much.
+- [ ] Skipping through songs does not fill the cache with half songs.
+
+Result into [offline](offline.md#play-cache-82).

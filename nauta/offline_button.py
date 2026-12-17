@@ -171,7 +171,7 @@ def availability(window, row, song_id):
 
     def update(widget):
         missing = window.connection.state == OFFLINE \
-            and not manager.downloaded(song_id)
+            and not manager.playable(song_id)
         widget.set_activatable(not missing)
         widget.set_tooltip_text("Not downloaded" if missing else None)
         if missing:

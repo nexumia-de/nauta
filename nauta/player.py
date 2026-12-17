@@ -345,10 +345,12 @@ class Player(GObject.Object):
         return None
 
     def _local_file(self, song):
-        """The file:// URI of a downloaded song, or None."""
+        """The file:// URI of a downloaded or cached song, or None."""
         if self.offline is None or song is None:
             return None
-        return self.offline.uri(song["id"])
+        # Offline any cached quality will do.
+        return self.offline.uri(
+            song["id"], None if self.connection.state == OFFLINE else self.bitrate())
 
     def _start(self):
         song = self.song

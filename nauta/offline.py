@@ -23,6 +23,7 @@ from nauta.offline_manage import (FAILING, FINISHED, FULL, NONE, PAUSE, WAITING,
                                   WORKING, Manage)
 from nauta.offline_store import LIKED, LIKED_ID, Store
 from nauta.offline_updates import Updates
+from nauta.play_cache import PlayCache
 from nauta.smart import Smart
 
 log = logging.getLogger("nauta.offline")
@@ -78,6 +79,11 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         self._synced_once = False
         self._block_reported = False
         self._closed = False
+        self.cache = PlayCache(
+            self.root.parent / "plays" if hasattr(connection, "offline_root")
+            else settings.cache_dir() / "plays" / self.root.name,
+            lambda: connection.account.play_cache_mb * 1000 * 1000,
+            self.store.is_done, self._cache_changed)
         self.extras = Extras(connection, self.store)
         self.updates = Updates(connection, self.store, self._apply,
                                self._synced)
@@ -141,9 +147,23 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         """The file of a downloaded song, or None."""
         return self.store.path(song_id)
 
-    def uri(self, song_id):
-        path = self.path(song_id)
+    def uri(self, song_id, bitrate=None):
+        """The file:// URI of a downloaded or cached song, or None.
+        `bitrate` is what streaming would ask for now: a cached song of
+        a lower quality is not used (None: any, offline)."""
+        path = self.path(song_id) or self.cache.path(song_id, bitrate)
         return Gio.File.new_for_path(str(path)).get_uri() if path else None
+
+    def playable(self, song_id):
+        """Whether the song plays from the phone: downloaded or cached."""
+        return self.downloaded(song_id) or self.cache.has(song_id)
+
+    def cache_sink(self, path, status, headers):
+        """The media proxy's tee hook (runs on its request thread)."""
+        return None if self._closed else self.cache.sink(path, status, headers)
+
+    def _cache_changed(self):
+        GLib.idle_add(self._emit_changed, priority=GLib.PRIORITY_DEFAULT)
 
     def status(self, kind, item_id):
         """(state, songs on the phone, songs in the collection)."""
@@ -292,6 +312,8 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
                                           keep_old=self._again is not None):
                 self.extras.add(job.id)
                 self._unlink_stale()
+                # Not kept twice.
+                self.cache.forget(job.id)
         elif job is not None and job.state == FAILED and job.error == SPACE:
             self.failed_for_space(job.id)
         blocked = self.downloader.blocked
