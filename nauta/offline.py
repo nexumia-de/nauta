@@ -9,7 +9,7 @@ from pathlib import Path
 
 from gi.repository import Gio, GLib, GObject
 from phosh_toolkit import download_network, download_storage, route
-from phosh_toolkit.download_fetch import SPACE
+from phosh_toolkit.download_fetch import EXISTS, SPACE
 from phosh_toolkit.download_queue import DONE, FAILED, PAUSED, RUNNING
 from phosh_toolkit.http import AUTH
 
@@ -329,6 +329,8 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
                 self.cache.forget(job.id)
         elif job is not None and job.state == FAILED and job.error == SPACE:
             self.failed_for_space(job.id)
+        elif job is not None and job.state == FAILED and job.error == EXISTS:
+            self.renamed_for_exists(job.id)
         blocked = self.downloader.blocked
         if blocked is not None and not self._block_reported:
             self._block_reported = True

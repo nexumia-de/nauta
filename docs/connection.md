@@ -50,7 +50,9 @@ When the network changes, the route is chosen again: GLib's network
 monitor and NetworkManager's own signals both trigger it, a change
 during a running search searches again, and a song that is playing
 moves to the new address (the window calls `proxy.follow(connection)`;
-GStreamer reconnects with a `Range`). Before
+GStreamer reconnects with a `Range`; since toolkit v0.12.0 a rerouting
+cuts requests still waiting for the server's headers, so the player
+asks again at the new address). Before
 nexumia-de/phosh-toolkit#34 Nauta could stay on the local address after
 leaving the home Wi-Fi (owner's report, 2026-11-04). Details:
 [toolkit](../../phosh-toolkit/docs/shared-connection.md#route-route-router).

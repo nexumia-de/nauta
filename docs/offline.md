@@ -141,6 +141,13 @@ to downloads and Smart Downloads alike[^nauta-117].
   out). When the folder is back the waiting downloads go on by
   themselves.
 - Files carry their tags as the server sent them; no retagging.
+- A name is chosen when the song is queued (never one that is taken). If
+  the user's file appears at it before the download ends, the toolkit
+  refuses to replace it (job `failed`, `error == "exists"`, toolkit
+  v0.13.1) and `Offline.renamed_for_exists` gives the song the next free
+  name and queues it again. `resume(id)` would keep the finished part
+  until the name is free, but the user's file may stay, so Nauta
+  downloads again (`cancel` + `add`) instead of waiting.
 - Not here yet: songs of the folder showing up as local music
   (#116; the offline index will tell them apart, so a download folder
   inside a Music Folder does not show its songs twice).

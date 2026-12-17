@@ -272,6 +272,18 @@ On the phone, with the Flatpak from the first release with #117:
 
 Result into [offline](offline.md#download-folder-117).
 
+# Route switch during the first request of a song
+
+On the phone, with the Flatpak from the first release with toolkit v0.13.1:
+
+- [ ] Start a song that is not downloaded or cached, on a slow
+  connection if possible, and switch from Wi-Fi to mobile data (or back)
+  while it is still starting: the song starts or goes on after a moment,
+  without a restart of the app. The reroute cuts requests that wait for
+  the server, so playback must resume at the new address.
+
+Result into [connection](connection.md).
+
 # Play cache (#82)
 
 On the phone, with the Flatpak from the first release with #82 and a
