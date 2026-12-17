@@ -127,6 +127,9 @@ def test_the_downloaded_filter_shows_only_what_is_on_the_phone(window, demo):
     assert len(everything) > 1
     toggle = window.main.downloaded
     assert toggle.get_sensitive() and not toggle.get_active()
+    # A filter, not the Download action's arrow (#128).
+    assert toggle.get_icon_name() != "folder-download-symbolic"
+    assert toggle.get_tooltip_text() == "Show Downloaded Only"
 
     demo.requests.clear()
     toggle.set_active(True)
@@ -168,6 +171,9 @@ def test_the_connection_lost_shows_the_phone_with_a_banner(window, demo):
     # Offline Mode turned on now: the banner says so.
     window.set_offline_mode(True)
     assert window.main.banner.get_title() == "Offline Mode · Playing downloads"
+    toggle = window.main.downloaded
+    assert toggle.get_active() and not toggle.get_sensitive()
+    assert toggle.get_tooltip_text() == "Show Downloaded Only"
     assert window.main.banner.get_button_label() == "Go Online"
 
 
