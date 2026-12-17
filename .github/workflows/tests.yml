@@ -26,15 +26,13 @@ jobs:
           repository: nexumia-de/phosh-toolkit
           ref: ${{ steps.toolkit.outputs.commit }}
           path: .phosh-toolkit
-      - name: Install dependencies
-        run: |
-          apt=(sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 -o Acquire::Retries=5)
-          "${apt[@]}" update -q
-          "${apt[@]}" install -y -q --no-install-recommends \
-            python3-pytest python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 \
-            gir1.2-soup-3.0 gir1.2-secret-1 glib-networking \
-            gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base \
-            gstreamer1.0-plugins-good openssl xvfb xauth \
+      - uses: nexumia-de/phosh-toolkit/.github/actions/apt-install@3d7fc7d590eba14717ed0e9e8093f67121cc5aaa # v0.11.0
+        with:
+          packages: >-
+            python3-pytest python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
+            gir1.2-soup-3.0 gir1.2-secret-1 glib-networking
+            gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base
+            gstreamer1.0-plugins-good openssl xvfb xauth
             appstream desktop-file-utils
       - name: Validate metadata
         run: |
