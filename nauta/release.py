@@ -74,7 +74,6 @@ def missing_row(track, number):
     box = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8, margin_start=12,
                   margin_end=12)
     box.add_css_class("dimmed")
-    box.add_css_class("dimmed")
     number_label = Gtk.Label(label=str(number), width_chars=2, xalign=1)
     number_label.add_css_class("numeric")
     box.append(number_label)
@@ -156,7 +155,7 @@ class ReleasePage(Adw.NavigationPage):
                            start=start, covers=window.release_covers))
         if not tracks:
             body.append(label("MusicBrainz lists no songs for this release",
-                              "dimmed"))
+                              ("dimmed",)))
             return page(body)
         box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         box.add_css_class("boxed-list")

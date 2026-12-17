@@ -103,7 +103,6 @@ class LyricsPage(Adw.NavigationPage):
             label.add_css_class("title-4")
             if self.synced:
                 label.add_css_class("dimmed")
-                label.add_css_class("dimmed")
             row = Gtk.ListBoxRow(child=label, activatable=self.synced)
             box.append(row)
             self.labels.append(label)

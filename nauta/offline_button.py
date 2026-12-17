@@ -176,9 +176,7 @@ def availability(window, row, song_id):
         widget.set_tooltip_text("Not downloaded" if missing else None)
         if missing:
             widget.add_css_class("dimmed")
-            widget.add_css_class("dimmed")
         else:
-            widget.remove_css_class("dimmed")
             widget.remove_css_class("dimmed")
     follow(manager, row, update)
     update(row)

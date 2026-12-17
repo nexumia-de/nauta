@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-17
+* **Fix**: review of #119 (#115): `pages.label()` iterates its `css` argument, so the bare string `"dimmed"` passed on the artist page's album count and the release page's empty-songs line added the letters as classes and lost the dimming; both pass `("dimmed",)` again, and `label()` now refuses a string (`tests/test_pages_label.py`). The `dim-label` replacement had also left `add_css_class("dimmed")`/`remove_css_class("dimmed")` twice in a row in 11 places; the second calls are gone.
 * **Fix**: #89, flaky `test_the_stream_call_is_the_fallback_when_downloads_are_off`: the two download workers may both ask `download` before the first refusal sets `Source.streaming`, so the test now accepts one to `offline.WORKERS` refused calls. The app was right (the user is told once, see `test_the_refusal_is_told_once_when_both_workers_meet_it`). Test only.
 * **Update**: [Offline](offline.md), #64: `offline_fetch.Source.open(job, headers, cancellable=None)` passes the engine's cancellable to `Client.open()` (toolkit v0.10.0), so stop, pause, cancel and network off end a request that still waits for its headers instead of after the 30 s session timeout. New test in `tests/test_offline.py`.
 * **Update**: #115, the toolkit's page composition rules: every `dim-label` is now `dimmed` (libadwaita 1.7, as in the Flatpak runtime; host builds on 1.5 show no dimming) and the Storage description in Offline preferences has no trailing period. Internal styling only, no changelog fragment.

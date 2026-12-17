@@ -162,7 +162,6 @@ class ArtistsView(View):
         box.count = Gtk.Label(xalign=0, ellipsize=3, max_width_chars=1)
         box.count.add_css_class("caption")
         box.count.add_css_class("dimmed")
-        box.count.add_css_class("dimmed")
         labels.append(box.name)
         labels.append(box.count)
         box.append(labels)

@@ -34,6 +34,8 @@ def label(value, css=(), wrap=True):
     label = Gtk.Label(label=value, wrap=wrap, xalign=0.5,
                       justify=Gtk.Justification.CENTER,
                       wrap_mode=Pango.WrapMode.WORD_CHAR)
+    if isinstance(css, str):
+        raise TypeError("css takes a tuple of class names, not a string")
     for name in css:
         label.add_css_class(name)
     return label

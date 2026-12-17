@@ -85,7 +85,6 @@ class AlbumCard(Gtk.Box):
                                   max_width_chars=1)
         self.subtitle.add_css_class("caption")
         self.subtitle.add_css_class("dimmed")
-        self.subtitle.add_css_class("dimmed")
         self.append(self.title)
         self.append(self.subtitle)
 
@@ -155,7 +154,6 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
     else:
         number = Gtk.Label(label=prefix, width_chars=2, xalign=1)
         number.add_css_class("dimmed")
-        number.add_css_class("dimmed")
         number.add_css_class("numeric")
         box.append(number)
     labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True,
@@ -167,7 +165,6 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
                          ellipsize=Pango.EllipsizeMode.END, max_width_chars=1)
     subtitle.add_css_class("caption")
     subtitle.add_css_class("dimmed")
-    subtitle.add_css_class("dimmed")
     labels.append(title)
     labels.append(subtitle)
     box.append(labels)
@@ -176,7 +173,6 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
         if downloaded is not None:
             box.append(downloaded)
     length = Gtk.Label(label=text.duration(song.get("duration")))
-    length.add_css_class("dimmed")
     length.add_css_class("dimmed")
     length.add_css_class("numeric")
     box.append(length)
