@@ -18,6 +18,13 @@
   background-color: alpha(currentColor, 0.08);
 }
 
+/* The album grid on the window background like the other views, not on
+   GtkGridView's own view sheet (#127). Its 6 px margins stay: GTK 4.14
+   shrinks a grid view by its CSS padding but does not move the cards. */
+gridview.nauta-grid {
+  background: none;
+}
+
 /* Room around the album grid's cards (the grid itself has margins). */
 .nauta-grid > child {
   padding: 6px;
