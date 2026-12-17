@@ -57,11 +57,10 @@ class Online:
         if method not in METHODS or not self.local.has_songs():
             return result
         try:
-            overlay = self.overlay(api)
+            return getattr(self.overlay(api), method)(result, *args)
         except Exception as error:  # the page shows the server's music
-            log.warning("local: server's albums not read: %s", error)
+            log.warning("local: not merged into %s: %s", method, error)
             return result
-        return getattr(overlay, method)(result, *args)
 
     def overlay(self, api):
         with self._lock:

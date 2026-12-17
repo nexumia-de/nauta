@@ -107,6 +107,10 @@ request):
   counts only the server's albums for the next offset); with Recently
   Added they come after the last page; Recently Played, Most Played, Liked
   and Random have none (no plays, likes or random order known for files).
+  Where the server sorts otherwise (Navidrome sorts album artists without
+  "The"), a page's end never falls below the one before, so a local album
+  shows once, perhaps a few places off. A failure while merging leaves the
+  server's answer as it is.
 - **Artists**: local-only artists sorted in by name. An artist page of the
   server gets the local-only albums of the artist of the same name.
 - **Album page of the server**: its songs that are a file (the `Matcher`:

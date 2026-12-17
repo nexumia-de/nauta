@@ -114,8 +114,13 @@ class Overlay:
         else:
             low, inclusive = after, False
         high = None if last or not page else sort(page[-1])
+        # The server may sort otherwise (Navidrome drops "The" from
+        # artists): the ends only grow, so no album shows twice.
+        if high is not None and low is not None and high < low:
+            high = low
         if page:
-            self._ends[(kind, offset + len(page))] = sort(page[-1])
+            self._ends[(kind, offset + len(page))] = \
+                sort(page[-1]) if high is None else high
 
         def wanted(album):
             key = sort(album)

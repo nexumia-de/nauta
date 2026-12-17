@@ -199,3 +199,25 @@ def test_without_files_or_when_the_lists_fail_the_server_answers_alone():
         raise OSError("gone")
     online = local_online.Online(local_music(), fetch=broken)
     assert online.answer(api, "album", "al-c")["song"] == COAST
+
+
+def test_a_server_sorting_otherwise_shows_no_album_twice():
+    # Navidrome sorts album artists without "The": The Band before Cy.
+    songs, albums, artists, _ = local_library.build(
+        {"/m/dee/1.flac": entry("Dawn", "Dusk", artist="Dee")})
+    o = Overlay(songs, albums, artists, [], [])
+    pages = [[{"id": "1", "name": "Alpha", "artist": "Ann"}],
+             [{"id": "2", "name": "Bx", "artist": "The Band"}],
+             [{"id": "3", "name": "Cz", "artist": "Cy"}], []]
+    shown = []
+    for offset, page in enumerate(pages):
+        shown += o.albums(page, "alphabeticalByArtist", 1, offset)
+    assert names(shown).count("Dusk") == 1
+
+
+def test_a_failing_merge_leaves_the_servers_answer():
+    online = local_online.Online(local_music())
+    def album(server, album_id):
+        raise KeyError("id")
+    online.overlay = lambda api: SimpleNamespace(album=album)
+    assert online.answer(Api(), "album", "al-c")["song"] == COAST
