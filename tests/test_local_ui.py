@@ -10,11 +10,14 @@ from conftest import run_until, visible
 if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
     pytest.skip("needs a display", allow_module_level=True)
 
-from local_files import make  # noqa: E402
+from nauta.demo_local import make  # noqa: E402
+from nauta.local_merge import MERGED  # noqa: E402
 from nauta.preferences import PreferencesDialog  # noqa: E402
 from test_library_ui import all_labels, window  # noqa: E402,F401
 
 pytestmark = pytest.mark.usefixtures("quiet")
+
+LOW_TIDE = "al-195308cfb6d233b94d9b"
 
 
 @pytest.fixture
@@ -61,10 +64,36 @@ def test_the_phones_pages_show_local_music_and_it_plays(window, folder):
     window.player.play(songs, 0)
     run_until(lambda: window.player.position > 0.3, 15)
     assert window.player.media is not None
-    # Without the toggle the server's albums are shown, not the local ones.
+    # Without the toggle the server's albums are shown, the album only
+    # on the phone after them (newest first).
     window.main.downloaded.set_active(False)
-    run_until(lambda: view.get_visible_child_name() == "content")
-    assert "Zero" not in [e.data["name"] for e in view.store]
+    run_until(lambda: view.get_visible_child_name() == "content"
+              and len(view.store) > 1)
+    albums = [e.data for e in view.store]
+    assert albums[-1]["name"] == "Zero" and albums[-1].get(MERGED)
+    assert not any(a.get(MERGED) for a in albums[:-1])
+
+
+def test_a_servers_album_plays_its_files_and_shows_the_extra_ones(window, tmp_path):
+    folder = tmp_path / "Music"
+    folder.mkdir()
+    make(str(folder / "01.flac"), seconds=3, title="Morning Swell",
+         artist="Harbour Lights", album="Low Tide", track_number=1,
+         musicbrainz_trackid="rec-lowtide-1")
+    make(str(folder / "07.flac"), seconds=3, title="Sea Glass (Demo)",
+         artist="Harbour Lights", album="Low Tide", track_number=7)
+    add_folder(window, folder)
+    window.show_album({"id": LOW_TIDE, "name": "Low Tide"})
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
+    titles = [s["title"] for s in page.album["song"]]
+    assert titles[0] == "Morning Swell" and titles[-1] == "Sea Glass (Demo)"
+    assert len(titles) == 7
+    first = page.album["song"][0]
+    assert not first.get("local") and window.offline.downloaded(first["id"])
+    assert window.offline.uri(first["id"]).endswith("01.flac")
+    # The song stays the server's: plays and likes go there.
+    assert first["id"] in window.local.aliases
 
 
 def test_a_finished_scan_updates_the_phones_view(window, folder):

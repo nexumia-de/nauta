@@ -122,6 +122,9 @@ def test_a_row_mark_lets_go_of_the_manager(window):
         def downloaded(self, song_id):
             return True
 
+        def path(self, song_id):
+            return None
+
     class Owner:
         offline = Manager()
 

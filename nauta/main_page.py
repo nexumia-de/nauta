@@ -158,9 +158,10 @@ class MainPage(Adw.NavigationPage):
 
     def phone_changed(self):
         """The songs on the phone changed (a scan of the music folders
-        found others): the views that show the phone read them again."""
+        found others): the views read them again; the server's pages
+        show them too (docs/local-music.md)."""
         for view in self.views.values():
-            if view.loaded and view.phone:
+            if view.loaded:
                 view.load()
 
     def playlists_changed(self):

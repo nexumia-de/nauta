@@ -1,0 +1,182 @@
+"""Local songs in the server's answers (docs/local-music.md): which local
+albums and artists the server has too, the local-only ones added to the
+server's album list, artists, artist and album pages and search, and the
+server's songs that are also a file (`aliases`, they play from the file).
+Pure functions. No GTK."""
+from nauta.local_library import Matcher, matches, norm
+
+# Set on the local items added to a server answer: the albums view pages
+# through the server's albums without them.
+MERGED = "merged"
+
+
+def album_keys(album):
+    """What makes two albums the same: the MusicBrainz album id, or the
+    normalised album artist and name."""
+    keys = {("tag", norm(album.get("artist")), norm(album.get("name")))}
+    if album.get("musicBrainzId"):
+        keys.add(("mb", album["musicBrainzId"]))
+    return keys
+
+
+def _by_name(album):
+    return (album.get("name") or "").casefold()
+
+
+def _by_artist(album):
+    return ((album.get("artist") or "").casefold(), _by_name(album))
+
+
+# The album orders local albums are sorted into; "newest" adds them at
+# the end. The server's play counts, likes and random order have none.
+SORT_KEYS = {"alphabeticalByName": _by_name, "alphabeticalByArtist": _by_artist}
+
+
+def _insert(server, added, sort):
+    """`server` in its own order with `added` put before the first item
+    that sorts after it."""
+    added = sorted(added, key=sort)
+    out = []
+    for item in server:
+        while added and sort(added[0]) < sort(item):
+            out.append(added.pop(0))
+        out.append(item)
+    return out + added
+
+
+class Overlay:
+    """The local library (`songs`, `albums`, `artists` of
+    nauta.local_library.build) laid over the server's albums and artists
+    (all of them). `aliases` {server song id: local song id} is filled
+    as songs of the server pass through."""
+
+    def __init__(self, songs, albums, artists, server_albums, server_artists,
+                 aliases=None):
+        self.aliases = {} if aliases is None else aliases
+        server_keys = {}
+        for album in server_albums:
+            for album_key in album_keys(album):
+                server_keys.setdefault(album_key, album["id"])
+        names = {norm(a.get("name")): a["id"] for a in server_artists}
+        # Local artist id -> the server's artist of the same name.
+        self.artist_ids = {i: names[norm(a.get("name"))]
+                           for i, a in artists.items() if norm(a.get("name")) in names}
+        # Local album id -> the server's album; the others are local only
+        # (only_albums, their artists only_artists and songs only_songs).
+        self.album_ids, self.only_albums = {}, {}
+        for album_id, album in albums.items():
+            found = next((server_keys[k] for k in sorted(album_keys(album))
+                          if k in server_keys), None)
+            if found is not None:
+                self.album_ids[album_id] = found
+            else:
+                self.only_albums[album_id] = {**album, MERGED: True}
+        self.only_artists = {}
+        for album in self.only_albums.values():
+            if album.get("artistId") in self.artist_ids:
+                continue
+            artist = artists.get(album.get("artistId"))
+            if artist is not None:
+                entry = self.only_artists.setdefault(artist["id"], {
+                    **artist, "albumCount": 0, MERGED: True})
+                entry["albumCount"] += 1
+        self.only_songs = {i: {**s, MERGED: True} for i, s in songs.items()
+                           if s.get("albumId") in self.only_albums}
+        # Songs of albums the server has: one of them may be a file.
+        self._extra = [s for s in songs.values() if s.get("albumId") in self.album_ids]
+        self._matcher = Matcher(self._extra)
+        self._ends = {}
+
+    def alias(self, songs):
+        """Note the server's `songs` that are also a file; the list as
+        it was."""
+        for song in songs or ():
+            local = self._matcher.find(song)
+            if local is not None:
+                self.aliases[song["id"]] = local["id"]
+        return songs
+
+    # --- the answers of nauta.api.Subsonic ----------------------------------
+
+    def albums(self, page, kind="newest", size=60, offset=0):
+        """A page of getAlbumList2 with the local-only albums that sort
+        into it; with "newest", all of them after the last page."""
+        last = len(page) < size
+        if kind == "newest":
+            return page + (sorted(self.only_albums.values(), key=_by_name) if last else [])
+        sort = SORT_KEYS.get(kind)
+        if sort is None:
+            return page
+        after = self._ends.get((kind, offset)) if offset else None
+        if offset and after is None and page:
+            # The page before was not seen: from this page's first album.
+            low, inclusive = sort(page[0]), True
+        else:
+            low, inclusive = after, False
+        high = None if last or not page else sort(page[-1])
+        if page:
+            self._ends[(kind, offset + len(page))] = sort(page[-1])
+
+        def wanted(album):
+            key = sort(album)
+            if low is not None and (key < low or (key == low and not inclusive)):
+                return False
+            return high is None or key <= high
+        return _insert(page, [a for a in self.only_albums.values() if wanted(a)], sort)
+
+    def artists(self, server):
+        return _insert(server, list(self.only_artists.values()),
+                       lambda a: (a.get("name") or "").casefold())
+
+    def artist(self, server, artist_id=None):
+        """The artist page with the local-only albums of the same
+        artist."""
+        artist_id = server.get("id", artist_id)
+        added = [a for a in self.only_albums.values()
+                 if self.artist_ids.get(a.get("artistId")) == artist_id]
+        if not added:
+            return server
+        return {**server, "album": list(server.get("album") or []) + added,
+                "albumCount": (server.get("albumCount") or 0) + len(added)}
+
+    def album(self, server, album_id=None):
+        """The album page: the server's songs that are a file play from
+        it; the album's files the server does not have are added."""
+        album_id = server.get("id", album_id)
+        songs = list(server.get("song") or [])
+        self.alias(songs)
+        matched = set(self.aliases.values())
+        added = [{**s, MERGED: True} for s in self._extra
+                 if self.album_ids.get(s.get("albumId")) == album_id
+                 and s["id"] not in matched]
+        if not added:
+            return server
+        songs = sorted(songs + added, key=lambda s: (s.get("discNumber") or 1,
+                                                     s.get("track") or 0))
+        return {**server, "song": songs,
+                "songCount": (server.get("songCount") or 0) + len(added),
+                "duration": (server.get("duration") or 0) + sum(
+                    s.get("duration") or 0 for s in added)}
+
+    def search(self, server, query, count=20):
+        """search3 with the local-only artists, albums and songs that
+        hold every word of `query`."""
+        self.alias(server.get("song"))
+        words = query.casefold().split()
+        found = {
+            "artist": [a for a in self.only_artists.values() if matches(words, a.get("name"))],
+            "album": [a for a in self.only_albums.values()
+                      if matches(words, a.get("name"), a.get("artist"))],
+            "song": [s for s in self.only_songs.values()
+                     if matches(words, s.get("title"), s.get("artist"), s.get("album"))]}
+        return {kind: (list(server.get(kind) or []) + found[kind])[:limit]
+                for kind, limit in (("artist", count), ("album", count),
+                                    ("song", count * 2))}
+
+    def starred(self, server):
+        self.alias(server.get("song"))
+        return server
+
+    def playlist(self, server, playlist_id=None):
+        self.alias(server.get("entry"))
+        return server

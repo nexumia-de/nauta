@@ -60,6 +60,8 @@ def build(index):
             "id": album_id, "name": song["album"], "artist": album_artist,
             "artistId": artist_id, "songCount": 0, "duration": 0,
             "local": True})
+        if tags.get("album_id"):
+            album["musicBrainzId"] = tags["album_id"]
         album["songCount"] += 1
         album["duration"] += song["duration"]
         if song.get("year") and not album.get("year"):
@@ -78,17 +80,24 @@ def build(index):
 
 # --- matching ---------------------------------------------------------------
 
-def _norm(text):
+def norm(text):
     """Letters and digits only, lower case, without accents."""
     text = unicodedata.normalize("NFKD", str(text or "")).casefold()
     return re.sub(r"[\W_]+", "", "".join(
         c for c in text if not unicodedata.combining(c)))
 
 
+def matches(words, *fields):
+    """Whether the fields together hold every one of `words` (lower
+    case): the search of the phone's library."""
+    haystack = " ".join(f or "" for f in fields).casefold()
+    return all(w in haystack for w in words)
+
+
 def tag_key(song):
     """What the tags say, normalised: artist, album, title, track."""
-    return (_norm(song.get("artist")), _norm(song.get("album")),
-            _norm(song.get("title")), int(song.get("track") or 0))
+    return (norm(song.get("artist")), norm(song.get("album")),
+            norm(song.get("title")), int(song.get("track") or 0))
 
 
 class Matcher:

@@ -309,5 +309,10 @@ On the phone, with the Flatpak from the first release with #116:
 - [ ] Note how long the first scan of your `~/Music` takes and whether the
   app stays responsive (the scan reads each file with GStreamer; if it is
   too slow, the issue says to try `mutagen`).
+- [ ] Online with your server: albums only in `~/Music` appear in Albums
+  (Name order) and Artists; an album the server has too shows once, its
+  songs carry the "On this phone" mark and play from the file. Note how long
+  the first Albums page takes with your library (the server's whole album
+  list is read once).
 
 Result into [local music](local-music.md).
