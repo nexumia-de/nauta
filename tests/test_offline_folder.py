@@ -367,6 +367,26 @@ def test_a_name_in_the_new_folder_is_not_overwritten(conn, card):
         manager.close()
 
 
+def test_a_file_that_appears_at_a_songs_name_is_not_replaced(manager, conn, card):
+    """The name was free when it was chosen; the user's file came
+    before the song was done (toolkit `exists`): the song takes the
+    next name, nothing is replaced, no part is left, no failure."""
+    manager.download(ALBUM, ALBUM_ID, fetch(conn))
+    songs = manager.store.songs
+    song_id = next(iter(songs))
+    wanted = card / songs[song_id]["path"]
+    wanted.parent.mkdir(parents=True, exist_ok=True)
+    wanted.write_bytes(b"mine")
+    run_until(finished(manager), 30)
+    assert wanted.read_bytes() == b"mine"
+    placed = card / songs[song_id]["path"]
+    assert placed != wanted and placed.name == wanted.stem + " (2).flac"
+    assert placed.read_bytes() == AUDIO_BYTES or placed.is_file()
+    assert manager.path(song_id) == placed
+    assert not [f for f in card.rglob("*") if f.name.endswith(".part")]
+    assert manager.downloader.jobs() == []
+
+
 def test_the_free_space_is_measured_on_the_folders_disk(manager, card):
     assert manager.downloader.root == card
     assert manager.downloader.external

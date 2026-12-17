@@ -11,7 +11,7 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-    uses: nexumia-de/phosh-toolkit/.github/workflows/update-check.yml@3d7fc7d590eba14717ed0e9e8093f67121cc5aaa # v0.11.0
+    uses: nexumia-de/phosh-toolkit/.github/workflows/update-check.yml@a32486884d26a398f6d444d86331c3fa05c41916 # v0.13.1
     with:
       manifest: de.nexumia.Nauta.yml
     secrets:

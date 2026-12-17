@@ -9,10 +9,12 @@ import threading
 from pathlib import Path
 
 from gi.repository import GLib
-from phosh_toolkit.download_queue import Job
+from phosh_toolkit.download_fetch import EXISTS
+from phosh_toolkit.download_queue import FAILED, Job
 
 from nauta import offline_quality
 from nauta.offline_names import DEPTH
+from nauta.offline_requality import forget_place
 from nauta.offline_store import entry_targets
 
 log = logging.getLogger("nauta.offline")
@@ -53,6 +55,27 @@ class Jobs:
             except ValueError as e:
                 log.warning("download %s: %s", song_id, e)
         self._unlink_stale()
+
+    def renamed_for_exists(self, song_id):
+        """A file appeared at the name of a song that went to the user's
+        folder, after the name was chosen: the engine never replaces it
+        (kind `exists`). The song gets the next free name and is queued
+        again; the finished part is dropped rather than kept for
+        `resume()`, which would wait for the user to remove their file.
+        A stale notice (the song was queued again, finished or left the
+        index meanwhile) does nothing, as for `failed_for_space`."""
+        current = self.downloader.get(song_id)
+        entry = self.store.songs.get(song_id)
+        if current is None or current.state != FAILED \
+                or current.error != EXISTS:
+            return
+        if entry is None or entry["done"]:
+            self.downloader.cancel(song_id)
+            return
+        log.info("download %s: its name is taken, choosing another", song_id)
+        self.downloader.cancel(song_id)
+        forget_place(entry)
+        self._enqueue([song_id])
 
     def _plan(self, song_id, quality):
         """Whether the format of a conversion is known; if not, ask the
