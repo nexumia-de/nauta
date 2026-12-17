@@ -104,7 +104,9 @@ The engine is `phosh_toolkit`'s `Downloader`
 ([downloads](../../phosh-toolkit/docs/downloads.md)): two songs at a
 time, saved queue, resume with `Range`, retry with backoff, room check.
 It never sees an address or credentials: `offline_fetch.Source.open`
-makes the request through the account's connection.
+makes the request through the account's connection and passes the engine's
+`cancellable` on to `Client.open()`, so stop, pause, cancel and network off
+also end a request that still waits for its headers.
 Every hand-off from a worker thread to the main loop (the engine's
 `notify`, the burst of `changed`, the streaming `problem`, the format
 probe, a call refused in Offline Mode) uses

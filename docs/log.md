@@ -1,6 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-17
+* **Update**: [Offline](offline.md), #64: `offline_fetch.Source.open(job, headers, cancellable=None)` passes the engine's cancellable to `Client.open()` (toolkit v0.10.0), so stop, pause, cancel and network off end a request that still waits for its headers instead of after the 30 s session timeout. New test in `tests/test_offline.py`.
 * **Update**: #115, the toolkit's page composition rules: every `dim-label` is now `dimmed` (libadwaita 1.7, as in the Flatpak runtime; host builds on 1.5 show no dimming) and the Storage description in Offline preferences has no trailing period. Internal styling only, no changelog fragment.
 
 ## 2026-12-08
