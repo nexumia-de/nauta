@@ -1,1 +1,0 @@
-Downloads and Smart Downloads can go to a folder you choose, for example on the memory card, named by artist, album and song so other players can use them; Move Downloads brings the songs you already have.
