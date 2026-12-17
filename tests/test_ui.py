@@ -61,12 +61,9 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     # Without the certificate the server refuses, and the row is marked.
     page.form.remote.set_text(mtls_demo.url)
     assert page.button.get_sensitive()
-    toasts = []
-    monkeypatch.setattr(window, "toast", toasts.append)
-    page.form.toast = window.toast
     page.button.emit("clicked")
     run_until(lambda: page.button.get_sensitive())
-    assert "client certificate" in toasts[-1]
+    assert "client certificate" in page.form.server_message.text
     assert page.form.cert_row.has_css_class("error")
 
     page.form.choose_data((pki / "client.p12").read_bytes(), "client.p12")
@@ -78,8 +75,24 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     sign_in.user.set_text("robin")
     sign_in.password.set_text("wrong")
     sign_in.button.emit("clicked")
-    run_until(lambda: sign_in.button.get_sensitive() and toasts[-1] != toasts[0])
-    assert "Wrong" in toasts[-1]
+    run_until(lambda: sign_in.button.get_sensitive() and sign_in.message.text)
+    assert "Wrong" in sign_in.message.text
+    assert sign_in.password.has_css_class("error")
+    # Focus is on the field to fix, not on the user name.
+    focus = window.get_focus()
+    assert focus is not None and (focus is sign_in.password
+                                  or focus.is_ancestor(sign_in.password))
+    # The message goes away when the person edits the field.
+    sign_in.password.set_text(PASSWORD)
+    assert not sign_in.message.text
+    # An empty user name says so, marks its row, and the mark goes with
+    # the message when the person types.
+    sign_in.user.set_text("")
+    sign_in.button.emit("clicked")
+    assert sign_in.message.text == "Enter your user name"
+    assert sign_in.user.has_css_class("error")
+    sign_in.user.set_text("robin")
+    assert not sign_in.message.text and not sign_in.user.has_css_class("error")
     sign_in.password.set_text(PASSWORD)
     offered = []
     monkeypatch.setattr(window.toasts, "add_toast", offered.append)
@@ -389,7 +402,6 @@ def test_find_and_download_new_music(app, demo, mtls_metube, youtube_music, pki,
     setup_page = visible(window)
     assert isinstance(setup_page, find.DownloadSetupPage)
 
-    setup_page.form.toast = window.toast
     setup_page.form.remote.set_text(mtls_metube.url)
     setup_page.form.choose_data((pki / "client.p12").read_bytes(), "client.p12")
     setup_page.form.password.set_text(P12_PASSWORD)
@@ -454,14 +466,12 @@ def test_setup_with_the_proxy_basic_auth(app, demo, monkeypatch):
     demo.proxy_basic = "phone:s3cret"
     conn = connection.Connection(watch=False)
     window = Window(app, conn)
-    toasts = []
-    monkeypatch.setattr(window, "toast", toasts.append)
     page = visible(window)
-    page.form.toast = window.toast
     page.form.remote.set_text(demo.url)
     page.button.emit("clicked")
-    run_until(lambda: page.button.get_sensitive() and toasts)
-    assert "Proxy Login" in toasts[-1] and page.form.proxy.get_expanded()
+    run_until(lambda: page.button.get_sensitive() and page.form.server_message.text)
+    assert "Proxy Login" in page.form.server_message.text
+    assert page.form.proxy.get_expanded()
     page.form.proxy_user.set_text("phone")
     page.form.proxy_password.set_text("s3cret")
     page.button.emit("clicked")
@@ -486,8 +496,6 @@ def test_sign_in_with_an_api_key(app, demo, monkeypatch):
     monkeypatch.setattr(connection_form.network, "current_ssids", lambda: None)
     conn = connection.Connection(watch=False)
     window = Window(app, conn)
-    toasts = []
-    monkeypatch.setattr(window, "toast", toasts.append)
     page = visible(window)
     page.form.remote.set_text(demo.url)
     page.button.emit("clicked")
@@ -499,8 +507,8 @@ def test_sign_in_with_an_api_key(app, demo, monkeypatch):
     sign_in.user.set_text("robin")
     sign_in.password.set_text("nds_wrong")
     sign_in.button.emit("clicked")
-    run_until(lambda: sign_in.button.get_sensitive() and toasts)
-    assert toasts[-1] == "Wrong API key"
+    run_until(lambda: sign_in.button.get_sensitive() and sign_in.message.text)
+    assert sign_in.message.text == "Wrong API key"
     sign_in.password.set_text(API_KEY + "\n")
     sign_in.button.emit("clicked")
     run_until(lambda: window.main is not None)

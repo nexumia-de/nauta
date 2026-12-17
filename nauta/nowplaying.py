@@ -5,6 +5,7 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
 from nauta import actions, favourites, sleep, text, widgets
 from nauta import player as player_module
+from nauta.local_library import is_local
 from nauta.player_bar import button as _button
 from nauta.player_bar import set_play_icon as _set_play_icon
 from nauta.queue_view import QueueView
@@ -42,7 +43,6 @@ class NowPlayingPage(Adw.NavigationPage):
         self.artist = Gtk.Label(wrap=True, xalign=0,
                                 wrap_mode=Pango.WrapMode.WORD_CHAR)
         self.artist.add_css_class("dimmed")
-        self.artist.add_css_class("dim-label")
         labels.append(self.title)
         labels.append(self.artist)
         about.append(labels)
@@ -192,6 +192,12 @@ class NowPlayingPage(Adw.NavigationPage):
         self.like.set_icon_name("starred-symbolic" if liked else "non-starred-symbolic")
         self.like.set_tooltip_text(label)
         self.like.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        if song is not None and is_local(song["id"]):
+            # Only on this phone: nothing on the server to like yet.
+            self.like.set_sensitive(False)
+            self.like.set_tooltip_text("Only on this phone, can't be liked yet")
+        elif song is not None:
+            self.like.set_sensitive(True)
         if liked:
             self.like.add_css_class("accent")
         else:

@@ -23,6 +23,8 @@ class MainPage(Adw.NavigationPage):
     def __init__(self, window):
         super().__init__(title=window.app_name, tag="main")
         self.window = window
+        # (object, handler id) of every handler, dropped by close().
+        self._links = []
         self.stack = Adw.ViewStack(vexpand=True)
         self.views = {}
         for name, title, icon, cls in zip(
@@ -31,7 +33,7 @@ class MainPage(Adw.NavigationPage):
             view = cls(window)
             self.views[name] = view
             self.stack.add_titled_with_icon(view, name, title, icon)
-        self.stack.connect("notify::visible-child", self._on_view)
+        self._listen(self.stack, "notify::visible-child", self._on_view)
 
         header = Adw.HeaderBar()
         self.switcher = Adw.ViewSwitcher(stack=self.stack,
@@ -45,7 +47,7 @@ class MainPage(Adw.NavigationPage):
         header.pack_start(search)
         # Only what is on the phone; always on while offline.
         self.downloaded = Gtk.ToggleButton(icon_name="folder-download-symbolic")
-        self.downloaded.connect("toggled", self._on_downloaded)
+        self._listen(self.downloaded, "toggled", self._on_downloaded)
         header.pack_start(self.downloaded)
         menu = Gio.Menu()
         menu.append("Offline Mode", "app.offline-mode")
@@ -62,7 +64,7 @@ class MainPage(Adw.NavigationPage):
         self.sort_action = Gio.SimpleAction.new_stateful(
             "album-sort", GLib.VariantType("s"),
             GLib.Variant("s", self.views["albums"].sort))
-        self.sort_action.connect("change-state", self._on_sort)
+        self._listen(self.sort_action, "change-state", self._on_sort)
         group = Gio.SimpleActionGroup()
         group.add_action(self.sort_action)
         self.insert_action_group("library", group)
@@ -75,23 +77,40 @@ class MainPage(Adw.NavigationPage):
                                          ["Sort Albums"])
         header.pack_end(self.sort_button)
         self.banner = Adw.Banner(button_label="Try Again")
-        self.banner.connect("button-clicked", self._on_banner)
+        self._listen(self.banner, "button-clicked", self._on_banner)
+        # The download folder is gone (a card taken out): downloads wait.
+        self.folder_banner = Adw.Banner(
+            title="The download folder is not available · Downloads wait",
+            button_label="Try Again")
+        self._listen(self.folder_banner, "button-clicked", self._on_folder_banner)
         self.bar = Adw.ViewSwitcherBar(stack=self.stack, reveal=True)
 
         toolbar = Adw.ToolbarView(content=self.stack)
         toolbar.add_top_bar(header)
         toolbar.add_top_bar(self.banner)
+        toolbar.add_top_bar(self.folder_banner)
         toolbar.add_bottom_bar(self.bar)
         self.set_child(toolbar)
         self.header = header
         self._phone = False
         self._wanted = False        # the Downloaded toggle as the user left it
         self._syncing = False
-        window.connection.connect("state-changed", self._on_state)
+        self._listen(window.connection, "state-changed", self._on_state)
         if window.offline is not None:
-            window.offline.connect("changed", lambda o: self._banner(window.connection))
+            self._listen(window.offline, "changed",
+                         lambda o: self._banner(window.connection))
         self._on_state(window.connection)
         self._on_view()
+
+    def _listen(self, obj, signal, handler):
+        self._links.append((obj, obj.connect(signal, handler)))
+
+    def close(self):
+        """Stop listening to the connection and the offline library: a
+        page nobody sees (after Sign Out) must not reload and be kept alive."""
+        for obj, handler in self._links:
+            obj.disconnect(handler)
+        self._links = []
 
     @property
     def only_downloaded(self):
@@ -106,6 +125,10 @@ class MainPage(Adw.NavigationPage):
             if view.loaded:
                 view.load()
         self._on_view()
+
+    def _on_folder_banner(self, banner):
+        if self.window.offline is not None:
+            self.window.offline.retry_folder()
 
     def _on_banner(self, banner):
         connection = self.window.connection
@@ -133,6 +156,13 @@ class MainPage(Adw.NavigationPage):
         action.set_state(value)
         self.views["albums"].set_sort(value.unpack())
 
+    def phone_changed(self):
+        """The songs on the phone changed (a scan of the music folders
+        found others): the views that show the phone read them again."""
+        for view in self.views.values():
+            if view.loaded and view.phone:
+                view.load()
+
     def playlists_changed(self):
         """Load the playlists again (one was made, changed or deleted)."""
         view = self.views["playlists"]
@@ -150,7 +180,7 @@ class MainPage(Adw.NavigationPage):
         self.downloaded.set_sensitive(not offline)
         self.downloaded.set_active(True if offline else self._wanted)
         self._syncing = False
-        label = "Downloads only while offline" if offline else "Downloaded Only"
+        label = "On this phone only while offline" if offline else "On This Phone"
         self.downloaded.set_tooltip_text(label)
         self.downloaded.update_property([Gtk.AccessibleProperty.LABEL], [label])
         if conn.state == CONNECTING:
@@ -169,6 +199,9 @@ class MainPage(Adw.NavigationPage):
                     view.load()
 
     def _banner(self, conn):
+        manager = self.window.offline
+        self.folder_banner.set_revealed(
+            manager is not None and manager.folder_problem() is not None)
         offline = conn.state == OFFLINE
         downloads = self.window.reader.has_downloads()
         if offline and conn.quiet:

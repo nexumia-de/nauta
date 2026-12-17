@@ -253,3 +253,61 @@ prints all thread stacks when a UI test times out.
   so nothing breaks. Switching to the aggregate `flatpak / Flatpak OK`
   (toolkit `docs/branch-protection.md`) is optional and needs the
   ruleset imported again in the repository settings.
+
+# Download folder (#117)
+
+On the phone, with the Flatpak from the first release with #117:
+
+- [ ] Preferences → Offline → Download Folder: choose a folder on the
+  microSD card; download an album: the files are there as
+  `Artist/Album/NN Title.ext`, the file manager and another player show
+  them.
+- [ ] Smart Downloads write into the card as well.
+- [ ] Take the card out while a download runs: the banner says the folder
+  is not available, the downloaded songs of the card are not playable
+  (greyed offline); put it back: the downloads go on and play again.
+- [ ] Move Downloads from *In the App* to the card and back (the rename
+  over the target and the directory sync on FAT/exFAT are not tried on a
+  card yet).
+
+Result into [offline](offline.md#download-folder-117).
+
+# Route switch during the first request of a song
+
+On the phone, with the Flatpak from the first release with toolkit v0.13.1:
+
+- [ ] Start a song that is not downloaded or cached, on a slow
+  connection if possible, and switch from Wi-Fi to mobile data (or back)
+  while it is still starting: the song starts or goes on after a moment,
+  without a restart of the app. The reroute cuts requests that wait for
+  the server, so playback must resume at the new address.
+
+Result into [connection](connection.md).
+
+# Play cache (#82)
+
+On the phone, with the Flatpak from the first release with #82 and a
+streaming quality of Original:
+
+- [ ] Play a song to the end, then switch on flight mode and play it again
+  from History or Next Up: it plays.
+- [ ] Preferences → Offline: the Play Cache bar grows with what was
+  played; Clear Cache empties it; a size of 250 MB keeps about that much.
+- [ ] Skipping through songs does not fill the cache with half songs.
+
+Result into [offline](offline.md#play-cache-82).
+
+# Local music (#116)
+
+On the phone, with the Flatpak from the first release with #116:
+
+- [ ] `~/Music` with a few albums: Preferences → General → Music Folders
+  lists it; after a moment On This Phone shows the albums with their covers,
+  and a song plays with the screen off and in flight mode.
+- [ ] A folder on the microSD card added with Add Folder…: its songs appear;
+  taking the card out makes the folder "Not available" and the songs go.
+- [ ] Note how long the first scan of your `~/Music` takes and whether the
+  app stays responsive (the scan reads each file with GStreamer; if it is
+  too slow, the issue says to try `mutagen`).
+
+Result into [local music](local-music.md).

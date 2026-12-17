@@ -10,7 +10,7 @@ from nauta import USER_AGENT, downloads, metube, settings, text, widgets
 from nauta.ytmusic import ALBUMS, PLAYLISTS
 
 
-def download_form(window, account, toast=None):
+def download_form(window, account):
     return ConnectionForm(
         window, account, settings.download_certificates(), downloads.probe_with,
         USER_AGENT,
@@ -19,7 +19,7 @@ def download_form(window, account, toast=None):
         home_description="On these Wi-Fi networks Jukebox talks to MeTube "
                          "directly. The local address is used only on the "
                          "networks listed here.",
-        toast=toast, proxy_basic=True)
+        proxy_basic=True)
 
 
 def format_row(account, changed):

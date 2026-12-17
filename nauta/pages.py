@@ -34,6 +34,8 @@ def label(value, css=(), wrap=True):
     label = Gtk.Label(label=value, wrap=wrap, xalign=0.5,
                       justify=Gtk.Justification.CENTER,
                       wrap_mode=Pango.WrapMode.WORD_CHAR)
+    if isinstance(css, str):
+        raise TypeError("css takes a tuple of class names, not a string")
     for name in css:
         label.add_css_class(name)
     return label
@@ -107,7 +109,7 @@ def header(window, cover_id, title, subtitle_widget, details, songs,
     if subtitle_widget is not None:
         box.append(subtitle_widget)
     if details:
-        box.append(label(details, ("caption", "dimmed", "dim-label")))
+        box.append(label(details, ("caption", "dimmed")))
     # Equal pills whose labels ellipsize rather than widen the page past
     # a 360 px phone screen (#66).
     buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=12,
@@ -380,7 +382,7 @@ class SearchPage(Adw.NavigationPage):
         self.downloaded.set_sensitive(not offline)
         self.downloaded.set_active(True if offline else self._wanted)
         self._syncing = False
-        label = "Downloads only while offline" if offline else "Downloaded Only"
+        label = "On this phone only while offline" if offline else "On This Phone"
         self.downloaded.set_tooltip_text(label)
         self.downloaded.update_property([Gtk.AccessibleProperty.LABEL], [label])
         self.find.set_sensitive(not offline)

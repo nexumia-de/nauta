@@ -11,6 +11,7 @@ from phosh_toolkit.media import Media
 from phosh_toolkit.router import OFFLINE
 
 from nauta import loudness
+from nauta.local_library import is_local
 
 log = logging.getLogger("nauta.player")
 
@@ -345,10 +346,12 @@ class Player(GObject.Object):
         return None
 
     def _local_file(self, song):
-        """The file:// URI of a downloaded song, or None."""
+        """The file:// URI of a downloaded or cached song, or None."""
         if self.offline is None or song is None:
             return None
-        return self.offline.uri(song["id"])
+        # Offline any cached quality will do.
+        return self.offline.uri(
+            song["id"], None if self.connection.state == OFFLINE else self.bitrate())
 
     def _start(self):
         song = self.song
@@ -363,6 +366,8 @@ class Player(GObject.Object):
         self._scrobble(song, False)
 
     def _scrobble(self, song, submission):
+        if is_local(song["id"]):
+            return      # a file on the phone: the server doesn't know it
         if submission and self.offline is not None:
             self.offline.played(song)       # the smart downloads' history
         if submission and self.sender is not None:

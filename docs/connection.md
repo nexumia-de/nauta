@@ -50,7 +50,9 @@ When the network changes, the route is chosen again: GLib's network
 monitor and NetworkManager's own signals both trigger it, a change
 during a running search searches again, and a song that is playing
 moves to the new address (the window calls `proxy.follow(connection)`;
-GStreamer reconnects with a `Range`). Before
+GStreamer reconnects with a `Range`; since toolkit v0.12.0 a rerouting
+cuts requests still waiting for the server's headers, so the player
+asks again at the new address). Before
 nexumia-de/phosh-toolkit#34 Nauta could stay on the local address after
 leaving the home Wi-Fi (owner's report, 2026-11-04). Details:
 [toolkit](../../phosh-toolkit/docs/shared-connection.md#route-route-router).
@@ -158,6 +160,13 @@ them, streams too
 - Every request is a `POST` with `u`, `t`, `s` in the form body and
   a fresh salt each time; the password itself never leaves the phone
   ([decision](decisions/form-post-credentials.md)).
+- Errors of the setup, Preferences → Connection and the download server
+  form are shown in a wrapping line under their group
+  (`phosh_toolkit.form_message.FormMessage`, toolkit v0.11.0), not in a
+  toast, which is cut off at 360 px and goes away while the person
+  retypes (#100). The Sign In page does the same under its group: the
+  server's reason, or "Wrong API key", with the password row marked,
+  until a field is edited. The forms' `toast` argument is gone.
 - An error 40/41/44 signs out: the password (or API key) is forgotten
   and the setup page shows, with a toast.
 - The account file `$XDG_CONFIG_HOME/nauta/account.json` holds

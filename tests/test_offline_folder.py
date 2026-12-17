@@ -1,0 +1,457 @@
+"""Downloads in a folder the user chose (docs/offline.md): readable
+names, the default unchanged, a folder that goes away, removal that
+touches only the app's own files, Move Downloads in both directions."""
+import json
+import os
+
+import pytest
+from phosh_toolkit import router
+
+from conftest import run_until
+from nauta import connection, offline, offline_move, offline_names, offline_sync, settings
+from nauta.demo import AUDIO_BYTES, PASSWORD
+from nauta.offline_entries import entry_targets
+from nauta.offline_store import ALBUM, SMART, SMART_ID, Store
+
+ALBUM_ID = "al-195308cfb6d233b94d9b"      # Low Tide, six songs
+
+
+def song(**fields):
+    return {"id": "s1", "title": "Title", "album": "Album", "artist": "Artist",
+            "albumId": "a1", "track": 3, "discNumber": 1, "suffix": "flac",
+            "size": 10, **fields}
+
+
+# --- names --------------------------------------------------------------
+
+def test_a_name_has_artist_album_track_and_title():
+    facts = offline_names.meta(song(displayAlbumArtist="Various", artist="Guest"))
+    assert offline_names.relative_path(facts, "flac") == \
+        "Various/Album/03 Title.flac"
+
+
+def test_the_disc_is_in_the_name_only_for_albums_with_several():
+    one = offline_names.meta(song(discNumber=2), discs=1)
+    assert offline_names.relative_path(one, "mp3") == "Artist/Album/2-03 Title.mp3"
+    plain = offline_names.meta(song())
+    assert offline_names.relative_path(plain, "mp3") == "Artist/Album/03 Title.mp3"
+
+
+def test_server_text_cannot_leave_its_place():
+    facts = offline_names.meta(song(title="../a/b: c?", artist="..", album="x/y"))
+    path = offline_names.relative_path(facts, "opus")
+    assert path == "Unknown/x_y/03 .._a_b_ c_.opus"
+    assert ".." not in path.split("/")
+
+
+def test_a_song_without_tags_still_has_a_name():
+    assert offline_names.relative_path({}, "ogg") == \
+        "Unknown Artist/Unknown Album/Unknown.ogg"
+
+
+def test_a_taken_name_is_numbered_whatever_its_case():
+    taken = {"artist/album/03 title.flac"}
+    assert offline_names.free_name(
+        "Artist/Album/03 Title.flac", lambda p: p.casefold() in taken) == \
+        "Artist/Album/03 Title (2).flac"
+
+
+# --- the index ------------------------------------------------------------
+
+def test_the_index_names_files_in_the_users_folder(tmp_path):
+    card = tmp_path / "card"
+    card.mkdir()
+    store = Store(tmp_path / "app", card)
+    store.set_collection(ALBUM, "a1", "Album", [song(id="s1"), song(id="s2", track=4)])
+    for song_id in ("s1", "s2"):
+        store.place(song_id)
+    assert store.songs["s1"]["path"] == "Artist/Album/03 Title.flac"
+    # Another song with the same name does not take it.
+    assert store.songs["s2"]["path"] == "Artist/Album/04 Title.flac"
+    store.set_collection(ALBUM, "a2", "Again", [song(id="s3")])
+    store.place("s3")
+    assert store.songs["s3"]["path"] == "Artist/Album/03 Title (2).flac"
+    assert store.job_target("s1") == "Artist/Album/03 Title.flac"
+    assert store.target("s1") == str(card / "Artist/Album/03 Title.flac")
+
+
+def test_a_file_of_the_user_is_never_taken_over(tmp_path):
+    card = tmp_path / "card"
+    (card / "Artist/Album").mkdir(parents=True)
+    (card / "Artist/Album/03 Title.flac").write_bytes(b"mine")
+    store = Store(tmp_path / "app", card)
+    store.set_collection(ALBUM, "a1", "Album", [song()])
+    store.place("s1")
+    assert store.songs["s1"]["path"] == "Artist/Album/03 Title (2).flac"
+
+
+def test_an_unfinished_song_never_deletes_a_file_at_its_name(tmp_path):
+    # A queued song has its readable name at once; the user may put a
+    # file there (a rip named the same way) before it is downloaded.
+    card = tmp_path / "card"
+    card.mkdir()
+    store = Store(tmp_path / "app", card)
+    store.set_collection(ALBUM, "a1", "Album", [song()])
+    store.place("s1")
+    mine = card / store.songs["s1"]["path"]
+    mine.parent.mkdir(parents=True)
+    mine.write_bytes(b"mine")
+    removal = store.remove_collection(ALBUM, "a1")
+    assert entry_targets("s1", removal.dropped["s1"]) == []
+    # A change of quality does not hand it over for deletion either.
+    store.set_collection(ALBUM, "a1", "Album", [song()])
+    store.place("s1")
+    store.retarget_unfinished("opus")
+    store.place("s1")
+    store.requalify("mp3")
+    assert store.take_stale() == []
+    assert mine.read_bytes() == b"mine"
+    # Once the app has written it, the file is the app's to delete.
+    store.set_collection(ALBUM, "a2", "Other", [song(id="s2", track=5)])
+    store.place("s2")
+    store.finish("s2", 10)
+    path = str(card / store.songs["s2"]["path"])
+    done = store.remove_collection(ALBUM, "a2")
+    assert entry_targets("s2", done.dropped["s2"]) == [path]
+
+
+def test_an_index_of_an_older_version_keeps_its_hashed_files(tmp_path):
+    store = Store(tmp_path)
+    store.set_collection(ALBUM, "a1", "Album", [song()])
+    store.finish("s1")
+    entry = store.songs["s1"]
+    for key in ("meta", "dir", "path"):
+        entry.pop(key, None)
+    store.save()
+    again = Store(tmp_path)
+    assert again.target("s1").startswith("songs/")
+    again.folder = str(tmp_path / "card")
+    again.place("s1")        # finished songs are never placed again
+    assert again.target("s1").startswith("songs/")
+
+
+# --- with the engine --------------------------------------------------------
+
+@pytest.fixture
+def conn(demo, monkeypatch, tmp_path):
+    monkeypatch.setattr(router.network, "current_ssids", lambda: None)
+    monkeypatch.setattr(offline.download_network, "metered", lambda monitor=None: False)
+    store = settings.Store()
+    account = store.load()
+    account.remote_url, account.user_name = demo.url, "robin"
+    store.save(account)
+    c = connection.Connection(store, watch=False)
+    c.api.user, c.api.password = "robin", PASSWORD
+    done = []
+    c.resolve(lambda error: done.append(error))
+    run_until(lambda: done, 10)
+    assert done == [None]
+    return c
+
+
+@pytest.fixture
+def card(tmp_path):
+    folder = tmp_path / "card"
+    folder.mkdir()
+    return folder
+
+
+@pytest.fixture
+def manager(conn, card):
+    conn.account.download_folder = str(card)
+    m = offline.Offline(conn)
+    yield m
+    m.close()
+
+
+def fetch(conn):
+    return offline_sync.album(conn.api.album(ALBUM_ID))
+
+
+def finished(manager):
+    return lambda: manager.status(ALBUM, ALBUM_ID)[0] == offline.FINISHED
+
+
+def files(folder):
+    return sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file())
+
+
+def test_an_album_goes_to_the_folder_under_readable_names(manager, conn, card, demo):
+    manager.download(ALBUM, ALBUM_ID, fetch(conn))
+    run_until(finished(manager), 30)
+    songs = conn.api.album(ALBUM_ID)["song"]
+    found = files(card)
+    assert len(found) == 6 and all(n.startswith("Harbour Lights/Low Tide/") for n in found)
+    assert "Harbour Lights/Low Tide/01 Morning Swell.flac" in found
+    for one in songs:
+        path = manager.path(one["id"])
+        assert path.parent == card / "Harbour Lights" / "Low Tide"
+        assert path.read_bytes() == demo.audio(one["id"])
+        assert manager.uri(one["id"]).startswith("file://")
+    # The queue, the index, covers and lyrics stay in the app.
+    assert (manager.root / "offline.json").is_file()
+    assert (manager.root / "queue.json").is_file()
+    assert not [p for p in card.rglob("*") if p.name.startswith(".")]
+    index = json.loads((manager.root / "offline.json").read_text())
+    assert index["songs"][songs[0]["id"]]["path"] == \
+        "Harbour Lights/Low Tide/01 Morning Swell.flac"
+
+
+def test_removing_deletes_only_the_apps_files_and_its_empty_folders(
+        manager, conn, card):
+    mine = card / "Notes.txt"
+    mine.write_text("mine")
+    manager.download(ALBUM, ALBUM_ID, fetch(conn))
+    run_until(finished(manager), 30)
+    removal = manager.remove(ALBUM, ALBUM_ID)
+    manager.finish_removal(removal)
+    assert files(card) == ["Notes.txt"]
+    assert not (card / "Harbour Lights").exists()
+    assert card.is_dir()
+
+
+def test_a_folder_with_other_files_stays_when_the_album_goes(manager, conn, card):
+    manager.download(ALBUM, ALBUM_ID, fetch(conn))
+    run_until(finished(manager), 30)
+    other = card / "Harbour Lights" / "Low Tide" / "booklet.pdf"
+    other.write_text("mine")
+    manager.finish_removal(manager.remove(ALBUM, ALBUM_ID))
+    assert files(card) == ["Harbour Lights/Low Tide/booklet.pdf"]
+
+
+def test_a_missing_folder_blocks_and_songs_wait_until_it_is_back(
+        manager, conn, card, tmp_path):
+    manager.download(ALBUM, ALBUM_ID, fetch(conn))
+    run_until(finished(manager), 30)
+    first = conn.api.album(ALBUM_ID)["song"][0]["id"]
+    away = tmp_path / "away"
+    card.rename(away)
+    manager.check_folders()
+    assert manager.folder_problem() == "The download folder is not there"
+    assert not manager.downloaded(first) and manager.path(first) is None
+    assert manager.status(ALBUM, ALBUM_ID)[0] == offline.FAILING
+    away.rename(card)
+    manager.retry_folder()
+    assert manager.folder_problem() is None
+    assert manager.downloaded(first) and manager.path(first) is not None
+    assert manager.status(ALBUM, ALBUM_ID)[0] == offline.FINISHED
+
+
+def test_a_download_waits_for_a_missing_folder_and_goes_on(
+        conn, card, tmp_path):
+    conn.account.download_folder = str(card)
+    away = tmp_path / "away"
+    card.rename(away)
+    manager = offline.Offline(conn)
+    try:
+        assert manager.folder_problem() == "The download folder is not there"
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(lambda: manager.downloader.blocked is not None, 15)
+        assert not card.exists()      # never made on a card that is out
+        away.rename(card)
+        manager.retry_folder()
+        run_until(finished(manager), 30)
+        assert len(files(card)) == 6
+    finally:
+        manager.close()
+
+
+def test_smart_downloads_use_the_folder_too(manager, conn, card):
+    songs = conn.api.album(ALBUM_ID)["song"][:2]
+    manager.download(SMART, SMART_ID, offline_sync.Fresh("Smart Downloads", songs, "",
+                                                         {"song": songs}))
+    run_until(lambda: manager.status(SMART, SMART_ID)[0] == offline.FINISHED, 30)
+    assert len(files(card)) == 2
+
+
+def test_the_default_stays_in_the_app(conn, tmp_path):
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        first = conn.api.album(ALBUM_ID)["song"][0]["id"]
+        assert str(manager.path(first)).startswith(str(manager.root / "songs"))
+    finally:
+        manager.close()
+
+
+# --- changing the folder ------------------------------------------------------
+
+def test_a_new_folder_takes_only_new_downloads(conn, card, tmp_path):
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        conn.account.download_folder = str(card)
+        assert manager.apply_folder()
+        assert not manager.apply_folder()
+        first = conn.api.album(ALBUM_ID)["song"][0]["id"]
+        assert str(manager.path(first)).startswith(str(manager.root / "songs"))
+        assert len(manager.movable()) == 6
+        manager.download("playlist", "pl-commute", offline_sync.playlist(
+            conn.api.playlist("pl-commute")))
+        run_until(lambda: manager.status("playlist", "pl-commute")[0]
+                  == offline.FINISHED, 30)
+        assert files(card)
+        assert all(p.is_file() for p in manager.root.glob("songs/*"))
+    finally:
+        manager.close()
+
+
+def moved(manager):
+    result = []
+    manager.move_downloads(lambda done, total: None, result.append)
+    run_until(lambda: result, 30)
+    return result[0]
+
+
+def test_move_downloads_copies_first_and_deletes_the_old_files_after(
+        conn, card):
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        songs = conn.api.album(ALBUM_ID)["song"]
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        result = moved(manager)
+        assert (result.moved, result.failed, result.stopped) == (6, 0, False)
+        assert len(files(card)) == 6
+        assert not list(manager.root.glob("songs/*"))
+        for one in songs:
+            assert manager.path(one["id"]).parent == card / "Harbour Lights" / "Low Tide"
+            assert manager.path(one["id"]).stat().st_size == AUDIO_BYTES
+        assert not manager.movable()
+        # And back into the app.
+        conn.account.download_folder = ""
+        manager.apply_folder()
+        assert moved(manager).moved == 6
+        assert files(card) == [] and not (card / "Harbour Lights").exists()
+        assert len(list(manager.root.glob("songs/*"))) == 6
+        assert manager.status(ALBUM, ALBUM_ID)[0] == offline.FINISHED
+    finally:
+        manager.close()
+
+
+def test_a_stopped_move_leaves_every_song_playable(conn, card):
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        result = []
+        stop = manager.move_downloads(lambda done, total: stop(), result.append)
+        run_until(lambda: result, 30)
+        assert result[0].stopped
+        songs = conn.api.album(ALBUM_ID)["song"]
+        assert all(manager.path(s["id"]).is_file() for s in songs)
+    finally:
+        manager.close()
+
+
+def test_a_name_in_the_new_folder_is_not_overwritten(conn, card):
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        (card / "Harbour Lights" / "Low Tide").mkdir(parents=True)
+        mine = card / "Harbour Lights" / "Low Tide" / "01 Morning Swell.flac"
+        mine.write_bytes(b"mine")
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        assert moved(manager).moved == 6
+        assert mine.read_bytes() == b"mine"
+        assert (mine.parent / "01 Morning Swell (2).flac").is_file()
+    finally:
+        manager.close()
+
+
+def appear_during_copy(monkeypatch, wanted):
+    """The user's file comes while the first song is being copied."""
+    real = offline_move.shutil.copyfileobj
+
+    def copy(src, dst, size):
+        if not wanted.exists():
+            wanted.write_bytes(b"mine")
+        real(src, dst, size)
+    monkeypatch.setattr(offline_move.shutil, "copyfileobj", copy)
+
+
+@pytest.mark.parametrize("no_links", [False, True])
+def test_a_file_that_appears_during_the_move_is_kept(
+        conn, card, monkeypatch, no_links):
+    if no_links:
+        def refuse(*args, **kwargs):
+            raise PermissionError(1, "Operation not permitted")
+        monkeypatch.setattr(os, "link", refuse)
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        songs = conn.api.album(ALBUM_ID)["song"]
+        mine = card / "Harbour Lights" / "Low Tide" / "01 Morning Swell.flac"
+        appear_during_copy(monkeypatch, mine)
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        result = moved(manager)
+        assert (result.moved, result.failed) == (6, 0)
+        assert mine.read_bytes() == b"mine"
+        moved_song = mine.parent / "01 Morning Swell (2).flac"
+        assert moved_song.stat().st_size == AUDIO_BYTES
+        assert not [f for f in card.rglob("*") if f.name.endswith(".part")]
+        assert not list(manager.root.glob("songs/*"))
+        assert all(manager.path(s["id"]).is_file() for s in songs)
+    finally:
+        manager.close()
+
+
+def test_a_taken_name_in_the_app_keeps_the_song_where_it_is(conn, card):
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        assert moved(manager).moved == 6
+        conn.account.download_folder = ""
+        manager.apply_folder()
+        song_id = manager.movable()[0]
+        _source, target, _folder, _rel = manager.store.plan_move(
+            song_id, manager.store.names())
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"in the way")
+        old = manager.path(song_id)
+        result = moved(manager)
+        assert (result.moved, result.failed) == (5, 0)
+        assert target.read_bytes() == b"in the way"
+        assert manager.path(song_id) == old and old.is_file()
+    finally:
+        manager.close()
+
+
+def test_a_file_that_appears_at_a_songs_name_is_not_replaced(manager, conn, card):
+    """The name was free when it was chosen; the user's file came
+    before the song was done (toolkit `exists`): the song takes the
+    next name, nothing is replaced, no part is left, no failure."""
+    manager.download(ALBUM, ALBUM_ID, fetch(conn))
+    songs = manager.store.songs
+    song_id = next(iter(songs))
+    wanted = card / songs[song_id]["path"]
+    wanted.parent.mkdir(parents=True, exist_ok=True)
+    wanted.write_bytes(b"mine")
+    run_until(finished(manager), 30)
+    assert wanted.read_bytes() == b"mine"
+    placed = card / songs[song_id]["path"]
+    assert placed != wanted and placed.name == wanted.stem + " (2).flac"
+    assert placed.read_bytes() == AUDIO_BYTES or placed.is_file()
+    assert manager.path(song_id) == placed
+    assert not [f for f in card.rglob("*") if f.name.endswith(".part")]
+    assert manager.downloader.jobs() == []
+
+
+def test_the_free_space_is_measured_on_the_folders_disk(manager, card):
+    assert manager.downloader.root == card
+    assert manager.downloader.external
+    numbers = manager.storage()
+    assert numbers["free"] > 0 and os.path.isdir(card)

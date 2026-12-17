@@ -167,8 +167,8 @@ def test_an_index_built_while_the_downloads_change_is_not_kept(phone, monkeypatc
     from nauta import stored
     real = stored.Index
 
-    def changing(store):
-        index = real(store)
+    def changing(store, local=None):
+        index = real(store, local)
         phone.store.finish("s4")
         phone.invalidate()      # the main loop, while the worker built it
         return index

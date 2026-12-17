@@ -1,6 +1,7 @@
 """Preferences: style and streaming quality, the connection (the setup
 form) and the account, and the download server (docs/downloads.md)."""
 from gi.repository import Adw, GLib, Gtk
+from phosh_toolkit.folder_group import FolderGroup
 from phosh_toolkit.style import style_row
 
 from nauta import loudness, settings
@@ -55,11 +56,14 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.background_row.connect("notify::active", self._on_background)
         playback.add(self.background_row)
         general.add(playback)
+        self.music = self._music_group()
+        if self.music is not None:
+            general.add(self.music)
         self.add(general)
 
         self.connection_page = connection_page = Adw.PreferencesPage(
             title="Connection", icon_name="network-server-symbolic")
-        self.form = connection_form(window, account, toast=self.toast)
+        self.form = connection_form(window, account)
         for group in self.form.groups:
             connection_page.add(group)
         actions = Adw.PreferencesGroup()
@@ -97,6 +101,23 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.downloads_page = self._downloads_page()
         self.add(self.downloads_page)
 
+    def _music_group(self):
+        """Music Folders (docs/local-music.md): ~/Music and the folders
+        the user added; the songs in them join the library."""
+        local = self.window.local
+        if local is None:
+            return None
+        group = FolderGroup(
+            local.folders, "Music Folders",
+            "Songs in these folders appear in the library with the "
+            "music of your server.")
+        group.connect("changed", lambda g: self._on_folders(local))
+        return group
+
+    def _on_folders(self, local):
+        local.folders_changed()
+        self.window.connection.save()
+
     def show_connection(self):
         """Open on Connection (the home network, offered after the first
         sign-in)."""
@@ -131,8 +152,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
                         "songs with your own MeTube server.")
         options.add(format_row(dl.account, self._on_format))
         page.add(options)
-        self.download_form = download_form(self.window, dl.account,
-                                           toast=self.toast)
+        self.download_form = download_form(self.window, dl.account)
         for group in self.download_form.groups:
             page.add(group)
         actions = Adw.PreferencesGroup()

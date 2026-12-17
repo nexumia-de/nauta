@@ -59,8 +59,24 @@ class Manage:
         if current is None or current.state != FAILED \
                 or current.error != SPACE:
             return
-        if not self.retry_measured_early(current):
+        if not self.retry_measured_early(current) \
+                and not self.free_cache(current):
             self.smart.make_room(current)
+
+    def free_cache(self, job):
+        """A download lacks room on the disk: songs of the play cache go
+        first, the least recently played first (never a download), when
+        the user allows it. Returns whether room was made."""
+        account = self.connection.account
+        need = job.missing or job.size or job.estimate or 1
+        short = download_storage.free(self.downloader.root) \
+            - self.downloader.reserve < need
+        if not (account.free_up_space and short and self.cache.total()):
+            return False
+        if not self.cache.free(need):
+            return False
+        self.retry_space()
+        return True
 
     def retry_measured_early(self, job):
         """A song waits for space (the engine's current job): queue it
@@ -77,7 +93,7 @@ class Manage:
         songs (an estimate for converted ones)."""
         need = self.store.needed(kind, item_id, offline_quality.lookup)
         room = download_storage.room(
-            self.downloader.used(), download_storage.free(self.root),
+            self.downloader.used(), download_storage.free(self.downloader.root),
             self.downloader.limit)
         return max(0, need - room)
 
@@ -86,11 +102,14 @@ class Manage:
     def storage(self):
         """Bytes: what the downloads of this account take on disk, what
         the cache takes, what is free and the disk's size."""
-        usage = shutil.disk_usage(self.root)
+        folder = self.downloader.root
+        usage = shutil.disk_usage(folder if folder.is_dir() else self.root)
         smart = self.store.freed_by(SMART, SMART_ID)
-        return {"downloads": max(0, download_storage.used(self.root) - smart),
-                "smart": smart,
-                "cache": download_storage.used(settings.cache_dir()),
+        own = download_storage.used(self.root) + self.store.external_bytes()
+        plays = self.cache.total()
+        return {"downloads": max(0, own - smart),
+                "smart": smart, "plays": plays,
+                "cache": max(0, download_storage.used(settings.cache_dir()) - plays),
                 "free": usage.free, "total": usage.total}
 
     # --- quality ----------------------------------------------------------

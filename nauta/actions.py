@@ -6,6 +6,7 @@ from gi.repository import Gio, GLib, Gtk
 from phosh_toolkit.router import OFFLINE
 
 from nauta import favourites, playlist_edit
+from nauta.local_library import is_local
 
 
 def popup(anchor, menu, group):
@@ -114,26 +115,33 @@ class SongActions:
             actions["add-to-queue"] = lambda: self.add_to_queue([song])
             menu.append_section(None, queue)
         mine = Gio.Menu()
-        liked = window.favourites.liked(song)
-        mine.append("Remove from Liked Songs" if liked else "Add to Liked Songs",
-                    "item.like")
-        actions["like"] = lambda: self.toggle_like(favourites.SONG, song)
-        mine.append("Add to Playlist…", "item.add-to-playlist")
-        actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(
-            window, [song])
+        # A file only on this phone is not on the server: no like, playlist
+        # or radio until it is (docs/local-music.md). A menu item has no
+        # tooltip to say why, so they are left out.
+        local = is_local(song["id"])
+        if not local:
+            liked = window.favourites.liked(song)
+            mine.append("Remove from Liked Songs" if liked else "Add to Liked Songs",
+                        "item.like")
+            actions["like"] = lambda: self.toggle_like(favourites.SONG, song)
+            mine.append("Add to Playlist…", "item.add-to-playlist")
+            actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(
+                window, [song])
         for n, (label, callback) in enumerate(self.extras):
             mine.append(label, f"item.extra-{n}")
             actions[f"extra-{n}"] = lambda cb=callback: cb(index)
         menu.append_section(None, mine)
         go = Gio.Menu()
-        go.append("Song Radio", "item.radio")
-        actions["radio"] = lambda: start_radio(window, song["id"], song)
-        needs_server = ["radio"]
-        if song.get("albumId") and song["albumId"] != self.album_id:
+        needs_server = []
+        if not local:
+            go.append("Song Radio", "item.radio")
+            actions["radio"] = lambda: start_radio(window, song["id"], song)
+            needs_server = ["radio"]
+        if song.get("albumId") and song["albumId"] != self.album_id and not local:
             go.append("Go to Album", "item.album")
             actions["album"] = lambda: window.show_album(
                 {"id": song["albumId"], "name": song.get("album")})
-        if song.get("artistId") and song["artistId"] != self.artist_id:
+        if song.get("artistId") and song["artistId"] != self.artist_id and not local:
             go.append("Go to Artist", "item.artist")
             actions["artist"] = lambda: window.show_artist(
                 {"id": song["artistId"], "name": song.get("artist")})
@@ -160,16 +168,22 @@ def collection_menu(window, songs, kind=None, item=None, extras=()):
     actions["add-to-queue"] = lambda: helper.add_to_queue(songs)
     menu.append_section(None, queue)
     mine = Gio.Menu()
-    mine.append("Add to Playlist…", "item.add-to-playlist")
-    actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(window, songs)
-    if item is not None and kind == favourites.ALBUM:
+    # Songs only on this phone can't go to a server playlist or start a
+    # radio (docs/local-music.md).
+    local = any(is_local(s["id"]) for s in songs) or (
+        item is not None and is_local(item.get("id")))
+    if not local:
+        mine.append("Add to Playlist…", "item.add-to-playlist")
+        actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(window, songs)
+    if item is not None and kind == favourites.ALBUM and not local:
         mine.append("Album Radio", "item.radio")
         actions["radio"] = lambda: start_radio(window, item["id"])
     for n, (label, callback) in enumerate(extras):
         mine.append(label, f"item.extra-{n}")
         actions[f"extra-{n}"] = callback
     menu.append_section(None, mine)
-    if item is not None and kind == favourites.ALBUM and item.get("artistId"):
+    if item is not None and kind == favourites.ALBUM and item.get("artistId") \
+            and not local:
         go = Gio.Menu()
         go.append("Go to Artist", "item.artist")
         actions["artist"] = lambda: window.show_artist(
@@ -214,4 +228,9 @@ def like_button(window, kind, item):
                                          for h in handlers])
     button.connect("clicked", lambda b: helper.toggle_like(kind, item))
     update()
+    if is_local(item.get("id")):
+        # Only on this phone: the server has nothing to like.
+        button.set_sensitive(False)
+        button.set_tooltip_text("Only on this phone, can't be liked yet")
+        button.update_property([Gtk.AccessibleProperty.LABEL], ["Like"])
     return button

@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 # The shared package from the sibling checkout (CI checks it out at the
-# commit the Flatpak manifest pins and sets PYTHONPATH).
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "phosh-toolkit" / "lib"))
+# commit the Flatpak manifest pins and sets PYTHONPATH, which therefore
+# comes first: the sibling is only the fallback).
+sys.path.append(str(Path(__file__).resolve().parents[2] / "phosh-toolkit" / "lib"))
 os.environ["NAUTA_KEYRING"] = "memory"
 
 from gi.repository import Gio  # noqa: E402
@@ -27,6 +28,12 @@ def xdg(tmp_path, monkeypatch):
     from nauta import keyring
     keyring.KEYRING.forget_memory()
     keyring.DOWNLOADS.forget_memory()
+
+
+@pytest.fixture(autouse=True)
+def no_home_music(monkeypatch):
+    """The tests never scan the real ~/Music (docs/local-music.md)."""
+    monkeypatch.setattr("phosh_toolkit.folders.default_path", lambda name: None)
 
 
 @pytest.fixture(autouse=True)

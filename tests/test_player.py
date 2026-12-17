@@ -96,7 +96,7 @@ def test_a_downloaded_song_plays_from_its_file_without_the_server(player, demo, 
         def __init__(self, store):
             self.store = store
 
-        def uri(self, song_id):
+        def uri(self, song_id, bitrate=None):
             path = self.store.path(song_id)
             return path.as_uri() if path else None
 
@@ -276,7 +276,7 @@ class Phone:
     def __init__(self, *ids):
         self.ids = set(ids)
 
-    def uri(self, song_id):
+    def uri(self, song_id, bitrate=None):
         return f"file:///phone/{song_id}.wav" if song_id in self.ids else None
 
 
