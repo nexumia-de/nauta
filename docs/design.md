@@ -62,7 +62,9 @@ left uncovers an icon on `.nauta-swipe` (accent background); see
 [library features](library.md#swipe-swipepy).
 
 Covers are rounded (`.nauta-cover`, 8 px) on a faint tile until they
-load; the placeholder is a symbolic icon. No Navidrome branding.
+load; the placeholder is a symbolic icon with the `dimmed` class (not a
+hand-set opacity, so high contrast can override it). No Navidrome
+branding.
 
 # Review checklist
 
@@ -70,4 +72,6 @@ Run the toolkit's checklist; for Nauta also: no horizontal scrolling at
 360 px with long titles (labels ellipsize), the player bar does not
 cover the last row (it is a bottom bar, not an overlay), icon-only
 buttons (search, menu, play, next, previous) have tooltips and
-accessible labels.
+accessible labels (GTK 4 reads the tooltip only as the description).
+Texts use US English and proper Unicode: the remaining time on Now
+Playing starts with a minus sign (−, U+2212), not a hyphen.

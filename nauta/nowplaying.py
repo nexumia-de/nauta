@@ -273,7 +273,7 @@ class NowPlayingPage(Adw.NavigationPage):
         self.scale.set_range(0, max(duration, 1))
         self.scale.set_value(position)
         self.elapsed.set_label(text.duration(position))
-        self.remaining.set_label("-" + text.duration(max(0, duration - position)))
+        self.remaining.set_label("−" + text.duration(max(0, duration - position)))
 
     def _on_seek(self, scale, scroll, value):
         self.player.seek(value)

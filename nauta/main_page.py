@@ -57,9 +57,11 @@ class MainPage(Adw.NavigationPage):
         menu.append(f"About {NAME}", "app.about")
         # Closing the window keeps the music playing; this ends both.
         menu.append("Quit", "app.quit")
-        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic",
-                                       menu_model=menu, tooltip_text="Main Menu",
-                                       primary=True))
+        menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic",
+                                     menu_model=menu, tooltip_text="Main Menu",
+                                     primary=True)
+        menu_button.update_property([Gtk.AccessibleProperty.LABEL], ["Main Menu"])
+        header.pack_end(menu_button)
         # The Albums view's order, shown with that view only.
         self.sort_action = Gio.SimpleAction.new_stateful(
             "album-sort", GLib.VariantType("s"),

@@ -116,7 +116,7 @@ class DownloadSetupPage(Adw.NavigationPage):
         intro = Adw.PreferencesGroup()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.append(Gtk.Image(icon_name="folder-download-symbolic",
-                             pixel_size=64, opacity=0.6))
+                             pixel_size=64, css_classes=["dimmed"]))
         title = Gtk.Label(label="Find New Music", wrap=True,
                           justify=Gtk.Justification.CENTER)
         title.add_css_class("title-2")
