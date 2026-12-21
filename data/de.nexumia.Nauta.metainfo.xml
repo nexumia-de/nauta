@@ -52,102 +52,110 @@
   <screenshots>
     <screenshot type="default">
       <caption>The newest albums of the library</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/albums-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/albums-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>The newest albums of the library</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/albums-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/albums-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/album-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/album-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/album-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/album-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Now playing, with the queue</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/now-playing-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/now-playing-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Now playing, with the queue</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/now-playing-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/now-playing-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An artist with popular songs, artist radio, the discography and similar artists</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/artist-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/artist-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An artist with popular songs, artist radio, the discography and similar artists</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/artist-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/artist-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Lyrics that follow the song</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/lyrics-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/lyrics-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Lyrics that follow the song</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/lyrics-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/lyrics-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Finding new music with your own MeTube server</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/find-music-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/find-music-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Finding new music with your own MeTube server</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/find-music-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/find-music-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Downloading a whole album, or only some of its songs</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/find-album-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/find-album-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Downloading a whole album, or only some of its songs</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/find-album-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/find-album-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album kept on the phone for offline listening</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/downloaded-album-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/downloaded-album-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album kept on the phone for offline listening</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/downloaded-album-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/downloaded-album-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Offline Mode: only the music kept on the phone, and no network used</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/offline-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/offline-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Offline Mode: only the music kept on the phone, and no network used</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/offline-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/offline-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Download quality, networks, space limit and storage</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/offline-settings-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/offline-settings-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Download quality, networks, space limit and storage</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/offline-settings-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/offline-settings-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Smart Downloads: what you play most, kept on the phone by itself</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/smart-downloads-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/smart-downloads-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Smart Downloads: what you play most, kept on the phone by itself</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/smart-downloads-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/smart-downloads-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>What is on the phone, and what each album frees</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/downloaded-music-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/downloaded-music-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>What is on the phone, and what each album frees</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/downloaded-music-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.1/downloaded-music-desktop-light.png</image>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.6.1" date="2026-12-21">
+      <description>
+        <ul>
+          <li>Small text and accessibility fixes: US spelling in Preferences, a real minus sign for the remaining time and a label for the main menu button that screen readers announce.</li>
+          <li>The Downloaded filter has its own icon and the tooltip “Show Downloaded Only”, so it no longer looks like the Download button.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-17">
       <description>
         <ul>
