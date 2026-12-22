@@ -33,8 +33,9 @@ def _into_playlist(window, playlist_id, handed):
     """Insert the songs where their local entries were; the entries wait
     here again when the playlist can't be read."""
     def read(playlist, error):
-        if error is not None:
-            log.info("local: hand-over to playlist %s: %s", playlist_id, error)
+        if error is not None or not playlist.get("id"):
+            log.info("local: hand-over to playlist %s: %s", playlist_id,
+                     error or "no playlist in the answer")
             window.local_state.restore(playlist_id, [e for _a, _s, e in handed])
             return
         for index, song in insertions(playlist.get("entry") or [],

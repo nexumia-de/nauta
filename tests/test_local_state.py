@@ -1,6 +1,8 @@
 """Likes, playlist entries and plays of songs only on this phone and
 their hand-over to the server (docs/local-music.md#hand-over):
 nauta.local_state and the search in nauta.local_online. No GTK."""
+import json
+
 from nauta import local_online
 from nauta.local_state import END, ENTRY, LocalState, insertions
 
@@ -40,7 +42,7 @@ def test_local_entries_follow_the_server_song_before_them(tmp_path):
     assert added == [L1, L2]
     merged = s.merged("pl", [S1, S2, S3])
     assert [m["id"] for m in merged] == ["s1", "local:1", "s2", "local:2", "s3"]
-    assert merged[1][ENTRY] == 0 and ENTRY not in merged[0]
+    assert merged[1][ENTRY] == s.entries["pl"][0]["key"] and ENTRY not in merged[0]
     assert s.count("pl") == 2
     # The server song an entry follows is gone: the entry comes last.
     assert [m["id"] for m in s.merged("pl", [S2, S3])] == \
@@ -55,8 +57,13 @@ def test_local_entries_follow_the_server_song_before_them(tmp_path):
 def test_removing_with_undo_and_a_new_order(tmp_path):
     s = state(tmp_path)
     s.add("pl", [S1, L1, L2], tail=None)
-    n, entry = s.remove("pl", 0)
+    first, second = (m[ENTRY] for m in s.merged("pl", [S1])[1:])
+    n, entry = s.remove("pl", first)
     assert [m["id"] for m in s.merged("pl", [S1])] == ["s1", "local:2"]
+    # The page still shows both: its key of local:2 finds local:2, and
+    # an entry that is gone is left alone.
+    assert s.merged("pl", [S1])[1][ENTRY] == second
+    assert s.remove("pl", first) is None
     s.insert("pl", n, entry)
     merged = s.merged("pl", [S1, S2])
     assert [m["id"] for m in merged] == ["s1", "local:1", "local:2", "s2"]
@@ -67,18 +74,41 @@ def test_removing_with_undo_and_a_new_order(tmp_path):
         ["local:2", "s1", "s2", "local:1"]
 
 
+def test_a_new_order_keeps_entries_the_page_did_not_show(tmp_path):
+    s = state(tmp_path)
+    s.add("pl", [S1, L1], tail=None)
+    shown = s.merged("pl", [S1, S2])
+    s.add("pl", [S2, L2], tail=None)         # from another page meanwhile
+    s.set_order("pl", [shown[2], shown[0], shown[1]])
+    assert [m["id"] for m in s.merged("pl", [S2, S1])] == \
+        ["s2", "local:2", "s1", "local:1"]
+
+
+def test_a_damaged_file_drops_what_it_cannot_use(tmp_path):
+    (tmp_path / "local-only.json").write_text(json.dumps({
+        "likes": {"local:1": {"id": "local:1"}, "local:2": {}},
+        "plays": [{"song": {}, "time": 1}, {"song": {"id": "local:1"}, "time": 2}],
+        "entries": {"pl": [{"song": {"id": "local:1"}},
+                           {"after": None, "song": {"id": "local:2"}}]}}))
+    s = state(tmp_path)
+    assert list(s.likes) == ["local:1"] and len(s.plays) == 1
+    assert [m["id"] for m in s.merged("pl", [S1])] == ["local:2", "s1"]
+    assert s.pending == {"local:1", "local:2"}
+
+
 def test_hand_over_takes_what_waits_for_the_found_songs(tmp_path):
     s = state(tmp_path)
     s.set_liked(L1, True)
     s.set_liked(L2, True)
     s.play(L1, at=7)
     s.add("pl", [L1, L2], tail="s1")
+    entry = s.entries["pl"][0]
     server = {"id": "tr-9", "title": "Here"}
     handed = s.hand_over({"local:1": server})
     assert handed == {"likes": [server], "plays": [(server, 7)],
-                      "entries": {"pl": [("s1", server, {
-                          "after": "s1", "song": {
-                              k: v for k, v in L1.items() if k != "path"}})]}}
+                      "entries": {"pl": [("s1", server, entry)]}}
+    assert entry["after"] == "s1" and entry["song"] == {
+        k: v for k, v in L1.items() if k != "path"}
     assert s.pending == {"local:2"} and s.plays == []
     assert [m["id"] for m in state(tmp_path).merged("pl", [S1])] == ["s1", "local:2"]
     s.restore("pl", [entry for _a, _s, entry in handed["entries"]["pl"]])

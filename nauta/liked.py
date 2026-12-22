@@ -84,7 +84,7 @@ class LikedPage(LoadingPage):
                 row.connect("activated", lambda r, a=artist: window.show_artist(a))
                 box.append(row)
             body.append(widgets.section("Artists", box))
-        if not any(found.values()):
+        if not (songs or found["album"] or found["artist"]):
             body.append(Adw.StatusPage(
                 icon_name="non-starred-symbolic", title="Nothing Liked Yet",
                 description="Like songs, albums and artists with the star "

@@ -11,6 +11,7 @@ if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
     pytest.skip("needs a display", allow_module_level=True)
 
 from nauta.demo_local import make  # noqa: E402
+from nauta.liked import LikedPage  # noqa: E402
 from nauta.local_merge import MERGED  # noqa: E402
 from nauta.preferences import PreferencesDialog  # noqa: E402
 from test_library_ui import all_labels, window  # noqa: E402,F401
@@ -185,6 +186,38 @@ def test_a_playlist_keeps_local_entries_in_their_place(window, folder):
     assert window.local_state.count("pl-commute") == 0
     window.undos["Removed “Nothing”"]()
     assert window.local_state.count("pl-commute") == 1
+
+
+def test_a_local_song_added_with_a_server_song_stays_before_it(
+        window, folder, demo):
+    from nauta import playlist_edit
+    from test_library_ui import wait_for_list
+    add_folder(window, folder)
+    nothing = next(s for s in window.local.songs.values() if s["title"] == "Nothing")
+    commute = demo._find_playlist("pl-commute")
+    last = commute["entries"][-1]
+    song = next(s for s in demo.library["songs"] if s["id"] not in commute["entries"])
+    dialog = playlist_edit.choose_playlist(window, [nothing, song])
+    listbox = wait_for_list(dialog).get_visible_child().get_child() \
+        .get_child().get_child()
+    row = listbox.get_first_child()
+    while "Commute" not in (row.get_title() or ""):
+        row = row.get_next_sibling()
+    row.emit("activated")
+    run_until(lambda: commute["entries"][-1] == song["id"], 15)
+    # Read before the server's song was added: local entry, then the song.
+    assert [e["after"] for e in window.local_state.entries["pl-commute"]] == [last]
+
+
+def test_only_local_likes_are_not_an_empty_liked_songs_page(window, folder):
+    add_folder(window, folder)
+    window.favourites.ids.clear()
+    window.favourites.loaded = True
+    nothing = next(s for s in window.local.songs.values() if s["title"] == "Nothing")
+    window.favourites.set_liked("song", nothing, True)
+    page = LikedPage(window)
+    shown = "\n".join(labels(page.build({"song": [], "album": [], "artist": []})))
+    assert "Nothing" in shown and "Nothing Liked Yet" not in shown
 
 
 def test_what_waits_is_handed_over_when_the_server_has_the_song(

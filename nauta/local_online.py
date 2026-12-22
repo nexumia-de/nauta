@@ -71,7 +71,10 @@ class Online:
         except Exception as error:  # the page shows the server's music
             log.warning("local: not merged into %s: %s", method, error)
             return result
-        self.hand_over(api, overlay)
+        try:
+            self.hand_over(api, overlay)
+        except Exception as error:  # the page still shows
+            log.warning("local: hand-over: %s", error)
         return merged
 
     def hand_over(self, api, overlay):
@@ -97,6 +100,9 @@ class Online:
                 server = api.album(album).get("song") or []
             except Exception as error:
                 log.info("local: hand-over, album %s: %s", album, error)
+                with self._lock:    # looked for again on the next page
+                    if self._searched is overlay:
+                        self._seen -= {s["id"] for s in songs}
                 continue
             matcher = Matcher(songs)
             for song in server:

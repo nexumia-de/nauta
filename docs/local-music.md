@@ -156,10 +156,13 @@ decision in #116[^nauta-131]).
 
 - **Kept on the phone** (`nauta/local_state.py` `LocalState`,
   `local-only.json` next to the account's outbox): `likes` {local id:
-  song}, `plays` [{song, time}], `entries` {playlist id: [{after, song}]}
-  where `after` is the server song the entry follows (None at the start,
-  `END` when the playlist could not be read). Song fields as the play
-  history keeps them (no path).
+  song}, `plays` [{song, time}], `entries` {playlist id: [{key, after,
+  song}]} where `after` is the server song the entry follows (None at the
+  start, `END` when the playlist could not be read) and `key` names the
+  entry for the page (`ENTRY`), so a remove or a new order still finds it
+  after other entries came or went (a hand-over, another page). Song
+  fields as the play history keeps them (no path). Loading drops items
+  without a song id, so a damaged file can't stop the start.
 - **Likes**: `Favourites.liked/set_liked` answer for a local id from the
   phone (songs only; a local album or artist keeps its insensitive heart,
   "Only on this phone, can't be liked yet"). Liked Songs adds them after
@@ -167,12 +170,15 @@ decision in #116[^nauta-131]).
   the song menu's Add to Liked Songs work for them.
 - **Playlists**: Add to Playlist adds the server's songs as before and
   keeps the local ones as entries, each after the server song before it in
-  the chosen songs, else after the playlist's last song (read first). The
+  the chosen songs, else after the playlist's last song (read before the
+  server's songs are sent, so they don't count as its last song). The
   playlist page shows them in their place (`LocalState.merged`), says how
   many there are ("1 song only on this phone" under the details), removes
   them with Undo on the phone (the server's index of a server song skips
   them) and keeps their place in a new order (`set_order`: each follows
-  the server song before it; the server gets only its own order). Other
+  the server song before it; the server gets only its own order; entries
+  the page didn't show stay as they were). Liked Songs with only local
+  likes shows them, not "Nothing Liked Yet". Other
   devices see only the server's songs. New Playlist with some local songs
   makes the server playlist with its songs and keeps the local ones (not
   when the playlist waits in the outbox: the toast says so). A playlist of
@@ -186,8 +192,9 @@ decision in #116[^nauta-131]).
   album the server has (`Overlay.server_album`) are looked for among that
   album's songs (`getAlbum`, the `Matcher`); each id once for each overlay,
   so a new scan, the server's lists read again (15 minutes) or a newly
-  waiting id makes another search. An album only on the phone costs no
-  request.
+  waiting id makes another search; ids whose album could not be read are
+  looked for again on the next page. An album only on the phone costs no
+  request. An error of the search is logged; the page still shows.
 - **Handing over** (`nauta/local_handover.py`, main thread): likes go to
   `Favourites.set_liked` (through the outbox when offline), plays to the
   outbox with their time (`Sender.play(id, at)`) and to the smart

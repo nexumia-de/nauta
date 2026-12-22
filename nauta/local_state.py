@@ -5,6 +5,7 @@ bookkeeping over one file per account, no GTK."""
 import json
 import logging
 import os
+import uuid
 from pathlib import Path
 
 from nauta.local_library import is_local
@@ -12,8 +13,8 @@ from nauta.play_history import FIELDS, now_ms
 
 log = logging.getLogger("nauta.local")
 
-# Set on a song of a playlist page that is a local entry: its place in
-# the playlist's local entries.
+# Set on a song of a playlist page that is a local entry: the entry's
+# `key`, which stays the same while other entries come and go.
 ENTRY = "localEntry"
 # `after` of an entry added while the playlist could not be read: at the
 # end.
@@ -24,10 +25,20 @@ def _fields(song):
     return {k: song[k] for k in FIELDS if song.get(k) is not None}
 
 
+def _song(item):
+    """Whether a stored like, play or entry has a song with an id."""
+    return isinstance(item, dict) and isinstance(item.get("song"), dict) \
+        and isinstance(item["song"].get("id"), str)
+
+
+def _entry(after, song):
+    return {"key": uuid.uuid4().hex, "after": after, "song": song}
+
+
 class LocalState:
     """`likes` {local song id: song}, `plays` [{"song", "time" (ms)}],
-    `entries` {playlist id: [{"after": the server song it follows, None
-    at the start, "song"}]} in the order shown."""
+    `entries` {playlist id: [{"key", "after": the server song it
+    follows, None at the start, "song"}]} in the order shown."""
 
     def __init__(self, path):
         self.path = Path(path)
@@ -46,13 +57,14 @@ class LocalState:
             if not (isinstance(likes, dict) and isinstance(plays, list)
                     and isinstance(entries, dict)):
                 raise ValueError("unknown layout")
-            self.likes = {i: s for i, s in likes.items() if isinstance(s, dict)}
-            self.plays = [p for p in plays if isinstance(p, dict)
-                          and isinstance(p.get("song"), dict)
+            self.likes = {i: s for i, s in likes.items()
+                          if isinstance(s, dict) and s.get("id") == i}
+            self.plays = [p for p in plays if _song(p)
                           and isinstance(p.get("time"), int)]
             self.entries = {
-                p: [e for e in items if isinstance(e, dict)
-                    and isinstance(e.get("song"), dict)]
+                p: [{**_entry(e.get("after"), e["song"]), **e} for e in items
+                    if _song(e) and "after" in e
+                    and isinstance(e["after"], (str, type(None)))]
                 for p, items in entries.items() if isinstance(items, list)}
         except FileNotFoundError:
             pass
@@ -117,7 +129,7 @@ class LocalState:
         items = self.entries.setdefault(playlist_id, [])
         for song in songs:
             if is_local(song.get("id")):
-                items.append({"after": after, "song": _fields(song)})
+                items.append(_entry(after, _fields(song)))
                 added.append(song)
             else:
                 after = song["id"]
@@ -131,21 +143,28 @@ class LocalState:
         items = list(enumerate(self.entries.get(playlist_id, ())))
         if not items:
             return list(server)
-        out = [{**e["song"], ENTRY: n} for n, e in items if e["after"] is None]
+        def shown(e):
+            return {**e["song"], ENTRY: e["key"]}
+        out = [shown(e) for n, e in items if e["after"] is None]
         placed = {n for n, e in items if e["after"] is None}
         for song in server:
             out.append(song)
             for n, e in items:
                 if n not in placed and e["after"] == song.get("id"):
-                    out.append({**e["song"], ENTRY: n})
+                    out.append(shown(e))
                     placed.add(n)
-        return out + [{**e["song"], ENTRY: n} for n, e in items if n not in placed]
+        return out + [shown(e) for n, e in items if n not in placed]
 
-    def remove(self, playlist_id, n):
-        """Take out local entry `n`; (n, entry) for insert()."""
-        entry = self.entries[playlist_id].pop(n)
-        self._changed()
-        return n, entry
+    def remove(self, playlist_id, key):
+        """Take out the local entry `key`; (n, entry) for insert(), None
+        when it is gone already (handed over meanwhile)."""
+        items = self.entries.get(playlist_id, [])
+        for n, entry in enumerate(items):
+            if entry["key"] == key:
+                del items[n]
+                self._changed()
+                return n, entry
+        return None
 
     def insert(self, playlist_id, n, entry):
         """Put an entry back (Undo)."""
@@ -156,15 +175,17 @@ class LocalState:
     def set_order(self, playlist_id, songs):
         """The playlist was put in the order `songs` (as merged() gave
         them): each local entry now follows the server song before it.
-        The server's songs in their new order."""
-        old = self.entries.get(playlist_id, [])
+        The server's songs in their new order. Entries `songs` lacks (added
+        or handed over since the page was read) stay as they are."""
+        old = {e["key"]: e for e in self.entries.get(playlist_id, [])}
         after, items, server = None, [], []
         for song in songs:
-            if ENTRY in song:
-                items.append({"after": after, "song": old[song[ENTRY]]["song"]})
-            else:
+            if ENTRY not in song:
                 server.append(song)
                 after = song["id"]
+            elif song[ENTRY] in old:
+                items.append({**old.pop(song[ENTRY]), "after": after})
+        items += old.values()
         if items:
             self.entries[playlist_id] = items
         else:

@@ -33,10 +33,6 @@ def choose_playlist(window, songs):
     def add_to(playlist):
         dialog.close()
         server = [s for s in songs if not is_local(s["id"])]
-        if len(server) < len(songs):
-            add_local(window, playlist, songs, toast=not server)
-        if not server:
-            return
 
         def done(error, queued):
             if error is not None:
@@ -45,8 +41,17 @@ def choose_playlist(window, songs):
             window.toast(f"Added to “{playlist.get('name')}”"
                          + (f". {LATER}" if queued is True else ""))
             window.playlists_changed()
-        window.sender.edit_playlist(playlist, {"op": "add", "songs": server},
-                                    done)
+
+        def send():
+            if server:
+                window.sender.edit_playlist(
+                    playlist, {"op": "add", "songs": server}, done)
+        if len(server) < len(songs):
+            # The playlist's last song is read before the server's songs
+            # are added after it.
+            add_local(window, playlist, songs, toast=not server, then=send)
+        else:
+            send()
 
     def loaded(playlists, error):
         if error is not None and window.sender.queue_after(error):
@@ -87,12 +92,16 @@ def choose_playlist(window, songs):
     return dialog
 
 
-def add_local(window, playlist, songs, toast=True, tail=END, read=True):
+def add_local(window, playlist, songs, toast=True, tail=END, read=True,
+              then=None):
     """Keep the songs only on this phone as local entries of `playlist`
     (docs/local-music.md#hand-over), each after the server song before it
-    in `songs`, else after the playlist's last song (read first)."""
+    in `songs`, else after the playlist's last song (read first); then()
+    afterwards."""
     state = window.local_state
     if state is None:
+        if then:
+            then()
         return
 
     def add(tail):
@@ -100,6 +109,8 @@ def add_local(window, playlist, songs, toast=True, tail=END, read=True):
         if toast:
             window.toast(f"Added to “{playlist.get('name')}”, only on this phone")
         window.playlists_changed()
+        if then:
+            then()
     if not read:
         add(tail)
         return
@@ -167,7 +178,7 @@ def new_playlist(window, songs=(), done=None):
                              + (", without the songs only on this phone"
                                 if local else ""))
                 return
-            if local and playlist is not None:
+            if local and playlist and playlist.get("id"):
                 add_local(window, playlist, songs, toast=False, tail=None,
                           read=False)
             window.toast(f"Added to “{name}”" if songs else f"Made “{name}”")

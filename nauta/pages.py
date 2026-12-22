@@ -325,7 +325,11 @@ class PlaylistPage(LoadingPage):
 
     def _remove_local(self, song):
         state, playlist_id = self.window.local_state, self.playlist["id"]
-        n, entry = state.remove(playlist_id, song[ENTRY])
+        removed = state.remove(playlist_id, song[ENTRY])
+        if removed is None:     # handed over to the server meanwhile
+            self.window.playlists_changed()
+            return
+        n, entry = removed
 
         def undo():
             state.insert(playlist_id, n, entry)
