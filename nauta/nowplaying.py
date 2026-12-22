@@ -5,11 +5,14 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
 from nauta import actions, favourites, sleep, text, widgets
 from nauta import player as player_module
+from nauta.local_library import is_local
 from nauta.player_bar import button as _button
 from nauta.player_bar import set_play_icon as _set_play_icon
 from nauta.queue_view import QueueView
 
 PAGE_COVER = 320
+# From this width Next Up is beside the player, not under it.
+WIDE = "min-width: 900sp"
 
 
 REPEAT = {player_module.REPEAT_OFF: ("media-playlist-repeat-symbolic", "Repeat"),
@@ -40,7 +43,6 @@ class NowPlayingPage(Adw.NavigationPage):
         self.artist = Gtk.Label(wrap=True, xalign=0,
                                 wrap_mode=Pango.WrapMode.WORD_CHAR)
         self.artist.add_css_class("dimmed")
-        self.artist.add_css_class("dim-label")
         labels.append(self.title)
         labels.append(self.artist)
         about.append(labels)
@@ -91,11 +93,35 @@ class NowPlayingPage(Adw.NavigationPage):
 
         self.queue = QueueView(window)
         body.append(self.queue)
+        self.body = body
 
-        clamp = Adw.Clamp(child=body, maximum_size=600, margin_top=12,
-                          margin_bottom=24, margin_start=12, margin_end=12)
-        view = Adw.ToolbarView(content=Gtk.ScrolledWindow(
-            child=clamp, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True))
+        # Narrow: Next Up under the player, one column that scrolls. Wide
+        # (a desktop window): Next Up in a column of its own beside the
+        # player, so it starts at the top (#73).
+        self.clamp = Adw.Clamp(child=body, maximum_size=600, margin_top=12,
+                               margin_bottom=24, margin_start=12, margin_end=12)
+        self.side_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.side = Gtk.ScrolledWindow(
+            child=Adw.Clamp(child=self.side_box, maximum_size=600, margin_top=12,
+                            margin_bottom=24, margin_start=12, margin_end=12,
+                            valign=Gtk.Align.START),
+            hscrollbar_policy=Gtk.PolicyType.NEVER, visible=False)
+        columns = Gtk.Box(homogeneous=True)
+        columns.append(Gtk.ScrolledWindow(
+            child=self.clamp, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True))
+        columns.append(self.side)
+        layout = Adw.BreakpointBin(child=columns)
+        # A breakpoint bin needs a minimum size; the window's is 360×294.
+        layout.set_size_request(360, 200)
+        wide = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(WIDE))
+        wide.connect("apply", lambda *_: self._set_wide(True))
+        wide.connect("unapply", lambda *_: self._set_wide(False))
+        layout.add_breakpoint(wide)
+        self.wide = False
+        # An empty Next Up hides itself; its column goes too, so the player
+        # is not pushed into the left half.
+        self.queue.connect("notify::visible", lambda *_: self._show_side())
+        view = Adw.ToolbarView(content=layout)
         header = Adw.HeaderBar()
         self.lyrics = _button("format-justify-left-symbolic", "Lyrics",
                               window.show_lyrics)
@@ -129,6 +155,18 @@ class NowPlayingPage(Adw.NavigationPage):
                 GLib.source_remove(self._tick)
                 self._tick = 0
 
+    def _set_wide(self, wide):
+        self.wide = wide
+        self.queue.get_parent().remove(self.queue)
+        (self.side_box if wide else self.body).append(self.queue)
+        self.queue.set_margin_top(0 if wide else 24)
+        self._show_side()
+        # Wide, the player is centred in the window's height.
+        self.clamp.set_valign(Gtk.Align.CENTER if wide else Gtk.Align.FILL)
+
+    def _show_side(self):
+        self.side.set_visible(self.wide and self.queue.get_visible())
+
     # --- the song -------------------------------------------------------
 
     def _on_song(self, player):
@@ -154,6 +192,12 @@ class NowPlayingPage(Adw.NavigationPage):
         self.like.set_icon_name("starred-symbolic" if liked else "non-starred-symbolic")
         self.like.set_tooltip_text(label)
         self.like.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        if song is not None and is_local(song["id"]):
+            # Only on this phone: nothing on the server to like yet.
+            self.like.set_sensitive(False)
+            self.like.set_tooltip_text("Only on this phone, can't be liked yet")
+        elif song is not None:
+            self.like.set_sensitive(True)
         if liked:
             self.like.add_css_class("accent")
         else:
@@ -229,7 +273,7 @@ class NowPlayingPage(Adw.NavigationPage):
         self.scale.set_range(0, max(duration, 1))
         self.scale.set_value(position)
         self.elapsed.set_label(text.duration(position))
-        self.remaining.set_label("-" + text.duration(max(0, duration - position)))
+        self.remaining.set_label("−" + text.duration(max(0, duration - position)))
 
     def _on_seek(self, scale, scroll, value):
         self.player.seek(value)

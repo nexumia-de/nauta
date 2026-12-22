@@ -32,18 +32,25 @@ class Cover(Gtk.Overlay):
         self.size = size
         self.picture = Gtk.Picture(content_fit=Gtk.ContentFit.COVER,
                                    can_shrink=True)
-        self.placeholder = Gtk.Image(icon_name=icon, opacity=0.4,
+        self.placeholder = Gtk.Image(icon_name=icon, css_classes=["dimmed"],
                                      pixel_size=max(16, (size or 96) // 2))
         box = Gtk.Overlay(overflow=Gtk.Overflow.HIDDEN)
         box.add_css_class("nauta-cover")
-        box.set_child(self.picture)
-        box.add_overlay(self.placeholder)
         if size:
-            box.set_size_request(size, size)
+            # Exactly `size`: as an overlay the picture, fetched at twice
+            # the size (HiDPI), does not widen a row with room to spare
+            # (Next Up beside the player, #73).
+            square = Gtk.Box()
+            square.set_size_request(size, size)
+            box.set_child(square)
+            box.add_overlay(self.picture)
             box.set_valign(Gtk.Align.CENTER)
+            box.set_halign(Gtk.Align.CENTER)
             self.set_child(box)
         else:
+            box.set_child(self.picture)
             self.set_child(Ratio(1, box, natural_width, max_height))
+        box.add_overlay(self.placeholder)
         self._key = None
 
     def show(self, covers, cover_id, size=None, icon=None):
@@ -78,7 +85,6 @@ class AlbumCard(Gtk.Box):
                                   max_width_chars=1)
         self.subtitle.add_css_class("caption")
         self.subtitle.add_css_class("dimmed")
-        self.subtitle.add_css_class("dim-label")   # libadwaita < 1.7
         self.append(self.title)
         self.append(self.subtitle)
 
@@ -127,14 +133,20 @@ def album_box(covers, albums, on_activate, subtitle=None):
     return flow
 
 
-def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0):
+def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
+             reorder=None, artist=None):
     """An activatable row: track number (prefix str) or a small cover
-    (covers given), title, artist, duration. With `actions`
+    (covers given), title, artist, duration; the artist only when it is
+    not `artist` (text.song_subtitle). With `actions`
     (nauta.actions.SongActions) a "⋮" menu, the same menu on a long
-    press or right click, and the swipe (nauta.swipe)."""
+    press or right click, and the swipe (nauta.swipe). With `reorder`
+    (nauta.reorder.Reorder) a drag handle at the start."""
     row = Gtk.ListBoxRow(activatable=True)
-    box = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8, margin_start=12,
+    box = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8,
+                  margin_start=12 if reorder is None else 0,
                   margin_end=6 if actions is not None else 12)
+    if reorder is not None:
+        box.append(reorder.handle(row))
     if covers is not None:
         cover = Cover(size=40)
         cover.show(covers, song.get("coverArt"), 40)
@@ -142,18 +154,17 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0):
     else:
         number = Gtk.Label(label=prefix, width_chars=2, xalign=1)
         number.add_css_class("dimmed")
-        number.add_css_class("dim-label")
         number.add_css_class("numeric")
         box.append(number)
     labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True,
                      valign=Gtk.Align.CENTER)
     title = Gtk.Label(label=song.get("title") or "", xalign=0,
                       ellipsize=Pango.EllipsizeMode.END, max_width_chars=1)
-    subtitle = Gtk.Label(label=text.song_subtitle(song, with_album), xalign=0,
+    about = text.song_subtitle(song, with_album, artist)
+    subtitle = Gtk.Label(label=about, xalign=0, visible=bool(about),
                          ellipsize=Pango.EllipsizeMode.END, max_width_chars=1)
     subtitle.add_css_class("caption")
     subtitle.add_css_class("dimmed")
-    subtitle.add_css_class("dim-label")
     labels.append(title)
     labels.append(subtitle)
     box.append(labels)
@@ -163,52 +174,56 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0):
             box.append(downloaded)
     length = Gtk.Label(label=text.duration(song.get("duration")))
     length.add_css_class("dimmed")
-    length.add_css_class("dim-label")
     length.add_css_class("numeric")
     box.append(length)
     row.song = song
     row.title_label = title
+    # The index the menu and swipe act on; nauta.reorder keeps it current.
+    row.index = index
     if actions is not None:
         offline_button.availability(actions.window, row, song["id"])
     if actions is None:
         row.set_child(box)
     else:
-        _add_actions(row, box, song, index, actions)
+        _add_actions(row, box, song, actions)
     row.update_property([Gtk.AccessibleProperty.LABEL],
-                        [f"{song.get('title', '')}, {text.song_subtitle(song, with_album)}"])
+                        [", ".join(filter(None, (song.get("title"), about)))])
     return row
 
 
-def _add_actions(row, box, song, index, actions):
+def _add_actions(row, box, song, actions):
     from nauta.swipe import SwipeBox
     more = Gtk.Button(icon_name="view-more-symbolic", tooltip_text="More",
                       valign=Gtk.Align.CENTER)
     more.add_css_class("flat")
     more.update_property([Gtk.AccessibleProperty.LABEL],
                          [f"More for {song.get('title', '')}"])
-    more.connect("clicked", lambda b: actions.open(b, song, index))
+    more.connect("clicked", lambda b: actions.open(b, song, row.index))
     box.append(more)
     row.more = more
     press = Gtk.GestureLongPress()
     press.connect("pressed", lambda g, x, y: (
-        g.set_state(Gtk.EventSequenceState.CLAIMED), actions.open(more, song, index)))
+        g.set_state(Gtk.EventSequenceState.CLAIMED), actions.open(more, song, row.index)))
     row.add_controller(press)
     click = Gtk.GestureClick(button=3)
-    click.connect("pressed", lambda g, n, x, y: actions.open(more, song, index))
+    click.connect("pressed", lambda g, n, x, y: actions.open(more, song, row.index))
     row.add_controller(click)
     icon, label, _ = actions.swipe
-    row.set_child(SwipeBox(box, icon, label, lambda: actions.swiped(song, index)))
+    row.set_child(SwipeBox(box, icon, label, lambda: actions.swiped(song, row.index)))
 
 
 def song_list(songs, on_activate, covers=None, numbers=True, with_album=True,
-              actions=None):
-    """A boxed list of song rows; on_activate(index). `actions`: see
-    song_row."""
+              actions=None, reorder=None, artist=None):
+    """A boxed list of song rows; on_activate(index). `actions`,
+    `reorder` and `artist`: see song_row."""
     box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
     box.add_css_class("boxed-list")
+    if reorder is not None:
+        reorder.list = box
     for i, song in enumerate(songs):
         prefix = str(song.get("track") or i + 1) if numbers else str(i + 1)
-        box.append(song_row(song, prefix, covers, with_album, actions, i))
+        box.append(song_row(song, prefix, covers, with_album, actions, i, reorder,
+                            artist))
     box.connect("row-activated", lambda b, row: on_activate(row.get_index()))
     return box
 
@@ -227,6 +242,36 @@ def nav_row(title, subtitle="", icon=None, covers=None, cover_id=None):
         row.add_prefix(Gtk.Image(icon_name=icon))
     row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
     return row
+
+
+def button_row(title, icon):
+    """A row that acts (New Playlist…), unlike nav_row without a chevron:
+    the "…" says it asks for more (#73)."""
+    if hasattr(Adw, "ButtonRow"):       # libadwaita 1.6
+        return Adw.ButtonRow(title=title, start_icon_name=icon)
+    row = Adw.ActionRow(title=escape(title), activatable=True)
+    row.add_prefix(Gtk.Image(icon_name=icon))
+    return row
+
+
+def artist_link(name, on_clicked=None):
+    """The artist under an album's title: accent text and a chevron, so a
+    touch screen (no hover) shows it opens the artist (#73). Without
+    on_clicked (no artist id) plain text that does nothing."""
+    content = Gtk.Box(spacing=4)
+    label = Gtk.Label(label=name, ellipsize=Pango.EllipsizeMode.END)
+    label.add_css_class("heading")
+    content.append(label)
+    button = Gtk.Button(child=content, halign=Gtk.Align.CENTER)
+    button.add_css_class("flat")
+    if on_clicked is None:
+        button.set_sensitive(False)
+        return button
+    label.add_css_class("accent")
+    content.append(Gtk.Image(icon_name="go-next-symbolic"))
+    button.set_tooltip_text(f"Go to {name}")
+    button.connect("clicked", lambda b: on_clicked())
+    return button
 
 
 def section(title, child, suffix=None):

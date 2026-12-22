@@ -152,15 +152,13 @@ def test_the_four_views_fit_the_header_switcher(window):
     main = window.main
     main.show_view(0)
 
-    def resize(width):
-        window.set_visible(False)
-        window.set_default_size(width, 600)
-        window.present()
-        run_until(lambda: window.get_width() > 0 and main.stack.get_width() > 0)
     # The default size includes the decorations' margins under xvfb.
-    resize(NARROW_SP + 1)
-    resize(2 * (NARROW_SP + 1) - window.get_width())
-    assert window.get_width() == NARROW_SP + 1
+    # Hiding and presenting the window again let it grow to the Albums
+    # grid's natural width (990 px), so it is resized while shown.
+    run_until(lambda: window.get_width() > 0)
+    margin = window.get_default_size()[0] - window.get_width()
+    window.set_default_size(NARROW_SP + 1 + margin, 600)
+    run_until(lambda: window.get_width() == NARROW_SP + 1)
     run_until(lambda: main.header.get_title_widget() is main.switcher
               and main.switcher.get_width() > 0)
     assert main.sort_button.get_visible()

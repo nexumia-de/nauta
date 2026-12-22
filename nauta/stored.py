@@ -7,6 +7,7 @@ import threading
 
 from phosh_toolkit.http import NETWORK, SERVER, HttpError
 
+from nauta.local_library import Matcher, is_local
 from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST, key
 
 NOT_HERE = "Not on this phone"
@@ -16,7 +17,7 @@ class Index:
     """What the downloaded songs make up: the songs on the phone by id,
     and the albums and artists they belong to. Built once per change."""
 
-    def __init__(self, store):
+    def __init__(self, store, local=None):
         # Built in a worker while the main loop may add or remove
         # collections: a copy (one step under the GIL).
         self.collections = collections = dict(store.collections)
@@ -31,7 +32,18 @@ class Index:
                 for song in self.snapshots[collection_key].get(field) or []:
                     if store.is_done(song["id"]):
                         self.songs.setdefault(song["id"], song)
-        self.albums = {}
+        # Songs from the music folders, except those that are also a
+        # download: shown once, playing the download.
+        self.local_albums = {}
+        if local is not None:
+            matcher = Matcher(list(self.songs.values()))
+            for song in list(local.songs.values()):
+                if matcher.find(song) is None:
+                    self.songs.setdefault(song["id"], song)
+            present = {s.get("albumId") for s in self.songs.values()}
+            self.local_albums = {i: a for i, a in dict(local.albums).items()
+                                 if i in present}
+        self.albums = dict(self.local_albums)
         for collection_key, record in collections.items():
             data = self.snapshots[collection_key]
             if record["kind"] == ALBUM and any(
@@ -75,8 +87,9 @@ class Stored:
     """`liked` gives the ids of the liked items when the app knows them
     (nauta.favourites), else None: the Liked Songs download then says."""
 
-    def __init__(self, store, extras, liked=lambda: None):
+    def __init__(self, store, extras, liked=lambda: None, local=None):
         self.store = store
+        self.local = local
         self.extras = extras
         self.liked = liked
         self._index = None
@@ -94,7 +107,7 @@ class Stored:
             if self._index is not None:
                 return self._index
             changes = self._changes
-            index = Index(self.store)
+            index = Index(self.store, self.local)
             # Not kept when the downloads changed while it was built.
             if changes == self._changes:
                 self._index = index
@@ -215,7 +228,13 @@ class Stored:
             return []
 
     def cover(self, cover_id, size):
-        """The cover saved with a downloaded song, at its own size."""
+        """The cover saved with a downloaded song, at its own size; the
+        picture of a local song's album."""
+        if is_local(cover_id):
+            data = self.local.cover(cover_id) if self.local is not None else None
+            if data is None:
+                raise HttpError(NETWORK, "No cover on this phone")
+            return data
         try:
             return self.extras.cover_path(cover_id).read_bytes()
         except OSError:

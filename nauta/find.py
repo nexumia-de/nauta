@@ -10,7 +10,7 @@ from nauta import USER_AGENT, downloads, metube, settings, text, widgets
 from nauta.ytmusic import ALBUMS, PLAYLISTS
 
 
-def download_form(window, account, toast=None):
+def download_form(window, account):
     return ConnectionForm(
         window, account, settings.download_certificates(), downloads.probe_with,
         USER_AGENT,
@@ -19,7 +19,7 @@ def download_form(window, account, toast=None):
         home_description="On these Wi-Fi networks Jukebox talks to MeTube "
                          "directly. The local address is used only on the "
                          "networks listed here.",
-        toast=toast, proxy_basic=True)
+        proxy_basic=True)
 
 
 def format_row(account, changed):
@@ -116,7 +116,7 @@ class DownloadSetupPage(Adw.NavigationPage):
         intro = Adw.PreferencesGroup()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.append(Gtk.Image(icon_name="folder-download-symbolic",
-                             pixel_size=64, opacity=0.6))
+                             pixel_size=64, css_classes=["dimmed"]))
         title = Gtk.Label(label="Find New Music", wrap=True,
                           justify=Gtk.Justification.CENTER)
         title.add_css_class("title-2")
@@ -244,9 +244,9 @@ class FindMusicPage(Adw.NavigationPage):
 
     def _update_filters(self):
         self.kinds.set_reveal_child(self.source == metube.YOUTUBE_MUSIC)
-        self.entry.set_placeholder_text({
-            metube.SONGS: "Songs and artists", ALBUMS: "Albums and artists"
-        }.get(self.kind, "Playlists"))
+        # Short enough for the header bar of a 360 px phone (#73); the
+        # filters below say what is searched.
+        self.entry.set_placeholder_text("Search YouTube")
 
     def _changed(self, field, value):
         dl = self.window.downloads

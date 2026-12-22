@@ -162,7 +162,6 @@ class ArtistsView(View):
         box.count = Gtk.Label(xalign=0, ellipsize=3, max_width_chars=1)
         box.count.add_css_class("caption")
         box.count.add_css_class("dimmed")
-        box.count.add_css_class("dim-label")
         labels.append(box.name)
         labels.append(box.count)
         box.append(labels)
@@ -202,7 +201,7 @@ class PlaylistsView(View):
                 smart_page.subtitle(len(window.offline.smart.songs()))))
             top.append(smart)
             self.smart_row = smart
-        new = widgets.nav_row("New Playlist", icon="list-add-symbolic")
+        new = widgets.button_row("New Playlist…", "list-add-symbolic")
         new.connect("activated", lambda r: playlist_edit.new_playlist(
             window, done=window.show_playlist))
         top.append(new)

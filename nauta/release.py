@@ -74,7 +74,6 @@ def missing_row(track, number):
     box = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8, margin_start=12,
                   margin_end=12)
     box.add_css_class("dimmed")
-    box.add_css_class("dim-label")
     number_label = Gtk.Label(label=str(number), width_chars=2, xalign=1)
     number_label.add_css_class("numeric")
     box.append(number_label)
@@ -141,10 +140,7 @@ class ReleasePage(Adw.NavigationPage):
         pairs = songs_of(tracks, self.library)
         songs = [song for _, song in pairs if song is not None]
         name = self.artist.get("name") or ""
-        artist = Gtk.Button(label=name, halign=Gtk.Align.CENTER)
-        artist.add_css_class("flat")
-        artist.get_child().set_ellipsize(Pango.EllipsizeMode.END)
-        artist.connect("clicked", lambda *_: window.show_artist(self.artist))
+        artist = widgets.artist_link(name, lambda: window.show_artist(self.artist))
         start = None
         if len(songs) < len(tracks):
             self.download_button = Gtk.Button(child=Adw.ButtonContent(
@@ -159,7 +155,7 @@ class ReleasePage(Adw.NavigationPage):
                            start=start, covers=window.release_covers))
         if not tracks:
             body.append(label("MusicBrainz lists no songs for this release",
-                              ("dimmed", "dim-label")))
+                              ("dimmed",)))
             return page(body)
         box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         box.add_css_class("boxed-list")
@@ -170,7 +166,7 @@ class ReleasePage(Adw.NavigationPage):
                 box.append(missing_row(track, number))
                 continue
             row = widgets.song_row(song, str(number), with_album=False,
-                                   actions=song_actions, index=played)
+                                   actions=song_actions, index=played, artist=name)
             row.play_index = played
             played += 1
             box.append(row)

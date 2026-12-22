@@ -1,0 +1,16 @@
+# Example: the sync service next to Navidrome in the same compose stack
+# (docs/connect.md#running-the-service). Publish it through the reverse
+# proxy (Pangolin) with the same policy as Navidrome: mutual TLS, SSO
+# and header authentication. WebSockets go over the HTTPS resource.
+services:
+  nauta-sync:
+    image: ghcr.io/nexumia-de/nauta-sync:0.1.0
+    restart: unless-stopped
+    environment:
+      # Navidrome on the Docker network, not through the proxy.
+      NAUTA_SYNC_NAVIDROME: http://navidrome:4533
+    expose:
+      - "8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

@@ -185,8 +185,10 @@ def test_the_stream_call_is_the_fallback_when_downloads_are_off(manager, conn, d
     manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
     run_until(finished(manager, ALBUM, ALBUM_ID), 30)
     assert len([r for r in demo.requests if "/rest/stream" in r[1]]) == 6
-    # The refused `download` is tried once, then every song streams.
-    assert len([r for r in demo.requests if "/rest/download" in r[1]]) == 1
+    # Both workers may ask `download` before the first refusal switches
+    # to stream (Source._switch); after that every song streams.
+    asked = len([r for r in demo.requests if "/rest/download" in r[1]])
+    assert 1 <= asked <= offline.WORKERS
     assert len(problems) == 1 and "streaming" in problems[0]
     assert all(r[2]["format"] == "raw" for r in demo.requests if "/rest/stream" in r[1])
 
@@ -343,7 +345,7 @@ def test_the_refusal_is_told_once_when_both_workers_meet_it(conn):
         "status": "failed", "error": {"code": 50, "message": "downloads are disabled"}}})
     both = threading.Barrier(2, timeout=5)
 
-    def open_request(method, url, headers, body, content_type):
+    def open_request(method, url, headers, body, content_type, cancellable=None):
         if "/rest/download" in url:
             both.wait()
             data, kind = refused.encode(), "application/json"
@@ -404,3 +406,19 @@ def test_a_file_finished_after_the_song_was_replaced_does_not_count(
     manager._on_job(old)
     assert not manager.downloaded(song_id)
     assert manager.downloader.get(song_id) is not None
+
+
+def test_the_cancellable_reaches_the_http_request(conn):
+    """Stop, pause, cancel and network off end a request that still
+    waits for its headers."""
+    seen = []
+
+    def open_request(method, url, headers, body, content_type, cancellable=None):
+        seen.append(cancellable)
+        return 200, {"Content-Type": "audio/flac"}, Gio.MemoryInputStream.new_from_bytes(
+            GLib.Bytes.new(b"music"))
+
+    conn.api.http.open = open_request
+    cancellable = Gio.Cancellable()
+    Source(conn).open(Job("a", "songs/a"), {}, cancellable)
+    assert seen == [cancellable]

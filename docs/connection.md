@@ -50,7 +50,9 @@ When the network changes, the route is chosen again: GLib's network
 monitor and NetworkManager's own signals both trigger it, a change
 during a running search searches again, and a song that is playing
 moves to the new address (the window calls `proxy.follow(connection)`;
-GStreamer reconnects with a `Range`). Before
+GStreamer reconnects with a `Range`; since toolkit v0.12.0 a rerouting
+cuts requests still waiting for the server's headers, so the player
+asks again at the new address). Before
 nexumia-de/phosh-toolkit#34 Nauta could stay on the local address after
 leaving the home Wi-Fi (owner's report, 2026-11-04). Details:
 [toolkit](../../phosh-toolkit/docs/shared-connection.md#route-route-router).
@@ -138,6 +140,19 @@ them, streams too
 - Setup checks the addresses and the certificate (toolkit form), then
   the sign-in page asks for user name and password and checks them with
   `ping`.
+- The setup page (`setup.py`, #71) shows only what is needed to get in:
+  the form's Server group (address, client certificate, proxy login).
+  The Home Network group is optional and needs a working remote address,
+  so on a first start it is left out; after the sign-in a toast "Add a
+  local address?" with Set Up opens Preferences → Connection.
+  When the account already has a local address or home networks (back on
+  setup after a sign-out), the group is shown, because Connect checks
+  that address too; a local address alone is then enough to connect.
+  Connect and Sign In sit in the page's bottom bar (above the on-screen
+  keyboard); Connect is off until an address is entered. The header bar's menu has Report a Problem… and About, so
+  someone stuck on setup can still report it; Preferences need an
+  account and are not offered. No field has the focus when the page
+  opens (GTK would focus the address and open the keyboard).
 - Token authentication needs the **password itself** on the client
   (`t = md5(password + salt)`), so it is stored in the keyring
   (libsecret, schema `de.nexumia.Nauta`, attribute `kind` =
@@ -145,6 +160,13 @@ them, streams too
 - Every request is a `POST` with `u`, `t`, `s` in the form body and
   a fresh salt each time; the password itself never leaves the phone
   ([decision](decisions/form-post-credentials.md)).
+- Errors of the setup, Preferences → Connection and the download server
+  form are shown in a wrapping line under their group
+  (`phosh_toolkit.form_message.FormMessage`, toolkit v0.11.0), not in a
+  toast, which is cut off at 360 px and goes away while the person
+  retypes (#100). The Sign In page does the same under its group: the
+  server's reason, or "Wrong API key", with the password row marked,
+  until a field is edited. The forms' `toast` argument is gone.
 - An error 40/41/44 signs out: the password (or API key) is forgotten
   and the setup page shows, with a toast.
 - The account file `$XDG_CONFIG_HOME/nauta/account.json` holds

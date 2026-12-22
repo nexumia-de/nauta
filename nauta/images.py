@@ -6,6 +6,7 @@ from phosh_toolkit.images import ImageCache, file_name
 from phosh_toolkit.router import OFFLINE
 
 from nauta import settings
+from nauta.local_library import is_local
 
 
 class Covers:
@@ -19,12 +20,17 @@ class Covers:
     def _call(self, fn, done, *args):
         """Offline, the files are read in a worker without asking the
         connection for a route."""
-        if self.connection.state == OFFLINE:
+        if self.connection.state == OFFLINE or getattr(fn, "local", False):
             tasks.run(fn, done, *args)
         else:
             self.connection.call(fn, done, *args)
 
     def _fetch(self, cover_id, size):
+        if is_local(cover_id):
+            # A picture of a file on the phone: the server has none.
+            if self.stored is None:
+                raise HttpError(NETWORK, "No cover")
+            return self.stored.cover(cover_id, size)
         if self.connection.state == OFFLINE:
             if self.stored is None:
                 raise HttpError(NETWORK, "Offline")
@@ -49,5 +55,7 @@ class Covers:
             done(None)
             return
         name = self._name(cover_id, size)
-        self._cache.load(name, lambda: self._fetch(cover_id, size * 2),
-                         done)
+        def fetch():
+            return self._fetch(cover_id, size * 2)
+        fetch.local = is_local(cover_id)
+        self._cache.load(name, fetch, done)

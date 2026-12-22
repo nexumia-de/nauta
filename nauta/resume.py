@@ -53,7 +53,12 @@ class QueueMemory:
         position = player.position if player.media is not None else \
             player.resume_at
         self._saved_position = position
-        self.store.save(SavedQueue(list(player.queue), player.index,
+        songs, index = player.queue, player.index
+        if player.set_aside is not None:
+            # A guest in a listening session: the own queue is kept, not
+            # the session's (docs/connect.md).
+            songs, index, position = player.set_aside
+        self.store.save(SavedQueue(list(songs), index,
                                    round(position, 1), player.repeat))
         return GLib.SOURCE_REMOVE
 

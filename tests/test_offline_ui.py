@@ -93,6 +93,20 @@ def test_signing_out_closes_the_downloads(window):
     assert window.offline is None and window.player.offline is None
 
 
+def test_the_old_library_page_is_gone_after_signing_out(window):
+    """The page listened to the connection and stayed alive after Sign
+    Out, reloading its views for the next account (#109)."""
+    import gc
+    import weakref
+
+    page = weakref.ref(window.main)
+    assert page() is not None
+    window.connection.sign_out()
+    window.show_setup()
+    run_until(lambda: (gc.collect(), page() is None)[1])
+    assert page() is None
+
+
 def test_a_row_mark_lets_go_of_the_manager(window):
     """Rows are only removed, never destroyed: the mark must not keep
     a handler on the manager for every row ever shown."""

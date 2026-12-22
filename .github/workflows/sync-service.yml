@@ -1,0 +1,49 @@
+# The sync service's image (docs/connect.md#running-the-service): built
+# for amd64 and arm64 on pull requests that touch server/, pushed to
+# ghcr.io/nexumia-de/nauta-sync on a tag sync-v<version>. Its tests run
+# in tests.yml with the app's. The Dockerfile has no RUN step, so the
+# arm64 image needs no emulation.
+name: Sync service
+on:
+  pull_request:
+    paths: ['server/**', '.github/workflows/sync-service.yml', '.github/buildkit/**']
+  push:
+    tags: ['sync-v*']
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/nexumia-de/nauta-sync
+
+jobs:
+  # Pull requests: build only, with a token that can't write packages.
+  image:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: server/build-image.sh "$IMAGE"
+
+  push:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          server/build-image.sh "$IMAGE" --push

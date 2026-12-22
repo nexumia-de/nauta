@@ -17,7 +17,7 @@ installs no licence files.
 
 | Module | Version | Licence | Licence files |
 |---|---|---|---|
-| `phosh-toolkit` | tag `v0.10.0` (commit `3cf8d3f`) | GPL-3.0-or-later (own code, same author) | `LICENSE` → `/app/share/licenses/<app id>/phosh-toolkit/` |
+| `phosh-toolkit` | tag `v0.14.0` (commit `a74da69`) | GPL-3.0-or-later (own code, same author) | `LICENSE` → `/app/share/licenses/<app id>/phosh-toolkit/` |
 | `noto-cjk` | tag `Sans2.004`, `Sans/Variable/OTC/NotoSansCJK-VF.otf.ttc` | OFL-1.1 (read from the tag's `LICENSE`) | `LICENSE` → `/app/share/licenses/<app id>/noto-cjk/` |
 
 Only `lib/phosh_toolkit/` is installed: the shared connection and
@@ -44,6 +44,20 @@ CSS or code change is needed. The Japanese-only subset (about 8 MB)
 would leave Chinese and Korean names as boxes. OFL-1.1 allows bundling
 the font with any software; it may not be sold on its own and keeps its
 name.
+
+# Sync service image
+
+The sync service ([devices](connect.md)) needs nothing but Python's
+standard library. Its image (`server/Dockerfile`) starts from the
+official `python:3.13-slim` image (Debian trixie; PSF licence for
+Python, Debian's licences for the rest), pinned by digest; Dependabot
+proposes new digests (`.github/dependabot.yml`, ecosystem `docker`).
+The workflow `sync-service.yml` builds it with BuildKit
+(`moby/buildkit`, Apache-2.0, read from its `LICENSE` at v0.35.1),
+pinned by digest in `.github/buildkit/Dockerfile` so that Dependabot
+updates it too; it only builds and is not part of the image.
+The app installs the same package (`nauta_sync`) for its demo and the
+queue rules; nothing is added to the Flatpak.
 
 # From the runtime (not bundled)
 

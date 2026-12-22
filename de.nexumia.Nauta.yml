@@ -10,6 +10,9 @@ finish-args:
   - --device=dri
   # Music.
   - --socket=pulseaudio
+  # Songs in ~/Music (docs/local-music.md); other folders come through the
+  # file chooser portal.
+  - --filesystem=xdg-music:ro
   # The Navidrome server, local and remote.
   - --share=network
   # The Wi-Fi name, to use the local address at home (docs/connection.md).
@@ -41,8 +44,8 @@ modules:
     sources:
       - type: git
         url: https://github.com/nexumia-de/phosh-toolkit.git
-        tag: v0.10.0
-        commit: 3cf8d3f4d6f6c51a33ca34e8a1248b38da434f00
+        tag: v0.14.0
+        commit: a74da6925d529501d48faa96d03c0a419f0b905f
         x-checker-data:
           type: git
           tag-pattern: ^v([\d.]+)$

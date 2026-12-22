@@ -36,8 +36,10 @@ class Source:
         # Two workers may meet the refusal at once; the user is told once.
         self._switch = threading.Lock()
 
-    def open(self, job, headers):
-        """(status, headers, input stream) for the song with id `job.id`."""
+    def open(self, job, headers, cancellable=None):
+        """(status, headers, input stream) for the song with id `job.id`.
+        Cancelling `cancellable` ends the wait for the headers at once
+        (stop, pause, cancel, network off)."""
         api = self.connection.api
         base = api.base_url
         if not base:
@@ -45,7 +47,8 @@ class Source:
         codec, bitrate = self.formats.get(job.id, (RAW, 0))
         if not self.streaming:
             answer = self._request(
-                api, base, api.download_path(job.id, codec, bitrate), headers)
+                api, base, api.download_path(job.id, codec, bitrate), headers,
+                cancellable)
             if answer is not None:
                 return answer
             with self._switch:
@@ -55,7 +58,8 @@ class Source:
                 if self.on_streaming:
                     self.on_streaming()
         answer = self._request(
-            api, base, api.stream_path(job.id, bitrate, codec), headers)
+            api, base, api.stream_path(job.id, bitrate, codec), headers,
+            cancellable)
         if answer is None:
             raise HttpError(SERVER, "The server doesn't allow this song to be saved")
         return answer
@@ -82,11 +86,12 @@ class Source:
             return "opus" if "ogg" in kind or "opus" in kind else "mp3"
         raise HttpError(SERVER, "The server doesn't allow this song to be saved")
 
-    def _request(self, api, base, path, headers):
+    def _request(self, api, base, path, headers, cancellable=None):
         """The answer, or None when the server said the call is not
         allowed (error 50: downloads are off)."""
         status, received, stream = api.http.open(
-            "POST", base + path, headers, api.stream_body(), FORM)
+            "POST", base + path, headers, api.stream_body(), FORM,
+            cancellable=cancellable)
         if "json" not in _content_type(received):
             return status, received, stream
         # A Subsonic answer instead of music: an error.

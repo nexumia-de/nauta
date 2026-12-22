@@ -5,6 +5,8 @@ from phosh_toolkit import tasks
 from phosh_toolkit.http import NETWORK
 from phosh_toolkit.router import OFFLINE
 
+from nauta.local_library import is_local
+
 
 class Reader:
     def __init__(self, window):
@@ -21,8 +23,10 @@ class Reader:
 
     def has_downloads(self):
         offline = self.window.offline
-        return offline is not None and any(
-            entry["done"] for entry in offline.store.songs.values())
+        local = self.window.local
+        return (local is not None and local.has_songs()) or (
+            offline is not None and any(
+                entry["done"] for entry in offline.store.songs.values()))
 
     def read(self, method, done, *args, only_downloaded=False):
         """done(result, error) of `method` (a name of nauta.api.Subsonic)
@@ -31,6 +35,10 @@ class Reader:
         opened a moment before the connection was lost still shows."""
         conn = self.window.connection
         stored = self.stored
+        # A file on the phone is not on the server: its pages (album,
+        # artist, lyrics) are read from the phone, online too.
+        if args and is_local(args[0]) and stored is not None:
+            only_downloaded = True
         if self.phone(only_downloaded):
             tasks.run(getattr(stored, method), done, *args)
             return

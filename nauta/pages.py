@@ -4,8 +4,8 @@ Every one closes with the swipe back. Search is a view of the main page
 liked.py."""
 from gi.repository import Adw, Gtk, Pango
 
-from nauta import (actions, favourites, offline_button, playlist_edit, text,
-                   widgets)
+from nauta import (actions, favourites, offline_button, playlist_edit, reorder,
+                   text, widgets)
 from nauta.offline_store import ALBUM, PLAYLIST
 
 COVER = 200
@@ -19,10 +19,23 @@ def page(child):
                               vexpand=True)
 
 
+def keep_scroll(scrolled, value):
+    """Scroll a new page body to `value` once its size is known."""
+    adjustment = scrolled.get_vadjustment()
+
+    def changed(adjustment):
+        if adjustment.get_page_size() > 0:
+            adjustment.disconnect(handler)
+            adjustment.set_value(value)
+    handler = adjustment.connect("changed", changed)
+
+
 def label(value, css=(), wrap=True):
     label = Gtk.Label(label=value, wrap=wrap, xalign=0.5,
                       justify=Gtk.Justification.CENTER,
                       wrap_mode=Pango.WrapMode.WORD_CHAR)
+    if isinstance(css, str):
+        raise TypeError("css takes a tuple of class names, not a string")
     for name in css:
         label.add_css_class(name)
     return label
@@ -96,7 +109,7 @@ def header(window, cover_id, title, subtitle_widget, details, songs,
     if subtitle_widget is not None:
         box.append(subtitle_widget)
     if details:
-        box.append(label(details, ("caption", "dimmed", "dim-label")))
+        box.append(label(details, ("caption", "dimmed")))
     # Equal pills whose labels ellipsize rather than widen the page past
     # a 360 px phone screen (#66).
     buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=12,
@@ -140,15 +153,11 @@ class AlbumPage(LoadingPage):
         self.album = album
         self.set_title(album.get("name") or "Album")
         songs = album.get("song") or []
-        artist = Gtk.Button(label=album.get("artist") or "Unknown Artist",
-                            halign=Gtk.Align.CENTER)
-        artist.add_css_class("flat")
-        artist.get_child().set_ellipsize(Pango.EllipsizeMode.END)
-        if album.get("artistId"):
-            artist.connect("clicked", lambda *_: self.window.show_artist(
+        artist = widgets.artist_link(
+            album.get("artist") or "Unknown Artist",
+            (lambda: self.window.show_artist(
                 {"id": album["artistId"], "name": album.get("artist")}))
-        else:
-            artist.set_sensitive(False)
+            if album.get("artistId") else None)
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         window = self.window
         self.menu = actions.menu_button(lambda: actions.collection_menu(
@@ -163,10 +172,11 @@ class AlbumPage(LoadingPage):
                              start, self.menu,
                              note=offline_button.space_note(window, ALBUM, album["id"]))
         body.append(self.header)
+        self.song_actions = actions.SongActions(window, album_id=album.get("id"))
         if songs:
             self.list = widgets.song_list(
                 songs, lambda i: window.player.play(songs, i), with_album=False,
-                actions=actions.SongActions(window))
+                actions=self.song_actions, artist=album.get("artist"))
             body.append(self.list)
         return page(body)
 
@@ -176,9 +186,38 @@ class PlaylistPage(LoadingPage):
         self.playlist = playlist
         # The playlist as the server last answered, without waiting edits.
         self.server_playlist = None
+        self._scroll = 0.0      # where the songs were scrolled to
+        self.reorder = None
+        self._held = None       # a version that came during a drag
         # Only the answer to the latest fetch is shown.
         self._fetches = 0
         super().__init__(window, playlist.get("name") or "Playlist")
+
+    def reload(self):
+        """After an edit the songs stay on screen until the new version
+        is there, which keeps the place they were scrolled to."""
+        content = self.stack.get_child_by_name("content")
+        if content is None:
+            super().reload()
+            return
+        self._scroll = content.get_vadjustment().get_value()
+        self._fetch_id += 1
+        self.fetch()
+
+    def loaded(self, result, error):
+        if self.reorder is not None and self.reorder.row is not None:
+            # Not under the finger: shown when the drag ends.
+            self._held = (result, error)
+            return
+        if error is not None:
+            self._scroll = 0.0
+        super().loaded(result, error)
+
+    def _drag_ended(self, moved):
+        held, self._held = self._held, None
+        # After a move, the save fetches a newer version anyway.
+        if held is not None and not moved:
+            self.loaded(*held)
 
     def fetch(self):
         self._fetches += 1
@@ -211,7 +250,9 @@ class PlaylistPage(LoadingPage):
         self.playlist = playlist
         self.set_title(playlist.get("name") or "Playlist")
         window = self.window
-        self.songs = songs = playlist.get("entry") or []
+        # A copy: a move changes it in place, so the header's Play and
+        # the menus play the order shown.
+        self.songs = songs = list(playlist.get("entry") or [])
         details = f"{text.songs(len(songs))} · {text.total(playlist.get('duration'))}"
         if playlist.get("comment"):
             details = f"{playlist['comment']}\n{details}"
@@ -231,22 +272,32 @@ class PlaylistPage(LoadingPage):
                            start=self.download, end=self.menu,
                            note=offline_button.space_note(
                                window, PLAYLIST, playlist["id"])))
+        self.reorder = None
         if songs:
             song_extras = []
             if self.editable:
                 song_extras = [("Remove from Playlist", self._remove),
+                               ("Move to Top", lambda i: self._move(i, 0)),
                                ("Move Up", lambda i: self._move(i, i - 1)),
-                               ("Move Down", lambda i: self._move(i, i + 1))]
+                               ("Move Down", lambda i: self._move(i, i + 1)),
+                               ("Move to Bottom",
+                                lambda i: self._move(i, len(self.songs) - 1))]
+                self.reorder = reorder.Reorder(self._moved, self._drag_ended)
+            self.song_actions = actions.SongActions(window, song_extras)
             self.list = widgets.song_list(
-                songs, lambda i: window.player.play(songs, i),
+                songs, lambda i: window.player.play(self.songs, i),
                 covers=window.covers,
-                actions=actions.SongActions(window, song_extras))
+                actions=self.song_actions, reorder=self.reorder)
             body.append(self.list)
         else:
             body.append(Adw.StatusPage(
                 icon_name="view-list-bullet-symbolic", title="No Songs",
                 description="Add songs with “Add to Playlist…” in a song's menu"))
-        return page(body)
+        scrolled = page(body)
+        if self._scroll:
+            keep_scroll(scrolled, self._scroll)
+            self._scroll = 0.0
+        return scrolled
 
     def _deleted(self):
         if self.get_parent() is not None:
@@ -257,8 +308,13 @@ class PlaylistPage(LoadingPage):
                                   self.songs[index])
 
     def _move(self, index, to):
-        if not 0 <= to < len(self.songs):
-            return
-        songs = list(self.songs)
-        songs.insert(to, songs.pop(index))
-        playlist_edit.save_order(self.window, self.playlist, songs, self.reload)
+        """The menu's Move Up…: the row moves at once, then it is saved."""
+        self.reorder.move(index, to)
+
+    def _moved(self, index, to):
+        """A row was moved (dragged or from its menu): save the order once;
+        the page then shows the server's order, also after an error."""
+        self.songs.insert(to, self.songs.pop(index))
+        playlist_edit.save_order(self.window, self.playlist, list(self.songs),
+                                 self.reload)
+
