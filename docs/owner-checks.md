@@ -118,7 +118,7 @@ server only.
   their title and artist, and take about 72 MB per hour. If they are `.mp3`
   or the album fails, Navidrome's Opus transcoding is missing: note what
   Preferences → Transcoding of Navidrome lists.
-- [ ] Play a converted song with Volume Normalisation on: is the volume the
+- [ ] Play a converted song with Volume Normalization on: is the volume the
   same as streaming it? If not, the file lacks the ReplayGain tags
   ([offline listening](offline.md#not-verified)).
 - [ ] Change the quality with an album downloaded: the toast offers

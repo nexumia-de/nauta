@@ -329,7 +329,7 @@ class SearchPage(Adw.NavigationPage):
         header = Adw.HeaderBar(title_widget=Adw.Clamp(child=self.entry,
                                                       maximum_size=500))
         # Only what is on the phone; always on while offline.
-        self.downloaded = Gtk.ToggleButton(icon_name="folder-download-symbolic")
+        self.downloaded = offline_button.filter_toggle()
         self.downloaded.connect("toggled", self._on_downloaded)
         header.pack_end(self.downloaded)
         self.stack = Gtk.Stack()
@@ -382,9 +382,6 @@ class SearchPage(Adw.NavigationPage):
         self.downloaded.set_sensitive(not offline)
         self.downloaded.set_active(True if offline else self._wanted)
         self._syncing = False
-        label = "On this phone only while offline" if offline else "On This Phone"
-        self.downloaded.set_tooltip_text(label)
-        self.downloaded.update_property([Gtk.AccessibleProperty.LABEL], [label])
         self.find.set_sensitive(not offline)
         self.find.set_tooltip_text("Not available offline" if offline else None)
         if offline != self._offline:
