@@ -7,11 +7,13 @@ from gi.repository import Gtk, Pango
 from nauta import widgets
 
 BAR_COVER = 40
+TOUCH = 44      # the smallest touch target, in both directions (#151)
 
 
 def button(icon, tooltip, callback, css=("flat",)):
     button = Gtk.Button(icon_name=icon, tooltip_text=tooltip,
                         valign=Gtk.Align.CENTER)
+    button.set_size_request(TOUCH, TOUCH)
     button.update_property([Gtk.AccessibleProperty.LABEL], [tooltip])
     for name in css:
         button.add_css_class(name)
@@ -35,8 +37,8 @@ class PlayerBar(Gtk.Revealer):
         super().__init__(transition_type=Gtk.RevealerTransitionType.SLIDE_UP)
         self.window = window
         player = window.player
-        box = Gtk.Box(spacing=12, margin_start=12, margin_end=6, margin_top=6,
-                      margin_bottom=6)
+        box = Gtk.Box(spacing=12, margin_start=12, margin_end=6, margin_top=4,
+                      margin_bottom=4)
         self.cover = widgets.Cover(size=BAR_COVER)
         box.append(self.cover)
         labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True,
@@ -57,10 +59,14 @@ class PlayerBar(Gtk.Revealer):
         labels.append(self.where)
         box.append(labels)
         self.play = button("media-playback-start-symbolic", "Play", player.toggle)
-        box.append(self.play)
-        box.append(button("media-skip-forward-symbolic", "Next", player.next))
+        # Side by side without gaps, so the title keeps its room at 360 px.
+        buttons = Gtk.Box()
+        buttons.append(self.play)
+        buttons.append(button("media-skip-forward-symbolic", "Next",
+                              player.next))
         self.devices = button("audio-speakers-symbolic", "Devices", window.show_devices)
-        box.append(self.devices)
+        buttons.append(self.devices)
+        box.append(buttons)
         self.progress = Gtk.ProgressBar()
         self.progress.add_css_class("nauta-bar-progress")
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
