@@ -113,7 +113,10 @@ found. Nauta treats 40, 41 and 44 as "signed out".
 
 `getAlbumList2` types: newest, recent, frequent, random,
 alphabeticalByName, alphabeticalByArtist, starred, highest, byGenre,
-byYear. Liked items carry `starred` (a time); playlists carry
+byYear; `size` is at most 500 (`min(size, 500)` in album_lists.go at
+`c18b046`), and an album's `musicBrainzId` is its MusicBrainz album id
+(helpers.go, `buildAlbumID3`); the merge of local music reads the whole
+list with them ([local music](local-music.md#in-the-servers-pages)). Liked items carry `starred` (a time); playlists carry
 OpenSubsonic `readonly` (smart playlists, others' playlists). Similar
 songs, top songs and similar artists come from an agent (Last.fm and
 others) and are empty without one ([library features](library.md)).

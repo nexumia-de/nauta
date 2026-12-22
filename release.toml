@@ -27,6 +27,11 @@ caption = "Now playing, with the queue"
 actions = ["app.play-album('al-195308cfb6d233b94d9b')"]
 
 [[screenshots.shot]]
+name = "local-music"
+caption = "An album from a folder on the phone, next to the server's music"
+actions = ["app.show-album('local-al:5ed4675241dd9eca')"]
+
+[[screenshots.shot]]
 name = "artist"
 caption = "An artist with popular songs, artist radio, the discography and similar artists"
 actions = ["app.show-artist('ar-0cc9bd8a19dfe4c22d8f')"]

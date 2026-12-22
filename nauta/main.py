@@ -31,6 +31,15 @@ def demo_connection():
     account.server_version = server.library["server"]["serverVersion"]
     # Whatever network the screenshot host has, downloads may run.
     account.download_on = "any"
+    # A music folder of its own instead of ~/Music (docs/local-music.md).
+    account.music_default_on = False
+    try:
+        from nauta.demo_local import make_folder
+        music = make_folder(Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "Music",
+                            Path(os.environ["NAUTA_DEMO"]) / "local.json")
+        account.music_folders = [str(music)]
+    except Exception:
+        log.exception("demo: no music folder")
     store.save(account)
     keyring.store(keyring.PASSWORD, PASSWORD)
     conn = connection.Connection(store, watch=False)

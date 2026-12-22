@@ -3,6 +3,7 @@ the album's songs, the playlist's entries (only when its `changed` time
 moved), the songs the user liked. Blocking, for worker threads. No GTK."""
 from dataclasses import dataclass, field
 
+from nauta.local_library import is_local
 from nauta.offline_store import ALBUM, LIKED, PLAYLIST
 
 
@@ -14,6 +15,12 @@ class Fresh:
     songs: list
     changed: str = ""
     snapshot: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        # A file from a music folder on a server's page (a bonus track,
+        # docs/local-music.md) is on the phone already and not on the
+        # server to download.
+        self.songs = [s for s in self.songs if not is_local(s["id"])]
 
 
 def liked(found):
