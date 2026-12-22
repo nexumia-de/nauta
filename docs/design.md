@@ -51,9 +51,9 @@ MeTube does download, on the server.
 
 | Screen | Narrow (≤ 700 sp) | Wide |
 |---|---|---|
-| Setup | icon, "Welcome to Jukebox", the Server group (Home Network only when already set, [connection](connection.md#sign-in-and-the-password)); Connect in the bottom bar (`suggested-action`, 44 px, `.nauta-bottom-button`); main menu with Report a Problem… and About | clamped |
+| Setup | icon, "Welcome to Jukebox", the Server group (Home Network only when already set, [connection](connection.md#sign-in-and-the-password)); Connect in the bottom bar (`suggested-action`, 44 px, `.nauta-bottom-button`), below it Use Without a Server (`flat`, [local music](local-music.md#without-a-server)); main menu with Report a Problem… and About | clamped |
 | Sign In | user name, password or API key; Sign In in the bottom bar | clamped |
-| Library | Albums / Artists / Playlists / Search in an `AdwViewStack`, switcher at the bottom (`AdwViewSwitcherBar`) | switcher in the header |
+| Library | Albums / Artists / Playlists (not without a server) / Search in an `AdwViewStack`, switcher at the bottom (`AdwViewSwitcherBar`) | switcher in the header |
 | Albums | two columns of cover cards (`GtkGridView`, recycled) on the window background like the other views (`gridview.nauta-grid { background: none; }`, not the grid view's own sheet, #127) | as many columns as fit |
 | Library header | Downloaded filter toggle (`drive-harddisk-symbolic`, "Show Downloaded Only"; also on Liked Songs and Search). `folder-download-symbolic` means only the Download action and the downloaded mark (#128) | same |
 | Albums header | sort button (`view-sort-descending-symbolic`) beside the main menu, Albums view only | same |

@@ -347,5 +347,9 @@ On the phone, with the Flatpak from the first release with #116:
   songs carry the "On this phone" mark and play from the file. Note how long
   the first Albums page takes with your library (the server's whole album
   list is read once).
+- [ ] Without a server (#132; Sign Out first, or the Nightly app): Use Without a
+  Server shows your `~/Music`, plays in flight mode and is still there after a
+  restart; Preferences → General → Connect to a Server… and signing in adds the
+  server's music.
 
 Result into [local music](local-music.md).

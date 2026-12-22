@@ -11,7 +11,7 @@ from phosh_toolkit.router import CONNECTING, OFFLINE, Router  # noqa: F401
 
 from nauta import keyring, settings
 from nauta.api import API_KEY_EXTENSION, Subsonic, extensions
-from nauta.quiet import Quiet, refusal
+from nauta.quiet import Quiet
 
 log = logging.getLogger("nauta.connection")
 
@@ -54,6 +54,8 @@ class Connection(Quiet, Router):
         self.load_proxy_login()
         if self.account.offline_mode:
             self.set_quiet(True)
+        elif self.serverless:
+            self._silence()
 
     def load_proxy_login(self):
         self.api.http.cookies = self.proxy_cookies.load()
@@ -64,6 +66,23 @@ class Connection(Quiet, Router):
     @property
     def signed_in(self):
         return self.account.signed_in and bool(self.api.password or self.api.api_key)
+
+    @property
+    def serverless(self):
+        """Used without a server account: only the music folders."""
+        return self.account.without_server
+
+    @property
+    def usable(self):
+        """Signed in, or used without a server: there is a library."""
+        return self.signed_in or self.serverless
+
+    def use_without_server(self):
+        """The first start's second choice, kept until a sign-in."""
+        self.account.without_server = True
+        self.save()
+        self.api.base_url = ""
+        self._silence()
 
     def load_certificate(self):
         self.certificate_error = None
@@ -83,6 +102,7 @@ class Connection(Quiet, Router):
         """Keep the password or the API key (`auth`) in the keyring and
         forget the other one."""
         self.account.user_name = user
+        self.account.without_server = False
         self.account.auth = auth
         self.account.server_type = info.get("type", "")
         self.account.server_version = info.get("serverVersion", "")
@@ -120,14 +140,16 @@ class Connection(Quiet, Router):
             self.save()
 
     def unauthorized(self):
+        if self.serverless:
+            return      # a late answer to the account signed out before
         self.sign_out()
         self.emit("signed-out")
 
     def forward(self, path):
         """The media proxy's upstream for a server path: the current route,
         the credentials in a POST body (phosh_toolkit.proxy)."""
-        if self.quiet:
-            raise refusal()
+        if self.silent:
+            raise self.refusal()
         if not self.api.base_url:
             raise HttpError(NETWORK, "Not connected")
         return (self.api.http, self.api.base_url + path, {},

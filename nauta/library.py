@@ -27,6 +27,22 @@ def _status(icon, text):
     return Adw.StatusPage(icon_name=icon, title=text[0], description=text[1])
 
 
+def nothing_on_phone(window, icon):
+    """What an empty view of the phone says: how to get music on it."""
+    if not window.connection.serverless:
+        return _status(icon, NOTHING_DOWNLOADED)
+    if window.local.scanning:
+        return _status(icon, ("Looking for Music", "Reading the songs in your "
+                              "music folders"))
+    page = _status(icon, ("No Music Yet", "Copy songs to the Music folder of this "
+                          "phone, or add the folder they are in"))
+    button = Gtk.Button(label="Music Folders", halign=Gtk.Align.CENTER,
+                        action_name="app.preferences")
+    button.add_css_class("pill")
+    page.set_child(button)
+    return page
+
+
 class View(Gtk.Stack):
     """Loading, error or content of one view; loaded on first show."""
 
@@ -106,11 +122,9 @@ class AlbumsView(View):
                                      "on their page"),
                          "recent": ("Nothing Played Yet", "")}.get(
                     self.sort, ("No Albums", "The server's library is empty"))
-                if self.phone:
-                    empty = NOTHING_DOWNLOADED
-                self.show_content(Adw.StatusPage(
-                    icon_name="media-optical-cd-audio-symbolic",
-                    title=empty[0], description=empty[1]))
+                icon = "media-optical-cd-audio-symbolic"
+                self.show_content(nothing_on_phone(self.window, icon)
+                                  if self.phone else _status(icon, empty))
                 return
             grid = widgets.AlbumGrid(self.window.covers, self.store,
                                      self.window.show_album)
@@ -136,7 +150,7 @@ class ArtistsView(View):
             self.failed("Can't Load Artists", error)
             return
         if not artists:
-            self.show_content(_status("system-users-symbolic", NOTHING_DOWNLOADED)
+            self.show_content(nothing_on_phone(self.window, "system-users-symbolic")
                               if self.phone else Adw.StatusPage(
                 icon_name="system-users-symbolic", title="No Artists"))
             return

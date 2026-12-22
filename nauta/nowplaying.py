@@ -196,8 +196,10 @@ class NowPlayingPage(Adw.NavigationPage):
             # Only on this phone: nothing on the server to like yet.
             self.like.set_sensitive(False)
             self.like.set_tooltip_text("Only on this phone, can't be liked yet")
+            self.like.set_visible(not self.window.connection.serverless)
         elif song is not None:
             self.like.set_sensitive(True)
+            self.like.set_visible(True)
         if liked:
             self.like.add_css_class("accent")
         else:
