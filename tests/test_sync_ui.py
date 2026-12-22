@@ -19,7 +19,7 @@ import gi  # noqa: E402
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw  # noqa: E402
+from gi.repository import Adw, Gtk  # noqa: E402
 from phosh_toolkit import router  # noqa: E402
 from phosh_toolkit.http import Client, origin  # noqa: E402
 from phosh_toolkit.proxy import MediaProxy  # noqa: E402
@@ -194,6 +194,9 @@ def test_now_playing_says_where_and_opens_devices(window, legion):
     window.show_now_playing()
     page = window.nav.get_visible_page()
     assert not page.where.get_visible() and page.devices.get_visible()
+    for button in (page.devices, page.like):      # touch targets (44×44 px)
+        for way in (Gtk.Orientation.HORIZONTAL, Gtk.Orientation.VERTICAL):
+            assert button.measure(way, -1)[0] >= 44
     window.link.transfer(device_id(window.link, "Legion Go Real"),
                          window.follower.own_state())
     run_until(lambda: page.where.get_visible(), 10)

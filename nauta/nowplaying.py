@@ -36,7 +36,7 @@ class NowPlayingPage(Adw.NavigationPage):
         self.cover.set_size_request(min(PAGE_COVER, 240), -1)
         body.append(self.cover)
 
-        about = Gtk.Box(spacing=6, margin_top=12)
+        about = Gtk.Box(margin_top=12)
         labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True,
                          valign=Gtk.Align.CENTER)
         self.title = Gtk.Label(wrap=True, xalign=0,
@@ -60,8 +60,9 @@ class NowPlayingPage(Adw.NavigationPage):
         # title no room.
         self.devices = _button("audio-speakers-symbolic", "Devices",
                                window.show_devices, ("flat", "circular"))
-        about.append(self.devices)
-        about.append(self.like)
+        for button in (self.devices, self.like):
+            button.set_size_request(44, 44)     # touch targets side by side
+            about.append(button)
         body.append(about)
 
         self.scale = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL,
