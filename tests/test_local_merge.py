@@ -1,5 +1,6 @@
 """Local songs in the server's answers (docs/local-music.md):
 nauta.local_merge's Overlay and nauta.local_online's cache. No GTK."""
+import threading
 from types import SimpleNamespace
 
 from nauta import local_library, local_merge, local_online, offline_sync
@@ -170,11 +171,29 @@ def local_music():
                            has_songs=lambda: bool(songs))
 
 
+def online_of(local, **kwargs):
+    """Online that reads the lists at once, not in a thread."""
+    return local_online.Online(local, start=lambda work: work(), **kwargs)
+
+
+class Later:
+    """A start() that keeps the reading until run()."""
+
+    def __init__(self):
+        self.work = []
+
+    def __call__(self, work):
+        self.work.append(work)
+
+    def run(self):
+        self.work.pop(0)()
+
+
 def test_the_servers_lists_are_read_once_and_kept(monkeypatch):
     monkeypatch.setattr(local_online, "PAGE", 2)
     api, now = Api(), [0]
     local = local_music()
-    online = local_online.Online(local, clock=lambda: now[0])
+    online = online_of(local, clock=lambda: now[0])
     page = online.answer(api, "album", "al-c")
     assert names(page["song"]) == ["One", "Two", "Two", "Bonus"]
     assert local.aliases and "tr-1" in local.aliases
@@ -192,12 +211,12 @@ def test_without_files_or_when_the_lists_fail_the_server_answers_alone():
     api = Api()
     empty = local_music()
     empty.has_songs = lambda: False
-    assert local_online.Online(empty).answer(api, "album", "al-c")["song"] == COAST
+    assert online_of(empty).answer(api, "album", "al-c")["song"] == COAST
     assert api.calls == []
 
-    def broken(api):
+    def broken(api, stopped):
         raise OSError("gone")
-    online = local_online.Online(local_music(), fetch=broken)
+    online = online_of(local_music(), fetch=broken)
     assert online.answer(api, "album", "al-c")["song"] == COAST
 
 
@@ -216,7 +235,7 @@ def test_a_server_sorting_otherwise_shows_no_album_twice():
 
 
 def test_a_failing_merge_leaves_the_servers_answer():
-    online = local_online.Online(local_music())
+    online = online_of(local_music())
     def album(server, album_id):
         raise KeyError("id")
     online.overlay = lambda api: SimpleNamespace(album=album)
@@ -225,7 +244,7 @@ def test_a_failing_merge_leaves_the_servers_answer():
 
 def test_a_page_after_the_lists_were_fetched_again_keeps_its_albums():
     api, now = Api(), [0]
-    online = local_online.Online(local_music(), clock=lambda: now[0])
+    online = online_of(local_music(), clock=lambda: now[0])
     first = online.answer(api, "albums", "alphabeticalByName", 2, 0)
     assert names(first) == ["Alpha", "Coast"]
     now[0] = local_online.KEEP + 1
@@ -253,7 +272,7 @@ def test_the_last_page_the_albums_view_reads_gets_the_local_albums(monkeypatch):
 
 def test_a_library_half_replaced_by_a_scan_is_merged_again():
     api, local = Api(), local_music()
-    online = local_online.Online(local)
+    online = online_of(local)
     first = online.overlay(api)
     # The scan has replaced the songs but not yet the artists.
     local.songs = dict(local.songs)
@@ -285,3 +304,152 @@ def test_a_file_on_a_compilation_is_still_added_to_its_album():
     assert "tr-b" in o.aliases
     page = o.album({"id": "al-c", "name": "Coast", "song": COAST[:1]})
     assert names(page["song"]) == ["One", "Bonus"]
+
+
+# --- the lists come in the background (#134) ---------------------------------------
+
+def test_no_page_waits_for_the_lists():
+    api, later, ready = Api(), Later(), []
+    online = local_online.Online(local_music(), ready=lambda: ready.append(1), start=later)
+    assert online.answer(api, "albums", "alphabeticalByName", 60, 0) == SERVER_ALBUMS
+    assert online.answer(api, "artists") == SERVER_ARTISTS
+    assert online.latest is None
+    # Started once, although two pages wanted them; nothing read so far.
+    assert len(later.work) == 1 and len(api.calls) == 2
+    later.run()
+    assert ready == [1] and online.latest is not None
+    assert "Delta" in names(online.answer(api, "albums", "alphabeticalByName", 60, 0))
+
+
+def test_a_slow_server_holds_no_page_in_real_threads():
+    gate, begun, ready = threading.Event(), threading.Event(), threading.Event()
+
+    def fetch(api, stopped):
+        begun.set()
+        assert gate.wait(10)
+        return SERVER_ALBUMS, SERVER_ARTISTS
+    online = local_online.Online(local_music(), ready=ready.set, fetch=fetch)
+    try:
+        assert names(online.answer(Api(), "artists")) == ["Ann", "Bo"]
+        assert begun.wait(10)
+        assert online.answer(Api(), "album", "al-c")["song"] == COAST
+    finally:
+        gate.set()
+    assert ready.wait(10)
+    assert names(online.answer(Api(), "artists")) == ["Ann", "Bo", "Zed"]
+
+
+def test_after_a_failure_the_lists_wait_a_minute():
+    api, now, tries, ready = Api(), [0], [], []
+
+    def fetch(api, stopped):
+        tries.append(now[0])
+        if len(tries) == 1:
+            raise OSError("timed out")
+        return SERVER_ALBUMS, SERVER_ARTISTS
+    online = online_of(local_music(), fetch=fetch, clock=lambda: now[0],
+                       ready=lambda: ready.append(1))
+    for second in (0, 1, local_online.BACK_OFF - 1):
+        now[0] = second
+        assert online.answer(api, "artists") == SERVER_ARTISTS
+    assert tries == [0] and not ready
+    now[0] = local_online.BACK_OFF
+    assert names(online.answer(api, "artists")) == ["Ann", "Bo", "Zed"]
+    assert tries == [0, local_online.BACK_OFF] and ready == [1]
+
+
+def test_old_lists_serve_until_the_new_ones_are_there():
+    api, now, later, ready = Api(), [0], Later(), []
+    online = local_online.Online(local_music(), clock=lambda: now[0], start=later,
+                                 ready=lambda: ready.append(1))
+    online.answer(api, "artists")
+    later.run()
+    now[0] = local_online.KEEP + 1
+    assert names(online.answer(api, "artists")) == ["Ann", "Bo", "Zed"]
+    assert len(later.work) == 1
+    later.run()
+    # The pages shown have their local songs already: nothing to tell.
+    assert ready == [1]
+
+
+def test_forget_reads_the_lists_again_and_tells():
+    api, tries, ready = Api(), [], []
+
+    def fetch(api, stopped):
+        tries.append(1)
+        return SERVER_ALBUMS, SERVER_ARTISTS
+    online = online_of(local_music(), fetch=fetch, ready=lambda: ready.append(1))
+    online.answer(api, "artists")
+    online.answer(api, "artists")
+    assert len(tries) == len(ready) == 1
+    online.forget()
+    assert names(online.answer(api, "artists")) == ["Ann", "Bo", "Zed"]
+    assert len(tries) == len(ready) == 2
+
+
+def test_forget_while_the_lists_are_read_or_wait_after_a_failure():
+    tries, ready = [], []
+
+    def fetch(api, stopped):
+        tries.append(1)
+        if len(tries) == 1:
+            online.forget()     # these lists may be older than the Refresh
+        if len(tries) == 3:
+            raise OSError("gone")
+        return SERVER_ALBUMS, SERVER_ARTISTS
+    online = online_of(local_music(), fetch=fetch, ready=lambda: ready.append(1))
+    online.answer(Api(), "artists")
+    assert len(tries) == 2 and ready == [1]
+    online.forget()
+    online.answer(Api(), "artists")      # fails
+    online.answer(Api(), "artists")      # waits
+    assert len(tries) == 3
+    online.forget()
+    online.answer(Api(), "artists")
+    assert len(tries) == 4 and ready == [1, 1]
+
+
+def test_offline_mode_and_sign_out_stop_the_reading(monkeypatch):
+    monkeypatch.setattr(local_online, "PAGE", 1)
+    quiet, ready = [False], []
+    api = Api()
+    real = api.albums
+
+    def albums(kind="newest", size=60, offset=0):
+        quiet[0] = offset == 1
+        return real(kind, size, offset)
+    api.albums = albums
+    online = online_of(local_music(), quiet=lambda: quiet[0], ready=lambda: ready.append(1))
+    online.answer(api, "artists")
+    # Offline Mode began during the second call: no third, and no list.
+    assert [c for c in api.calls if c[0] == "albums"] == [
+        ("albums", "alphabeticalByName", 1, 0), ("albums", "alphabeticalByName", 1, 1)]
+    assert online.latest is None and not ready
+    # Back online there is no minute to wait.
+    quiet[0], api.albums = False, real
+    online.answer(api, "artists")
+    assert ready == [1]
+    online.close()
+    online.forget()
+    calls = len(api.calls)
+    online.answer(api, "artists")
+    assert len(api.calls) == calls + 1 and ready == [1]
+
+
+def test_a_scan_is_merged_without_asking_the_server():
+    api, local = Api(), local_music()
+    online = online_of(local)
+    online.answer(api, "artists")
+    calls = len(api.calls)
+    local.songs, local.albums, local.artists = {}, {}, {}
+    overlay = online.overlay()
+    assert overlay is online.latest and not overlay.only_albums
+    assert len(api.calls) == calls
+
+
+def test_a_shown_list_merged_as_a_whole_equals_its_pages():
+    for kind in ("alphabeticalByName", "alphabeticalByArtist", "newest", "random"):
+        paged = overlay()
+        pages = [a for n in range(0, 4, 2)
+                 for a in paged.albums(SERVER_ALBUMS[n:n + 2], kind, 2, n)]
+        assert overlay().albums(SERVER_ALBUMS, kind, len(SERVER_ALBUMS) + 1, 0) == pages

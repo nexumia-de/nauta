@@ -39,6 +39,7 @@ python.install_sources(
   'nauta/local_merge.py',
   'nauta/local_music.py',
   'nauta/local_online.py',
+  'nauta/local_pages.py',
   'nauta/local_scan.py',
   'nauta/local_tags.py',
   'nauta/loudness.py',

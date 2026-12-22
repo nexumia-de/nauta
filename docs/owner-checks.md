@@ -344,8 +344,10 @@ On the phone, with the Flatpak from the first release with #116:
   too slow, the issue says to try `mutagen`).
 - [ ] Online with your server: albums only in `~/Music` appear in Albums
   (Name order) and Artists; an album the server has too shows once, its
-  songs carry the "On this phone" mark and play from the file. Note how long
-  the first Albums page takes with your library (the server's whole album
-  list is read once).
+  songs carry the "On this phone" mark and play from the file. The Albums
+  page shows at once and the local albums join it a little later (#134): note
+  how long that takes with your library.
+- [ ] While they join, scroll through Albums: the list does not jump. Main
+  menu → Refresh Library shows a file just copied into `~/Music`.
 
 Result into [local music](local-music.md).
