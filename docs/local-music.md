@@ -71,8 +71,9 @@ server follow (see [still to do](#still-to-do)).
   covers of the phone include local songs, so they show with the **On This
   Phone** toggle (the Downloaded toggle, renamed: tooltip "On This Phone",
   offline "On this phone only while offline") and while offline. A scan
-  that found other songs reloads the views that show the phone
-  (`MainPage.phone_changed`). The row mark says "Downloaded" for them too.
+  that found other songs reloads every loaded view, also the server's
+  (`MainPage.phone_changed`, [below](#in-the-servers-pages)). The row mark
+  says "On this phone" for them.
 - **Playing**: `Offline.uri()` gives the file's `file://` URI for a local
   song, `Offline.downloaded()` and `playable()` are true while the file is
   there, so it plays in Offline Mode and without any server. The player does
@@ -95,8 +96,9 @@ Online, the server's answers get the local songs (`local_merge.Overlay`,
 request):
 
 - **What the server has**: its whole album list (`getAlbumList2`
-  `alphabeticalByName`, 500 a call, Navidrome's limit[^nd-lists], at most
-  40 calls) and its artists, fetched once and kept 15 minutes. A local
+  `alphabeticalByName`, 500 a call, Navidrome's limit[^nd-lists], read
+  until an empty answer, since another server may answer fewer a call; at
+  most 40 calls) and its artists, fetched once and kept 15 minutes. A local
   album is the server's when the MusicBrainz album id (`musicBrainzId` of
   the server's album[^nd-lists]) or the normalised album artist and name are
   the same; a local artist when the normalised name is. The others are
@@ -118,7 +120,8 @@ request):
   server gets the local-only albums of the artist of the same name.
 - **Album page of the server**: its songs that are a file (the `Matcher`:
   recording id, else tags and duration) play from the file; the album's files
-  the server does not have (a bonus track) are added in track order, with
+  the server does not have (a bonus track; a file that is a song of another
+  server album, e.g. a compilation, still counts) are added in track order, with
   song count and length. Downloading the album leaves those files out
   (`offline_sync.Fresh` drops local songs): they are on the phone already
   and the server can't send them.

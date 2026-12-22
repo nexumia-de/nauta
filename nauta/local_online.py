@@ -11,7 +11,7 @@ from nauta.local_merge import Overlay
 log = logging.getLogger("nauta.local")
 
 # getAlbumList2 answers at most 500 albums a call (Navidrome
-# server/subsonic/album_lists.go); 40 pages: 20 000 albums.
+# server/subsonic/album_lists.go); at most 40 calls: 20 000 albums.
 PAGE, MAX_PAGES = 500, 40
 # Seconds the server's album and artist lists are kept.
 KEEP = 15 * 60
@@ -21,13 +21,16 @@ METHODS = ("albums", "artists", "artist", "album", "search", "starred",
 
 
 def catalogue(api):
-    """(albums, artists): every album and artist of the server."""
+    """(albums, artists): every album and artist of the server. Read until
+    an empty answer: a server may answer fewer than PAGE albums a call."""
     albums = []
-    for page in range(MAX_PAGES):
-        found = api.albums("alphabeticalByName", PAGE, page * PAGE)
-        albums += found
-        if len(found) < PAGE:
+    for _call in range(MAX_PAGES):
+        found = api.albums("alphabeticalByName", PAGE, len(albums))
+        if not found:
             break
+        albums += found
+    else:
+        log.warning("local: the server's album list was cut at %d", len(albums))
     return albums, api.artists()
 
 

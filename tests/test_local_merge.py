@@ -260,3 +260,28 @@ def test_a_library_half_replaced_by_a_scan_is_merged_again():
     assert online.overlay(api) is first
     local.albums, local.artists = dict(local.albums), dict(local.artists)
     assert online.overlay(api) is not first
+
+
+def test_a_server_answering_fewer_albums_a_call_is_read_to_the_end(monkeypatch):
+    # PAGE asked, but the server answers 2 a call: all 3 albums are read.
+    monkeypatch.setattr(local_online, "PAGE", 5)
+    api = Api()
+    real = api.albums
+    api.albums = lambda kind, size, offset: real(kind, min(size, 2), offset)
+    albums, _artists = local_online.catalogue(api)
+    assert names(albums) == ["Alpha", "Coast", "Echo"]
+    assert [c[3] for c in api.calls if c[0] == "albums"] == [0, 2, 3]
+
+
+def test_a_file_on_a_compilation_is_still_added_to_its_album():
+    songs, albums, artists, _ = local_library.build({
+        "/m/coast/1.flac": entry("One", "Coast", album_id="mb-coast"),
+        "/m/coast/9.flac": entry("Bonus", "Coast", track=9, album_id="mb-coast",
+                                 recording_id="rec-9")})
+    best = {"id": "tr-b", "title": "Bonus", "artist": "Ann", "album": "Best Of",
+            "track": 4, "duration": 100, "albumId": "al-best", "musicBrainzId": "rec-9"}
+    o = Overlay(songs, albums, artists, SERVER_ALBUMS, SERVER_ARTISTS)
+    o.playlist({"entry": [best]})
+    assert "tr-b" in o.aliases
+    page = o.album({"id": "al-c", "name": "Coast", "song": COAST[:1]})
+    assert names(page["song"]) == ["One", "Bonus"]

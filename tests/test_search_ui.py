@@ -187,19 +187,21 @@ def test_the_four_views_fit_the_header_switcher(window):
 
 
 def test_new_songs_on_the_phone_search_again(window, monkeypatch):
-    """A scan of the music folders (MainPage.phone_changed) searches the
-    phone again; the search view has the views' `phone` like the others."""
+    """A scan of the music folders (MainPage.phone_changed) searches
+    again, also on the server, whose answers get the phone's songs
+    (docs/local-music.md); the search view has the views' `phone` like
+    the others."""
     asked = []
     monkeypatch.setattr(window, "read",
                         lambda method, done, *a, **k: asked.append((method, a)))
     view = window.main.views["search"]
     view.search("harbour")
     assert not view.phone
-    window.main.phone_changed()          # reads the server: nothing to do
-    assert len(asked) == 1
-    monkeypatch.setattr(window.reader, "phone", lambda only_downloaded=False: True)
     window.main.phone_changed()
     assert [a for a in asked if a[0] == "search"] == [("search", ("harbour",))] * 2
+    monkeypatch.setattr(window.reader, "phone", lambda only_downloaded=False: True)
+    window.main.phone_changed()
+    assert [a for a in asked if a[0] == "search"] == [("search", ("harbour",))] * 3
 
 
 def test_sign_out_stops_listening_to_the_connection(window, monkeypatch):

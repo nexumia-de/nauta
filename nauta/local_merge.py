@@ -154,7 +154,9 @@ class Overlay:
         album_id = server.get("id", album_id)
         songs = list(server.get("song") or [])
         self.alias(songs)
-        matched = set(self.aliases.values())
+        # Only this album's songs count: a file that is a song of another
+        # server album (a compilation) is still missing here.
+        matched = {self.aliases[s["id"]] for s in songs if s["id"] in self.aliases}
         added = [{**s, MERGED: True} for s in self._extra
                  if self.album_ids.get(s.get("albumId")) == album_id
                  and s["id"] not in matched]
