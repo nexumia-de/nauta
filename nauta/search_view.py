@@ -6,6 +6,8 @@ from gi.repository import Adw, Gtk
 from phosh_toolkit.router import CONNECTING, OFFLINE
 
 from nauta import actions, text, widgets
+from nauta.local_merge import from_phone, has_merged
+from nauta.pages import keep_scroll
 
 # Songs shown before "Show All".
 TOP_SONGS = 5
@@ -58,6 +60,7 @@ class SearchView(Gtk.Box):
         self.append(self.stack)
         self._query = ""
         self._searches = 0
+        self._found = None      # the last answer
         self._offline = False
         self._find_row = None
         # Dropped by close() (MainPage.close, Sign Out).
@@ -135,6 +138,7 @@ class SearchView(Gtk.Box):
                 "Can't Search", str(error), lambda: self.search(query)), "error")
             self.stack.set_visible_child_name("error")
             return
+        self._found = found
         if not any(found.values()):
             self.stack.set_visible_child_name("empty")
             return
@@ -181,6 +185,24 @@ class SearchView(Gtk.Box):
         self._set_find_row()
         box.append(self._find_row)
         return box
+
+    def merge_local(self, overlay):
+        """The server's lists came after these results did: add the
+        local ones (`overlay`, nauta.local_merge)."""
+        shown = self.get_visible_child_name()
+        if not self.loaded or self.phone or shown in ("start", "error"):
+            return
+        if shown == "loading" or any(map(has_merged, self._found.values())):
+            self.load()
+            return
+        if any(map(from_phone, self._found.values())):
+            return
+        found = overlay.search(self._found, self._query)
+        if any(map(has_merged, found.values())):
+            results = self.stack.get_child_by_name("results")
+            place = results.get_vadjustment().get_value() if shown == "results" else 0
+            self._on_results(self._query, self._searches, found, None)
+            keep_scroll(self.stack.get_child_by_name("results"), place)
 
     def _songs(self, songs):
         """The first TOP_SONGS songs; Show All shows the rest in place.

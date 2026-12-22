@@ -76,7 +76,7 @@ class LocalMusic(GObject.Object):
 
     def rescan(self):
         """Scan the folders again in a worker thread (at start, when the
-        folders change, on pull to refresh); a request while a scan runs
+        folders change, on Refresh Library); a request while a scan runs
         makes another follow."""
         if self._closed:
             return

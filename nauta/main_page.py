@@ -57,6 +57,7 @@ class MainPage(Adw.NavigationPage):
         self.downloaded.set_visible(not self.serverless)
         header.pack_start(self.downloaded)
         menu = Gio.Menu()
+        menu.append("Refresh Library", "app.refresh")
         if not self.serverless:
             menu.append("Offline Mode", "app.offline-mode")
             menu.append("Find New Music", "app.find-music")
@@ -185,8 +186,20 @@ class MainPage(Adw.NavigationPage):
 
     def phone_changed(self):
         """The songs on the phone changed (a scan of the music folders
-        found others): the views read them again; the server's pages
-        show them too (docs/local-music.md)."""
+        found others): the views of the phone and the search read them
+        again; the server's pages get them by merge_local()."""
+        for view in self.views.values():
+            if view.loaded and (view.phone or view is self.views["search"]):
+                view.load()
+
+    def merge_local(self, overlay):
+        """The local songs in the server's pages changed
+        (nauta.local_pages): the lists take them in place."""
+        for name in ("albums", "artists"):
+            self.views[name].merge_local(overlay)
+
+    def refresh(self):
+        """Refresh Library: every view reads its source again."""
         for view in self.views.values():
             if view.loaded:
                 view.load()

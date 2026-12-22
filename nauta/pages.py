@@ -6,6 +6,8 @@ from gi.repository import Adw, Gtk, Pango
 
 from nauta import (actions, favourites, offline_button, playlist_edit, reorder,
                    text, widgets)
+from nauta.local_library import is_local
+from nauta.local_merge import has_merged
 from nauta.offline_store import ALBUM, PLAYLIST
 
 COVER = 200
@@ -90,6 +92,26 @@ class LoadingPage(Adw.NavigationPage):
         self.stack.add_named(self.build(result), "content")
         self.stack.set_visible_child_name("content")
 
+    def merge_local(self, overlay):
+        """The server's lists came after this page did: show it again
+        with the local songs (`overlay`, nauta.local_merge)."""
+        shown = self.stack.get_visible_child_name()
+        if self.window.reader.phone():
+            return
+        if shown == "loading":
+            self.reload()       # its answer may be without them
+        elif shown == "content":
+            result = self.merged(overlay)
+            if result is not None:
+                place = self.stack.get_child_by_name("content").get_vadjustment().get_value()
+                self.loaded(result, None)
+                keep_scroll(self.stack.get_child_by_name("content"), place)
+
+    def merged(self, overlay):
+        """What loaded() shows with the local songs, or None when they
+        change nothing here."""
+        return None
+
 
 def header(window, cover_id, title, subtitle_widget, details, songs,
            start=None, end=None, icon="folder-music-symbolic", note=None,
@@ -148,6 +170,12 @@ class AlbumPage(LoadingPage):
 
     def fetch(self):
         self.window.read("album", self.latest(self.loaded), self.album["id"])
+
+    def merged(self, overlay):
+        if is_local(self.album["id"]) or has_merged(self.album.get("song")):
+            return None
+        album = overlay.album(self.album)
+        return None if album is self.album else album
 
     def build(self, album):
         self.album = album
@@ -212,6 +240,10 @@ class PlaylistPage(LoadingPage):
         if error is not None:
             self._scroll = 0.0
         super().loaded(result, error)
+
+    def merged(self, overlay):
+        # The songs that are a file are noted; the list stays as it is.
+        overlay.playlist(self.playlist)
 
     def _drag_ended(self, moved):
         held, self._held = self._held, None

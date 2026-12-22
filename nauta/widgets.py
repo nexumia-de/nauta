@@ -5,6 +5,7 @@ from phosh_toolkit.widgets import (Ratio, error_page, loading_page,  # noqa: F40
                                    spinner)
 
 from nauta import offline_button, text
+from nauta.local_merge import MERGED
 
 CARD_WIDTH = 150    # two columns at 360 px
 
@@ -115,6 +116,28 @@ class AlbumGrid(Gtk.GridView):
         self.add_css_class("nauta-grid")
         self.connect("activate", lambda grid, pos: on_activate(
             store.get_item(pos).data))
+
+
+def update_store(store, wanted):
+    """Bring a list of entries to `wanted`: the same server items with
+    other local ones (MERGED) between them. Only those change, so a long
+    list keeps the place it is scrolled to."""
+    position = 0
+    for old, new in zip(_between([entry.data for entry in store]), _between(wanted)):
+        if old != new:
+            store.splice(position, len(old), [Entry(data) for data in new])
+        position += len(new) + 1
+
+
+def _between(items):
+    """The local items before each server item, and after the last."""
+    gaps = [[]]
+    for item in items:
+        if item.get(MERGED):
+            gaps[-1].append(item)
+        else:
+            gaps.append([])
+    return gaps
 
 
 def album_box(covers, albums, on_activate, subtitle=None):

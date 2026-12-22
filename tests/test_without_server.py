@@ -221,6 +221,16 @@ def test_an_empty_library_says_where_music_comes_from(start, folder):
     run_until(lambda: [a["name"] for a in albums(window)] == ["Zero"], 30)
 
 
+def test_refresh_library_scans_the_folders_and_asks_nobody(start, folder, requests):
+    chosen(folder, remote_url="http://127.0.0.1:9")
+    window = start()
+    run_until(lambda: [a["name"] for a in albums(window)] == ["Zero"], 30)
+    make(str(folder / "3.flac"), seconds=1, title="More", artist="Zed", album="One")
+    window.refresh()
+    run_until(lambda: {a["name"] for a in albums(window)} == {"One", "Zero"}, 30)
+    assert requests == []
+
+
 def test_a_running_scan_is_not_called_an_empty_library(start, folder, monkeypatch):
     import threading
 
