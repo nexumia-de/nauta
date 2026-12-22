@@ -46,6 +46,8 @@ class TogetherMessages:
         if group is None:
             self.wrong[device.user] = (count + 1, since)
             return self._error(device, "code", "No session with this code")
+        # One question per device: asking again replaces the first one.
+        self.requests = {r: v for r, v in self.requests.items() if v[1] != device.key}
         request = secrets.token_hex(8)
         self.requests[request] = (group, device.key)
         group.host.send({"type": "request", "request": request,

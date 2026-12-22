@@ -7,6 +7,8 @@ from gi.repository import Adw, GLib, Gtk
 from nauta.sync.follower import PLAYER, REMOTE
 
 TOGETHER = "together"
+# Microseconds after moving the volume slider in which it stays put.
+SETTLE = 1_000_000
 
 
 def _row(title, subtitle="", icon=None, activatable=False):
@@ -38,7 +40,14 @@ class DevicesDialog(Adw.Dialog):
         toolbar.set_content(self.page)
         self.set_child(toolbar)
         self._groups = []
+        self._shown = None      # what the page shows, without the volume
+        self._layout = None     # which groups it has
         self._volume = None
+        self._volume_handler = 0
+        self._moved = 0         # when the slider was moved last
+        self._own_volume = False    # the slider for this device is shown
+        self._list = None       # the Play On group and its rows
+        self._rows = []
         handler = self.link.connect("changed", lambda *_: self._refresh())
         self.connect("closed", lambda *_: self.link.disconnect(handler))
         self._refresh()
@@ -48,11 +57,34 @@ class DevicesDialog(Adw.Dialog):
         self._groups.append(group)
 
     def _refresh(self):
+        """Show what changed only: a new song on another device must not
+        take away the code being typed or the slider being dragged."""
+        link = self.link
+        shown = (link.configured, link.signed_in, link.problem, link.role,
+                 link.host, link.device_name,
+                 [(d.get("id"), d.get("name"), d.get("group"),
+                   (d.get("status") or {}).get("playing"),
+                   (d.get("status") or {}).get("title")) for d in link.devices],
+                 {k: v for k, v in (link.group or {}).items() if k != "state"},
+                 self._own_volume_shown())
+        if shown == self._shown:
+            self._show_volume()
+            return
+        self._shown = shown
+        kind = (link.group or {}).get("kind")
+        layout = (link.configured, link.signed_in, kind,
+                  link.role if kind != TOGETHER else None,
+                  self._own_volume_shown(), self._player_id())
+        if layout == self._layout and link.signed_in and kind != TOGETHER:
+            self._fill_devices()
+            self._show_volume()
+            return
+        self._layout = layout
         for group in self._groups:
             self.page.remove(group)
         self._groups = []
-        self._volume = None
-        link = self.link
+        self._volume = self._list = None
+        self._rows = []
         if not link.configured:
             group = Adw.PreferencesGroup(
                 description="Play on your other devices and listen together "
@@ -67,29 +99,40 @@ class DevicesDialog(Adw.Dialog):
                            "network-offline-symbolic"))
             self._add(group)
             return
-        kind = (link.group or {}).get("kind")
         if kind == TOGETHER:
             self._session()
             return
-        self._devices()
-        if link.role == REMOTE:
+        self._list = Adw.PreferencesGroup(title="Play On")
+        self._add(self._list)
+        self._fill_devices()
+        if link.role == REMOTE or self._own_volume_shown():
             self._volume_group()
-        else:
+        if link.role != REMOTE:
             self._together()
 
     # --- play on another device -----------------------------------------
 
-    def _devices(self):
-        link = self.link
-        group = Adw.PreferencesGroup(title="Play On")
+    def _player_id(self):
+        """The device that plays for the group, or None."""
+        return next((m.get("id") for m in (self.link.group or {}).get("members") or []
+                     if m.get("role") == PLAYER), None)
+
+    def _fill_devices(self):
+        link, group = self.link, self._list
+        for row in self._rows:
+            group.remove(row)
+        self._rows = []
+
+        def add(row):
+            group.add(row)
+            self._rows.append(row)
         playing_here = link.role != REMOTE
         this = _row(link.device_name, "This device", "phone-symbolic", activatable=True)
         if playing_here:
             this.add_suffix(Gtk.Image(icon_name="object-select-symbolic"))
         this.connect("activated", lambda *_: self._pick(link.device_id))
-        group.add(this)
-        player = next((m.get("id") for m in (link.group or {}).get("members") or []
-                       if m.get("role") == PLAYER), None)
+        add(this)
+        player = self._player_id()
         others = link.others()
         for device in others:
             status = device.get("status") or {}
@@ -104,11 +147,10 @@ class DevicesDialog(Adw.Dialog):
             if link.role == REMOTE and device.get("id") == player:
                 row.add_suffix(Gtk.Image(icon_name="object-select-symbolic"))
             row.connect("activated", lambda r, d=device["id"]: self._pick(d))
-            group.add(row)
-        if not others:
-            group.set_description("Open Jukebox on another device with the same "
-                                  "account to play there.")
-        self._add(group)
+            add(row)
+        group.set_description(None if others else
+                              "Open Jukebox on another device with the same "
+                              "account to play there.")
 
     def _pick(self, device_id):
         link, player = self.link, self.window.player
@@ -117,25 +159,52 @@ class DevicesDialog(Adw.Dialog):
         elif device_id == link.device_id:
             return
         elif player.song is not None:
-            link.transfer(device_id, self.follower.own_state())
+            state = self.follower.own_state()
+            if state["queue"]:      # else: only songs of this device
+                link.transfer(device_id, state)
         else:
             link.control(device_id)
 
+    def _own_volume_shown(self):
+        """A remote turned this device down: once it plays alone again,
+        only this slider turns it up."""
+        return self.link.role != REMOTE and (
+            self._own_volume or self.window.player.volume < 1)
+
+    def _volume_now(self):
+        if self.link.role != REMOTE:
+            return self.window.player.volume
+        player = self._player_id()
+        device = next((d for d in self.link.devices if d.get("id") == player), {})
+        return (device.get("status") or {}).get("volume", 1.0)
+
+    def _show_volume(self):
+        """The volume as the device says it, unless the slider moved just
+        now: the answers to a drag come late and would pull it back."""
+        if self._volume is not None and \
+                GLib.get_monotonic_time() - self._moved > SETTLE:
+            self._volume.handler_block(self._volume_handler)
+            self._volume.set_value(self._volume_now())
+            self._volume.handler_unblock(self._volume_handler)
+
+    def _on_volume(self, scale):
+        self._moved = GLib.get_monotonic_time()
+        if self.link.role == REMOTE:
+            self.link.set_volume(self._player_id(), scale.get_value())
+        else:
+            self.window.player.set_volume(scale.get_value())
+
     def _volume_group(self):
         link = self.link
-        player = next((m for m in (link.group or {}).get("members") or []
-                       if m.get("role") == PLAYER), None)
-        if player is None:
-            return
-        device = next((d for d in link.devices if d.get("id") == player.get("id")), {})
+        self._own_volume = link.role != REMOTE
+        name = link.player_name() if link.role == REMOTE else link.device_name
         group = Adw.PreferencesGroup(title=GLib.markup_escape_text(
-            f"Volume on {player.get('name') or 'the device'}"))
+            f"Volume on {name or 'the device'}"))
         scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 0.05)
-        scale.set_value((device.get("status") or {}).get("volume", 1.0))
+        scale.set_value(self._volume_now())
         scale.set_hexpand(True)
         scale.update_property([Gtk.AccessibleProperty.LABEL], ["Volume"])
-        scale.connect("value-changed",
-                      lambda s: link.set_volume(player["id"], s.get_value()))
+        self._volume_handler = scale.connect("value-changed", self._on_volume)
         row = Adw.PreferencesRow(activatable=False)
         box = Gtk.Box(spacing=12, margin_start=12, margin_end=12, margin_top=6,
                       margin_bottom=6)

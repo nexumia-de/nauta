@@ -63,6 +63,10 @@ class Player(GObject.Object):
         # (another device plays, or listening together): it turns the
         # controls into the group's commands.
         self.remote = None
+        # This device's own queue while it is a guest in a listening
+        # session, (songs, index, position): what is saved for the next
+        # start and comes back after leaving.
+        self.set_aside = None
 
     # --- state -------------------------------------------------------
 
@@ -106,6 +110,7 @@ class Player(GObject.Object):
     def play(self, songs, start=0, shuffle=False):
         if self.remote is not None and self.remote.handle("play", songs, start, shuffle):
             return
+        self.set_aside = None
         songs = list(songs)
         if not songs:
             return
@@ -214,9 +219,10 @@ class Player(GObject.Object):
     def clear_upcoming(self):
         """Remove every song after the current one; returns them (for
         Undo: play_next puts them back)."""
-        if self.remote is not None and self.remote.handle("clear_upcoming"):
-            return []
         removed = self.upcoming
+        if self.remote is not None:
+            self.remote.handle("clear_upcoming")
+            return removed if self.remote.may_edit else []
         if removed:
             kept = self.queue[:self.index + 1]
             if self._unshuffled is not None:
@@ -230,6 +236,8 @@ class Player(GObject.Object):
         """Shuffle the songs after the current one, or put the queue back
         in its order (songs added since then stay where they were put)."""
         if shuffle == self.shuffled:
+            return
+        if self.remote is not None and self.remote.handle("shuffle"):
             return
         self.shuffled = shuffle
         if shuffle:
@@ -248,6 +256,8 @@ class Player(GObject.Object):
         self.emit("queue-changed")
 
     def set_repeat(self, mode):
+        if self.remote is not None and self.remote.handle("repeat"):
+            return
         if mode in REPEAT_MODES and mode != self.repeat:
             self.repeat = mode
             self.emit("queue-changed")
@@ -328,11 +338,14 @@ class Player(GObject.Object):
 
     def stop(self):
         """Stop and keep the queue; play() or toggle() starts again."""
+        if self.remote is not None and self.remote.handle("stop"):
+            return
         self._release()
         self.emit("state-changed")
 
     def clear(self):
         self._release()
+        self.set_aside = None
         self.queue, self.index = [], -1
         self._unshuffled = None
         self.shuffled = False

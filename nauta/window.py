@@ -430,7 +430,8 @@ class Window(Adw.ApplicationWindow):
                                         "Playing music")
         elif not player.playing and self._inhibiting:
             self._release_inhibit()
-        if player.media is None and self._held and not self.get_visible():
+        if player.media is None and player.remote is None and self._held \
+                and not self.get_visible():
             # Hidden and nothing left to play: quit.
             self.quit_app()
 

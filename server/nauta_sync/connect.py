@@ -65,6 +65,9 @@ class ConnectMessages:
         if remote is None or remote is device or device.group is not None \
                 or remote.group is not None:
             return
+        if message.get("state") is None:
+            return self._error(remote, "only-there", f"{device.name} plays music "
+                               "that is only on that device")
         group = self._new(CONNECT, device, State.parse(message.get("state"), self.clock()))
         group.add(device, PLAYER)
         group.add(remote, REMOTE)

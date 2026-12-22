@@ -135,3 +135,38 @@ def test_api_key_names_the_user(navidrome_stand_in):
         navidrome.user_name(navidrome_stand_in.url, {"u": "robin"})
     with pytest.raises(navidrome.Unreachable):
         navidrome.user_name("http://127.0.0.1:9", {"apiKey": "key"}, timeout=2)
+
+
+def test_a_silent_device_is_gone(navidrome_stand_in):
+    """A phone that lost its network says no goodbye."""
+    service = Service(navidrome_stand_in.url, "127.0.0.1", 0)
+    service.idle = 0.3
+    service.start_in_thread()
+
+    async def run():
+        conn = await connect(service.port)
+        await say(conn, type="hello", device={"id": "phone-0003", "name": "Phone"},
+                  auth={"u": "robin", "t": "good", "s": "salt"})
+        await hear(conn, "welcome")
+        for _ in range(3):      # pings keep it
+            await asyncio.sleep(0.2)
+            await say(conn, type="ping", id=1, sent=0)
+        assert (await hear(conn, "pong"))["type"] == "pong"
+        assert [d.online for d in service.hub.devices.values()] == [True]
+        await asyncio.sleep(0.8)
+        assert [d.online for d in service.hub.devices.values()] == [False]
+    asyncio.run(run())
+
+
+def test_a_long_queue_with_long_titles_fits(service):
+    async def run():
+        conn = await connect(service.port)
+        await say(conn, type="hello", device={"id": "phone-0004", "name": "Phone"},
+                  auth={"u": "robin", "t": "good", "s": "salt"})
+        await hear(conn, "welcome")
+        await say(conn, type="start", state={"queue": [
+            {"id": "s" * 22, "title": "\u97f3" * 100, "album": "\u697d" * 60}] * 2000})
+        group = await hear(conn, "group")
+        assert len(group["group"]["state"]["queue"]) == 2000
+        await conn.close()
+    asyncio.run(run())

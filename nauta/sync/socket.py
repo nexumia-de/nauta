@@ -42,6 +42,9 @@ class Socket:
         if message is None:
             self.on_closed("Invalid address")
             return
+        # A redirect (a proxy's login page) would take the certificate,
+        # the cookies and the proxy login along to another host.
+        message.add_flags(Soup.MessageFlags.NO_REDIRECT)
         if http.certificate is not None:
             message.set_tls_client_certificate(http.certificate)
         key = origin(url)

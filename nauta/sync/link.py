@@ -70,7 +70,12 @@ class Link(Router):
         self.role = None
         self.host = False
         self.problem = ""
+        # The session token and the address it was issued at.
         self._token = None
+        self._token_url = ""
+        # In a group when the link was lost: ours again, or gone?
+        self._was_in_group = False
+        self._ping_timer = 0
         self._pings = 0
         self._ping_id = 0
         self._timer = 0
@@ -159,6 +164,8 @@ class Link(Router):
         self._stop()
         self.base_url = ""
         self.problem = ""
+        if not self.connection.signed_in:
+            self._token = None      # the next sign-in may be another user
         if not self._may_connect():
             self._set_state(OFFLINE)
             self.emit("changed")
@@ -173,6 +180,8 @@ class Link(Router):
             self._later()
 
     def _open(self, url):
+        if url != self._token_url:
+            self._token, self._token_url = None, url
         self.socket.connect(f"{url}/ws", self.http)
 
     def _stop(self):
@@ -183,9 +192,7 @@ class Link(Router):
         was = self.signed_in or self.group is not None
         self.signed_in = False
         self.devices = []
-        if self.group is not None:
-            self.group = self.role = None
-            self.emit("left", "offline", None)
+        self._lose_group()
         if was:
             self.emit("changed")
 
@@ -214,15 +221,19 @@ class Link(Router):
             self.problem = error
         elif lost:
             self.problem = "Connection lost"
-        # The group stays for a while on the service: it is ours again
-        # when we come back in time; until then nothing plays here as
-        # part of it.
-        if self.group is not None:
-            self.group = self.role = None
-            self.emit("left", "offline", None)
+        self._lose_group()
         self.emit("changed")
         self.base_url = ""
         self._later()
+
+    def _lose_group(self):
+        """The group stays for a while on the service: it is ours again
+        when we come back in time (_on_devices); until then nothing
+        plays here as part of it."""
+        if self.group is not None:
+            self.group = self.role = None
+            self._was_in_group = True
+            self.emit("left", "offline", None)
 
     # --- messages ------------------------------------------------------------
 
@@ -258,18 +269,21 @@ class Link(Router):
         self._retry = 0
         self.clock.reset()
         self._pings = 0
+        if self._ping_timer:        # of the connection before
+            GLib.source_remove(self._ping_timer)
         self._ping()
         self._status = None
         self.emit("changed")
 
     def _ping(self):
+        self._ping_timer = 0
         if not self.signed_in:
             return GLib.SOURCE_REMOVE
         self._ping_id += 1
         self._send(type="ping", id=self._ping_id, sent=self.clock.local())
         self._pings += 1
         delay = 500 if self._pings < FIRST_PINGS else PING_EVERY * 1000
-        GLib.timeout_add(delay, self._ping)
+        self._ping_timer = GLib.timeout_add(delay, self._ping)
         return GLib.SOURCE_REMOVE
 
     def _on_pong(self, message):
@@ -290,6 +304,13 @@ class Link(Router):
 
     def _on_devices(self, message):
         self.devices = [d for d in message.get("devices") or [] if isinstance(d, dict)]
+        if self._was_in_group:
+            # The first message after signing in again says whether the
+            # service kept our place.
+            self._was_in_group = False
+            if not any(d.get("group") for d in self.devices
+                       if d.get("id") == self.device_id):
+                self.emit("left", "lost", None)
         self.emit("changed")
 
     def _on_group(self, message):
@@ -357,6 +378,7 @@ class Link(Router):
         self._send(type="control", to=device_id)
 
     def adopt(self, device_id, state):
+        """Our state for the remote that asked; None: it can't have it."""
         self._send(type="adopt", state=state, **{"for": device_id})
 
     def command(self, action, **args):

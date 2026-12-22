@@ -9,8 +9,9 @@ import os
 import struct
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-# Largest message taken; bigger ones close the connection (1009).
-MAX_MESSAGE = 1 << 20
+# Largest message taken; bigger ones close the connection (1009). A
+# queue of MAX_QUEUE songs with long non-Latin titles fits.
+MAX_MESSAGE = 4 << 20
 CONTINUATION, TEXT, BINARY, CLOSE, PING, PONG = 0, 1, 2, 8, 9, 10
 
 

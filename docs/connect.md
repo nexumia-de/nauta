@@ -4,7 +4,7 @@ title: Play on another device and listen together
 description: The sync service (server/nauta_sync) and its protocol, how a device signs in, groups and their state, the clock and drift, the client's link, follower and Devices dialog, setting it up, running the container, and the demo devices.
 tags: [sync, connect, listen-together, websocket, playback, server]
 resource: ../nauta/sync/
-generated: { by: claude-code/2.1.337, at: 2026-12-07T12:00:00Z }
+generated: { by: claude-code/2.1.337, at: 2026-12-22T10:00:00Z }
 sources:
   - id: decision
     title: Decision record "Play on another device and listen together"
@@ -51,7 +51,7 @@ Its jobs, one per file:
 | File | Job |
 |---|---|
 | `service.py` | HTTP: `GET /health` (`{"status": "ok", "version"}`), `GET /ws` upgraded to a WebSocket, the sign-in ("hello") |
-| `websocket.py` | RFC 6455 framing: text frames, ping/pong, close; messages up to 1 MiB |
+| `websocket.py` | RFC 6455 framing: text frames, ping/pong, close; messages up to 4 MiB |
 | `navidrome.py` | who a device is: its credentials in a `POST` `getUsers` body to Navidrome |
 | `tokens.py` | session tokens for reconnects, 12 hours, in memory |
 | `hub.py` | devices per user, connections, group views, messages |
@@ -74,7 +74,9 @@ The first message must be `hello` within 15 seconds:
 service sends it to Navidrome's `getUsers`, which answers only with the
 signed-in user[^nd-users], so the user name is Navidrome's, not the
 device's claim. Then `welcome` with a `token`; a reconnect sends
-`"token"` instead of `auth`. Errors: `auth` (refused), `server`
+`"token"` instead of `auth`. The app drops the token at sign-out (the
+next user signs in with their own credentials) and never sends it to
+another address than the one that issued it. Errors: `auth` (refused), `server`
 (Navidrome not reachable), `hello`.
 
 ## Messages
@@ -83,7 +85,8 @@ Device → service: `ping {id, sent}`, `status {playing, title, volume}`,
 `rename {name}`, `transfer {to, state}`, `control {to}`,
 `adopt {for, state}`, `command {action, …}`, `volume {to, value}`,
 `start {state}`, `join {code}`, `answer {request, accept}`, `leave`,
-`end`, `unavailable {song}`.
+`end`, `unavailable {song}`. `adopt` with `state: null` says that the
+device plays music it can't share; the remote gets `error` `only-there`.
 
 Service → device: `welcome`, `pong {id, sent, server}`,
 `devices {devices}` (the user's online devices with their status and
@@ -95,7 +98,8 @@ group), `group {group, role, host}`, `left {reason, state}`,
 `left` reasons: `moved` (playback went to another device: stop),
 `alone` (the only one left: go on with `state`), `gone` (the player went
 away for good: a remote goes on paused), `left`, `ended`. The device
-itself uses `offline` when its link is lost.
+itself uses `offline` when its link is lost, and `lost` when it is back and the
+service has not kept its place: a guest gets the own queue back.
 
 ## The state
 
@@ -111,7 +115,11 @@ get `at = now + 0.4 s`.
 Queue entries keep only `id`, `title`, `artist`, `artistId`, `album`,
 `albumId`, `coverArt`, `duration`, `track`, `year`
 (`state.clean_songs`, used by the client too): no file paths, no URLs,
-no credentials. Up to 2000 songs.
+no credentials. Up to 2000 songs; from a longer queue the app sends the
+current song and what follows, then as much before it as fits. Songs
+that are only on this device (`local:` ids, [local music](local-music.md))
+are left out with a toast, since no other device can play them; a
+current song that is only here gives way to the next one.
 
 ## Groups
 
@@ -125,6 +133,10 @@ no credentials. Up to 2000 songs.
   `remove`, `move`, `clear_upcoming` and `replace` are the host's.
 - A device is in one group at most. A device that reconnects within 30
   seconds keeps its place; each drop gets its own 30 s.
+- A device that sends nothing for 60 seconds (`IDLE_TIMEOUT`; the app
+  pings every 15 s) counts as gone: a phone that loses its network says
+  no goodbye.
+- Asking to join again replaces the first question to the host.
 - A message the hub can't read (wrong types) gets `error` `message`;
   the connection stays. Positions must be finite numbers.
 
@@ -139,7 +151,8 @@ already playing the song when it joins a group keeps playing and is
 corrected; a device that loads the song waits, paused, for `at`, and
 seeks to the group's place once its stream is ready (a seek before that
 is lost, and a slow stream would play from the start until the next
-correction).
+correction). A command (another `at`) is followed at once, without the
+3 s pause.
 
 # The client
 
@@ -164,11 +177,25 @@ own host is not asked for: use header authentication.
 `remote` is set, takes `playing` and `position` from it while another
 device plays, and reports the end of a song with `remote.ended(index)`
 instead of moving on. `Player.set_volume()` sets the pipeline's own
-volume (the system volume stays the user's).
+volume (the system volume stays the user's). A device that a remote
+turned down keeps that volume when it plays alone again; the Devices
+dialog then has the slider for this device.
+
+Shuffle and repeat don't work in a group (a toast says so); repeat is
+back when the device plays alone. Clear Next Up offers Undo to whoever
+may clear. MPRIS Stop pauses the group. In a listening session a guest's
+own queue is `Player.set_aside`: `queue.json` keeps that one, not the
+session's, so it is there after a restart too.
+
+The handshake follows no redirect: a proxy's login page on another host
+would get the client certificate, the cookies and the proxy login.
 
 A device that can't play the current song (offline and not downloaded,
-or a stream error) stays quiet, says so with `unavailable`, and the
-member list shows "Can't play this song" until the song changes.
+or a stream error) stays quiet, says so once with `unavailable`, and the
+member list shows "Can't play this song" until the song changes. It
+tries again after a command and when the music server can be reached
+again. When no device of the group can play it, the group pauses and the
+remotes are told ("Legion Go can't play this song").
 
 # Setting it up
 
@@ -194,7 +221,8 @@ From the source tree: `PYTHONPATH=server python3 -m nauta_sync`; tests:
 The image is built by `.github/workflows/sync-service.yml`: on pull
 requests that touch `server/` it is built but not pushed; a tag
 `sync-v<version>` pushes `ghcr.io/nexumia-de/nauta-sync:<version>` for
-amd64 and arm64.
+amd64 and arm64. Both run `server/build-image.sh`; only the tag's job
+has a token that may write packages.
 
 # Demo
 

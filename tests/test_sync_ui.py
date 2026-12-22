@@ -4,6 +4,9 @@ thread with the demo's made-up devices, this window as "Robin's Phone"
 and a second device with its own link, follower and real GStreamer
 player. Needs a display."""
 import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -15,18 +18,22 @@ if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
 import gi  # noqa: E402
 
 gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw  # noqa: E402
 from phosh_toolkit import router  # noqa: E402
-from phosh_toolkit.http import origin  # noqa: E402
+from phosh_toolkit.http import Client, origin  # noqa: E402
 from phosh_toolkit.proxy import MediaProxy  # noqa: E402
 
-from nauta import connection, keyring, settings  # noqa: E402
+from nauta import connection, keyring, settings, sleep  # noqa: E402
 from nauta.demo import PASSWORD  # noqa: E402
 from nauta.demo_sync import DemoSync  # noqa: E402
 from nauta.player import Player  # noqa: E402
 from nauta.player_bar import where  # noqa: E402
+from nauta.resume import QueueMemory  # noqa: E402
 from nauta.sync.clock import Clock  # noqa: E402
-from nauta.sync.follower import Follower  # noqa: E402
+from nauta.sync.follower import MAX_QUEUE, Follower, shared  # noqa: E402
 from nauta.sync.link import Link  # noqa: E402
+from nauta.sync.socket import Socket  # noqa: E402
 from test_library_ui import ALBUM  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("quiet")
@@ -81,6 +88,7 @@ def window(app, demo, sync, tmp_path, monkeypatch):
     win = Window(app, conn, link=make_link(conn, sync, tmp_path, "Robin's Phone"))
     win.toasts_seen = []
     monkeypatch.setattr(win, "toast", win.toasts_seen.append)
+    win.follower.toast = win.toasts_seen.append
     win.present()
     run_until(lambda: win.link.signed_in, 10)
     yield win
@@ -94,6 +102,24 @@ def legion(demo, sync, tmp_path):
     device = Device(demo, sync, tmp_path, "Legion Go Real")
     yield device
     device.close()
+
+
+def pause(seconds):
+    """Let the main loop run for a while."""
+    until = time.monotonic() + seconds
+    run_until(lambda: time.monotonic() >= until, seconds + 5)
+
+
+def find_widget(widget, kind):
+    if isinstance(widget, kind):
+        return widget
+    child = widget.get_first_child()
+    while child is not None:
+        found = find_widget(child, kind)
+        if found is not None:
+            return found
+        child = child.get_next_sibling()
+    return None
 
 
 def play_album(window):
@@ -275,3 +301,246 @@ def test_a_slow_stream_starts_where_the_group_is(window, legion, demo, monkeypat
         return len(seen) >= 3
     run_until(heard, 20)
     assert seen[0] >= 9, seen
+
+
+# --- the review of #93 after the merge with v0.6.0 -----------------------
+
+LOCAL = {"id": "local:abc", "title": "Demo Tape", "path": "/home/robin/Music/demo.mp3"}
+
+
+def test_songs_only_on_this_device_are_not_shared():
+    songs = [{"id": "a"}, LOCAL, {"id": "b"}, {"id": "c"}]
+    assert shared(songs, 2) == ([{"id": "a"}, {"id": "b"}, {"id": "c"}], 1)
+    assert shared(songs, 1) == ([{"id": "a"}, {"id": "b"}, {"id": "c"}], 1)
+    assert shared([LOCAL], 0) == ([], -1)
+
+
+def test_a_queue_too_long_is_cut_around_the_song():
+    songs = [{"id": str(i)} for i in range(5000)]
+    queue, index = shared(songs, 3000)
+    assert len(queue) == MAX_QUEUE and queue[index]["id"] == "3000"
+    queue, index = shared(songs, 4999)
+    assert len(queue) == MAX_QUEUE and queue[index]["id"] == "4999"
+
+
+def test_a_handed_over_queue_leaves_local_songs_here(window, legion):
+    songs = play_album(window)
+    window.player.play_next([LOCAL])
+    window.link.transfer(device_id(window.link, "Legion Go Real"),
+                         window.follower.own_state())
+    run_until(lambda: legion.player.song is not None, 10)
+    assert [s["id"] for s in legion.player.queue] == [s["id"] for s in songs]
+    assert legion.player.song["id"] == songs[1]["id"]
+    assert "Songs that are only on this device can't be shared" in window.toasts_seen
+
+
+def test_another_user_signs_in_with_their_own_credentials(window):
+    assert window.link._token
+    window.connection.sign_out()
+    window.link.reconnect()
+    assert window.link._token is None
+
+
+def test_a_token_goes_only_to_the_service_that_gave_it(window):
+    link = window.link
+    link.socket.connect = lambda url, http: None
+    link._open(link.account.remote_url)
+    assert link._token
+    link._open("https://other.example.org")
+    assert link._token is None
+
+
+def test_signing_out_as_a_remote_leaves_no_queue(window, legion):
+    play_album(window)
+    window.link.transfer(device_id(window.link, "Legion Go Real"),
+                         window.follower.own_state())
+    run_until(lambda: window.link.role == "remote", 10)
+    window.player.clear()
+    window.connection.sign_out()
+    window.show_setup()
+    assert window.player.queue == [] and window.player.remote is None
+
+
+def test_the_handshake_follows_no_redirect(demo):
+    """A proxy's login page must not get the certificate or the login."""
+    hits = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            hits.append((self.path, self.headers.get("Authorization")))
+            self.send_response(302)
+            self.send_header("Location", f"http://localhost:{self.server.server_port}/login")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    http = Client("test")
+    http.proxy_auth = {origin(url): "Basic secret"}
+    closed = []
+    socket = Socket(lambda text: None, closed.append)
+    socket.connect(f"{url}/ws", http)
+    run_until(lambda: closed, 10)
+    server.shutdown()
+    assert hits == [("/ws", "Basic secret")]
+
+
+def test_shuffle_and_repeat_stay_with_the_group(window, legion):
+    songs = play_album(window)
+    window.link.transfer(device_id(window.link, "Legion Go Real"),
+                         window.follower.own_state())
+    run_until(lambda: window.link.role == "remote", 10)
+    window.player.set_shuffle(True)
+    window.player.cycle_repeat()
+    assert [s["id"] for s in window.player.queue] == [s["id"] for s in songs]
+    assert not window.player.shuffled and window.player.repeat == "off"
+    # Clear Next Up can still be undone.
+    upcoming = [s["id"] for s in window.player.upcoming]
+    removed = window.player.clear_upcoming()
+    run_until(lambda: not window.player.upcoming, 10)
+    window.player.play_next(removed)
+    run_until(lambda: [s["id"] for s in window.player.upcoming] == upcoming, 10)
+
+
+def test_shuffling_an_album_starts_with_any_song(window, legion, monkeypatch):
+    songs = play_album(window)
+    window.link.transfer(device_id(window.link, "Legion Go Real"),
+                         window.follower.own_state())
+    run_until(lambda: window.link.role == "remote", 10)
+    monkeypatch.setattr("nauta.sync.follower.random.shuffle", lambda s: s.reverse())
+    window.player.play(songs, shuffle=True)
+    run_until(lambda: window.player.song["id"] == songs[-1]["id"], 10)
+
+
+def test_adding_a_song_is_no_new_song(window):
+    """The sleep timer's "End of Song" and Now Playing wait for that."""
+    songs = play_album(window)
+    window.link.start(window.follower.own_state())
+    run_until(lambda: window.link.role == "player", 10)
+    window.sleep_timer.start(sleep.END_OF_SONG)
+    window.player.add([songs[0]])
+    run_until(lambda: len(window.player.queue) == len(songs) + 1, 10)
+    assert window.sleep_timer.active and window.player.playing
+
+
+def test_a_guests_own_queue_is_saved(window, legion):
+    songs = play_album(window)
+    window.link.start(window.follower.own_state())
+    run_until(lambda: window.link.group, 10)
+    legion.player.play([songs[0]])
+    asked = []
+    window.link.connect("request", lambda l, request, name, user: asked.append(request))
+    legion.link.join(window.link.group["code"])
+    run_until(lambda: asked, 10)
+    window.link.answer(asked[0], True)
+    run_until(lambda: legion.link.role == "player", 10)
+    memory = QueueMemory(legion.player)
+    memory.save()
+    saved = memory.store.load()
+    assert [s["id"] for s in saved.songs] == [songs[0]["id"]] and saved.index == 0
+    memory.close()
+    # Gone too long: the own queue is back at the next connection.
+    legion.link._on_closed("")
+    assert len(legion.player.queue) == len(songs)
+    legion.link._on_welcome({"token": "t", "user": "robin"})
+    legion.link._on_devices({"devices": [{"id": legion.link.device_id, "group": None}]})
+    assert [s["id"] for s in legion.player.queue] == [songs[0]["id"]]
+    assert legion.player.set_aside is None
+
+
+def test_a_song_that_cant_play_is_said_once(window, legion, monkeypatch):
+    songs = play_album(window)
+    monkeypatch.setattr(legion.player, "available", lambda song: song["id"] != songs[1]["id"])
+    said = []
+    monkeypatch.setattr(legion.link, "unavailable", lambda song, send=legion.link.unavailable:
+                        (said.append(song), send(song)))
+    window.link.transfer(device_id(window.link, "Legion Go Real"),
+                         window.follower.own_state())
+    run_until(lambda: "Legion Go Real can't play this song" in window.toasts_seen, 10)
+    assert not window.player.playing
+    pause(0.5)
+    assert said == [songs[1]["id"]]
+    window.player.next()
+    window.player.toggle()
+    run_until(lambda: legion.player.media is not None
+              and legion.player.media.get_playing(), 15)
+
+
+def test_a_failed_stream_is_reported(window, legion):
+    play_album(window)
+    window.link.transfer(device_id(window.link, "Legion Go Real"),
+                         window.follower.own_state())
+    run_until(lambda: legion.player.playing, 20)
+    song = legion.player.song["id"]
+    legion.player._release()
+    legion.player.emit("error", "Stream failed")
+    run_until(lambda: not window.player.playing, 10)
+    member = next(m for m in window.link.group["members"] if m["role"] == "player")
+    assert member["unavailable"] == song and legion.player.media is None
+
+
+def test_reconnecting_keeps_one_row_of_pings(window):
+    link = window.link
+    sent = []
+    link._send = lambda **message: sent.append(message)
+    for _ in range(4):
+        link._on_welcome({"token": "t", "user": "robin"})
+    sent.clear()
+    pause(0.8)
+    assert len(sent) <= 2, sent
+
+
+def test_typing_a_code_survives_news_from_other_devices(window):
+    from nauta.sync.devices import DevicesDialog
+    run_until(lambda: len(window.link.others()) >= 2, 10)
+    dialog = DevicesDialog(window)
+    entry = find_widget(dialog.page, Adw.EntryRow)
+    entry.set_text("ABC")
+    devices = [dict(d, status={"playing": True, "title": "New Song"})
+               for d in window.link.devices]
+    window.link._on_devices({"devices": devices})
+    assert find_widget(dialog.page, Adw.EntryRow) is entry and entry.get_text() == "ABC"
+    assert any(r.get_subtitle() == "Playing New Song" for r in dialog._rows)
+    dialog.force_close()
+
+
+def test_the_volume_slider_stays_while_it_moves(window, legion):
+    from nauta.sync.devices import DevicesDialog
+    play_album(window)
+    window.link.transfer(device_id(window.link, "Legion Go Real"),
+                         window.follower.own_state())
+    run_until(lambda: window.link.role == "remote" and legion.player.playing, 20)
+    dialog = DevicesDialog(window)
+    scale = dialog._volume
+    scale.set_value(0.6)
+    scale.set_value(0.4)
+    run_until(lambda: legion.player.volume == 0.4, 10)
+    pause(0.3)
+    assert dialog._volume is scale and scale.get_value() == pytest.approx(0.4)
+    dialog.force_close()
+
+    # Turned down by a remote and alone again: its own dialog turns it up.
+    window.link.transfer(window.link.device_id)
+    run_until(lambda: window.player.remote is None, 10)
+    window.player.set_volume(0.3)
+    dialog = DevicesDialog(window)
+    dialog._volume.set_value(1.0)
+    assert window.player.volume == 1.0
+    dialog.force_close()
+
+
+def test_a_hidden_window_in_a_group_stays(window, monkeypatch):
+    play_album(window)
+    window.link.start(window.follower.own_state())
+    run_until(lambda: window.link.group, 10)
+    quits = []
+    monkeypatch.setattr(window, "quit_app", lambda: quits.append(1))
+    window._held = True
+    window.set_visible(False)
+    window.player._release()
+    window.player.emit("state-changed")
+    window._held = False
+    assert not quits

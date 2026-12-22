@@ -16,6 +16,9 @@ from nauta_sync.websocket import Closed, Connection, accept_key
 log = logging.getLogger("nauta_sync")
 
 HELLO_TIMEOUT = 15
+# A device that says nothing for this long is gone (its network dropped
+# without a goodbye): the app pings every 15 seconds.
+IDLE_TIMEOUT = 60
 MAX_HEADER = 16 * 1024
 MAX_NAME = 100
 
@@ -28,6 +31,7 @@ class Service:
         self.port = port
         self.clock = clock
         self.check = check
+        self.idle = IDLE_TIMEOUT
         self.tokens = Tokens(clock)
         self.hub = Hub(clock, self._later)
         self.loop = None
@@ -132,7 +136,7 @@ class Service:
                 await asyncio.sleep(0.1)    # the error goes out first
                 return
             while True:
-                text = await connection.recv()
+                text = await asyncio.wait_for(connection.recv(), self.idle)
                 try:
                     message = json.loads(text)
                 except ValueError:

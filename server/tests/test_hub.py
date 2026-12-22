@@ -217,3 +217,54 @@ def test_ping_answers_with_the_server_time(hub):
     phone = Dev(hub, "robin", "phone-0001", "Phone")
     phone.say(type="ping", id=3, sent=5.5)
     assert phone.last("pong") == {"type": "pong", "id": 3, "sent": 5.5, "server": 1000.0}
+
+
+def test_a_song_nobody_can_play_pauses_the_group_once(hub):
+    phone = Dev(hub, "robin", "phone-0001", "Phone")
+    legion = Dev(hub, "robin", "legion-0001", "Legion Go")
+    phone.say(type="transfer", to="legion-0001", state={"queue": SONGS, "playing": True})
+    legion.say(type="unavailable", song="s0")
+    assert legion.last("group")["group"]["state"]["playing"] is False
+    assert phone.last("error")["message"] == "Legion Go can't play this song"
+    # Said again: no further message, or two devices that answer every
+    # group view would never stop.
+    count = len(legion.inbox)
+    legion.say(type="unavailable", song="s0")
+    assert len(legion.inbox) == count
+    # Play is another try.
+    phone.say(type="command", action="play")
+    assert not any(m["unavailable"] for m in legion.last("group")["group"]["members"])
+
+
+def test_a_song_one_of_two_can_play_goes_on(hub):
+    host = Dev(hub, "robin", "phone-0001", "Phone")
+    guest = Dev(hub, "sam", "sam-phone-01", "Sam's Phone")
+    host.say(type="start", state={"queue": SONGS, "playing": True})
+    guest.say(type="join", code=host.last("group")["group"]["code"])
+    host.say(type="answer", request=host.last("request")["request"], accept=True)
+    guest.say(type="unavailable", song="s0")
+    assert host.last("group")["group"]["state"]["playing"] is True
+
+
+def test_asking_to_join_again_replaces_the_question(hub):
+    host = Dev(hub, "robin", "phone-0001", "Phone")
+    guest = Dev(hub, "sam", "sam-phone-01", "Sam's Phone")
+    host.say(type="start", state={"queue": SONGS})
+    for _ in range(3):
+        guest.say(type="join", code=host.last("group")["group"]["code"])
+    assert len(hub.requests) == 1
+
+
+def test_music_only_on_that_device_gets_no_remote(hub):
+    phone = Dev(hub, "robin", "phone-0001", "Phone")
+    legion = Dev(hub, "robin", "legion-0001", "Legion Go")
+    phone.say(type="control", to="legion-0001")
+    legion.say(type="adopt", state=None, **{"for": "phone-0001"})
+    assert phone.last("error")["code"] == "only-there"
+    assert not hub.groups
+
+
+def test_a_number_too_big_is_a_malformed_message(hub):
+    phone = Dev(hub, "robin", "phone-0001", "Phone")
+    phone.say(type="status", volume=10 ** 400)
+    assert phone.last("error")["code"] == "message"

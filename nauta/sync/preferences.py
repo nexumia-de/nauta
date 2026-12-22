@@ -7,6 +7,8 @@ from phosh_toolkit import route
 from phosh_toolkit.connection_form import describe_error
 from phosh_toolkit.router import probe_addresses
 
+from nauta.offline_button import follow
+
 
 class DevicesPage(Adw.PreferencesPage):
     def __init__(self, window, toast):
@@ -58,8 +60,7 @@ class DevicesPage(Adw.PreferencesPage):
         actions.add(box)
         self.add(actions)
 
-        handler = self.link.connect("changed", lambda *_: self._refresh())
-        self.connect("destroy", lambda *_: self.link.disconnect(handler))
+        follow(self.link, self, DevicesPage._refresh)
         self._refresh()
 
     def _refresh(self):

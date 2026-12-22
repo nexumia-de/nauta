@@ -6,7 +6,7 @@ from `clock()` and runs things later through `later(seconds, fn)`."""
 import logging
 
 from nauta_sync.connect import ConnectMessages
-from nauta_sync.groups import PLAYER, TOGETHER, Group
+from nauta_sync.groups import PLAYER, REMOTE, TOGETHER, Group
 from nauta_sync.state import MAX_TEXT
 from nauta_sync.together import TogetherMessages
 
@@ -103,7 +103,8 @@ class Hub(ConnectMessages, TogetherMessages):
             return
         try:
             handler(device, message)
-        except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+        except (TypeError, ValueError, KeyError, IndexError, AttributeError,
+                OverflowError):
             # A malformed message: refused, the connection stays.
             log.warning("bad %s message from %s", kind, device.user, exc_info=True)
             self._error(device, "message", "The sync service couldn't read that")
@@ -149,7 +150,8 @@ class Hub(ConnectMessages, TogetherMessages):
             return self._error(device, "host-only", "Only the host can do that")
         index = group.state.index
         if group.state.apply(action, message, self.clock()):
-            if group.state.index != index:
+            if group.state.index != index or action in ("play", "replace"):
+                # Another song, or another try.
                 for member in group.members.values():
                     member.unavailable = ""
             self._send_group(group)
@@ -160,9 +162,19 @@ class Hub(ConnectMessages, TogetherMessages):
         if state is None or state.index < 0:
             return
         song = state.queue[state.index]["id"]
-        if message.get("song") == song:
-            group.members[device.key].unavailable = song
-            self._send_group(group)
+        member = group.members[device.key]
+        # Said once per song: every group view may make a device say it.
+        if message.get("song") != song or member.unavailable == song:
+            return
+        member.unavailable = song
+        if all(m.unavailable for m in group.players() if m.device.online):
+            # Nobody hears it: the group waits instead of running on.
+            state.apply("pause", {}, self.clock())
+            for remote in group.members.values():
+                if remote.role == REMOTE:
+                    self._error(remote.device, "unplayable",
+                                f"{device.name} can't play this song")
+        self._send_group(group)
 
     # --- groups ------------------------------------------------------------
 
