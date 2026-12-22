@@ -5,6 +5,7 @@ from phosh_toolkit.widgets import (Ratio, error_page, loading_page,  # noqa: F40
                                    spinner)
 
 from nauta import offline_button, text
+from nauta.local_merge import MERGED
 
 CARD_WIDTH = 150    # two columns at 360 px
 
@@ -117,6 +118,28 @@ class AlbumGrid(Gtk.GridView):
             store.get_item(pos).data))
 
 
+def update_store(store, wanted):
+    """Bring a list of entries to `wanted`: the same server items with
+    other local ones (MERGED) between them. Only those change, so a long
+    list keeps the place it is scrolled to."""
+    position = 0
+    for old, new in zip(_between([entry.data for entry in store]), _between(wanted)):
+        if old != new:
+            store.splice(position, len(old), [Entry(data) for data in new])
+        position += len(new) + 1
+
+
+def _between(items):
+    """The local items before each server item, and after the last."""
+    gaps = [[]]
+    for item in items:
+        if item.get(MERGED):
+            gaps[-1].append(item)
+        else:
+            gaps.append([])
+    return gaps
+
+
 def album_box(covers, albums, on_activate, subtitle=None):
     """A FlowBox of album cards for short lists (an artist's albums)."""
     flow = Gtk.FlowBox(homogeneous=True, max_children_per_line=12,
@@ -169,7 +192,9 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
     labels.append(subtitle)
     box.append(labels)
     if actions is not None:
-        downloaded = offline_button.mark(actions.window, song["id"])
+        # Without a server every song is on the phone: no mark.
+        downloaded = None if actions.window.connection.serverless else \
+            offline_button.mark(actions.window, song["id"])
         if downloaded is not None:
             box.append(downloaded)
     length = Gtk.Label(label=text.duration(song.get("duration")))
@@ -274,11 +299,19 @@ def artist_link(name, on_clicked=None):
     return button
 
 
-def section(title, child):
+def section(title, child, suffix=None):
+    """A titled block; `suffix` (a button) sits at the title's end."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     label = Gtk.Label(label=title, xalign=0, ellipsize=Pango.EllipsizeMode.END)
     label.add_css_class("title-4")
-    box.append(label)
+    if suffix is None:
+        box.append(label)
+    else:
+        label.set_hexpand(True)
+        head = Gtk.Box(spacing=6)
+        head.append(label)
+        head.append(suffix)
+        box.append(head)
     box.append(child)
     return box
 

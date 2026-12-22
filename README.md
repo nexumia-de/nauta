@@ -24,8 +24,12 @@ bottom while you browse.
   and a sleep timer that survives restarts, popular songs and similar
   artists, synced lyrics and volume normalisation. See
   [docs/library.md](docs/library.md).
+- **Your own files, with or without a server**: songs in the phone's
+  Music folder and folders you add join the library; without a server
+  account Nauta plays just those. See
+  [docs/local-music.md](docs/local-music.md).
 - **Find new music** (optional): search YouTube Music for songs,
-  albums or playlists and download single songs or whole albums into
+  albums or playlists and add single songs or whole albums to
   your library through your own
   [MeTube](https://github.com/alexta69/metube) server, set up to save
   audio into Navidrome's music folder. MeTube is reached like Navidrome

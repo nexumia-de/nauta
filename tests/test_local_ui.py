@@ -67,10 +67,11 @@ def test_the_phones_pages_show_local_music_and_it_plays(window, folder):
     run_until(lambda: window.player.position > 0.3, 15)
     assert window.player.media is not None
     # Without the toggle the server's albums are shown, the album only
-    # on the phone after them (newest first).
+    # on the phone after them (newest first), once the server's lists are
+    # there (read in the background, #134).
     window.main.downloaded.set_active(False)
     run_until(lambda: view.get_visible_child_name() == "content"
-              and len(view.store) > 1)
+              and len(view.store) > 1 and view.store[-1].data.get(MERGED), 15)
     albums = [e.data for e in view.store]
     assert albums[-1]["name"] == "Zero" and albums[-1].get(MERGED)
     assert not any(a.get(MERGED) for a in albums[:-1])
@@ -87,7 +88,10 @@ def test_a_servers_album_plays_its_files_and_shows_the_extra_ones(window, tmp_pa
     add_folder(window, folder)
     window.show_album({"id": LOW_TIDE, "name": "Low Tide"})
     page = visible(window)
-    run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
+    # The page may show the server's six songs first: its lists are read in
+    # the background, and the bonus track comes with them (#149).
+    run_until(lambda: len(page.album.get("song") or []) == 7, 15)
+    assert page.stack.get_visible_child_name() == "content"
     titles = [s["title"] for s in page.album["song"]]
     assert titles[0] == "Morning Swell" and titles[-1] == "Sea Glass (Demo)"
     assert len(titles) == 7

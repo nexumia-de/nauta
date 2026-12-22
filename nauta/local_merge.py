@@ -3,7 +3,7 @@ albums and artists the server has too, the local-only ones added to the
 server's album list, artists, artist and album pages and search, and the
 server's songs that are also a file (`aliases`, they play from the file).
 Pure functions. No GTK."""
-from nauta.local_library import Matcher, matches, norm
+from nauta.local_library import Matcher, is_local, matches, norm
 
 # Set on the local items added to a server answer: the albums view pages
 # through the server's albums without them.
@@ -11,6 +11,17 @@ MERGED = "merged"
 # The albums view stops paging here: its last page gets the local-only
 # albums that sort after it, as a short page would.
 MAX_ALBUMS = 2000
+
+
+def has_merged(items):
+    """Whether local items were added to this list already."""
+    return any(item.get(MERGED) for item in items or ())
+
+
+def from_phone(items):
+    """Whether this list is the phone's own answer (the server could not
+    be reached, nauta.reader): its local items are there already."""
+    return any(is_local(item["id"]) and not item.get(MERGED) for item in items or ())
 
 
 def album_keys(album):
@@ -158,7 +169,9 @@ class Overlay:
         album_id = server.get("id", album_id)
         songs = list(server.get("song") or [])
         self.alias(songs)
-        matched = set(self.aliases.values())
+        # Only this album's songs count: a file that is a song of another
+        # server album (a compilation) is still missing here.
+        matched = {self.aliases[s["id"]] for s in songs if s["id"] in self.aliases}
         added = [{**s, MERGED: True} for s in self._extra
                  if self.album_ids.get(s.get("albumId")) == album_id
                  and s["id"] not in matched]

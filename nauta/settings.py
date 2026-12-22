@@ -68,6 +68,9 @@ class Account:
     # as the file chooser gave them, and the switch of ~/Music.
     music_folders: list = field(default_factory=list)
     music_default_on: bool = True
+    # Used as a player for the music folders, without a server account
+    # (docs/local-music.md#without-a-server); signing in ends it.
+    without_server: bool = False
     # Smart downloads (docs/smart-downloads.md): off by default (owner,
     # nexumia-de/nauta#53), how many songs they keep, and whether they
     # make room for the user's own downloads.
@@ -101,6 +104,24 @@ class DownloadServer:
         return bool(self.remote_url or self.local_url)
 
 
+@dataclass
+class SyncServer:
+    """The sync service for playing on other devices and listening
+    together (docs/connect.md): its addresses, and this device's id and
+    name. It is reached with the music server's client certificate,
+    proxy login and home networks."""
+    remote_url: str = ""
+    local_url: str = ""
+    # Random, made at the first start; the name the user gives the device
+    # ("" is the host name).
+    device_id: str = ""
+    device_name: str = ""
+
+    @property
+    def configured(self):
+        return bool(self.remote_url or self.local_url)
+
+
 def config_dir():
     return app_dir("config", "nauta")
 
@@ -128,6 +149,11 @@ class DownloadStore(JsonStore):
     def __init__(self, path=None):
         super().__init__(path or config_dir() / "downloads.json", DownloadServer,
                          VERSION)
+
+
+class SyncStore(JsonStore):
+    def __init__(self, path=None):
+        super().__init__(path or config_dir() / "sync.json", SyncServer, VERSION)
 
 
 class Store(JsonStore):

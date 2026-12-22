@@ -5,7 +5,7 @@ waiting for space, the sizes and removing everything."""
 import threading
 import time
 
-from phosh_toolkit import download_storage
+from phosh_toolkit.download_budget import Budget
 from phosh_toolkit.download_queue import FAILED, PAUSED
 
 from conftest import run_until
@@ -299,15 +299,15 @@ def test_a_song_that_measured_the_room_before_a_removal_tries_again(
     manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
     run_until(finished(manager, ALBUM, ALBUM_ID), 30)
     measured, go = [], threading.Event()
-    real = download_storage.missing
+    real = Budget.claim
 
-    def missing(*args):
+    def claim(*args):   # held after measuring, without the engine's locks
         short = real(*args)
         if short and not go.is_set():
             measured.append(short)
             go.wait(10)
         return short
-    monkeypatch.setattr(download_storage, "missing", missing)
+    monkeypatch.setattr(Budget, "claim", claim)
     manager.download(PLAYLIST, evening, fetch(conn, PLAYLIST, evening))
     run_until(lambda: len(measured) == offline.WORKERS, 30)
 
@@ -325,16 +325,16 @@ def test_a_song_that_measured_early_and_still_does_not_fit_tries_once_more(
     manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
     run_until(finished(manager, ALBUM, ALBUM_ID), 30)
     short, go = [], threading.Event()
-    real = download_storage.missing
+    real = Budget.claim
 
-    def missing(*args):
+    def claim(*args):   # held after measuring, without the engine's locks
         result = real(*args)
-        if result and threading.current_thread().name.startswith("download"):
+        if result:
             short.append(result)
             if not go.is_set():
                 go.wait(10)
         return result
-    monkeypatch.setattr(download_storage, "missing", missing)
+    monkeypatch.setattr(Budget, "claim", claim)
     manager.download(PLAYLIST, evening, fetch(conn, PLAYLIST, evening))
     run_until(lambda: len(short) == offline.WORKERS, 30)
 

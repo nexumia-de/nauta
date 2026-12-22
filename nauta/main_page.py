@@ -1,4 +1,4 @@
-"""The main page: Albums, Artists and Playlists in a view stack, with the
+"""The main page: Albums, Artists, Playlists and Search in a view stack, with the
 view switcher in the header on wide windows and at the bottom on phones,
 the Downloaded toggle and the offline banner (docs/offline.md)."""
 from gi.repository import Adw, Gio, GLib, Gtk
@@ -7,13 +7,18 @@ from phosh_toolkit.router import CONNECTING, OFFLINE
 
 from nauta import NAME, offline_button
 from nauta.library import SORTS, AlbumsView, ArtistsView, PlaylistsView
+from nauta.search_view import SearchView
 
 VIEWS = (("albums", "Albums", "media-optical-cd-audio-symbolic"),
          ("artists", "Artists", "system-users-symbolic"),
-         ("playlists", "Playlists", "view-list-bullet-symbolic"))
+         ("playlists", "Playlists", "view-list-bullet-symbolic"),
+         # In the bottom bar on phones, within the thumb's reach (issue #70).
+         ("search", "Search", "system-search-symbolic"))
 
 
 def route_label(conn):
+    if conn.serverless:
+        return ""
     return {route.LOCAL: "Home network", route.REMOTE: "Remote",
             CONNECTING: "Connecting…", OFFLINE: "Offline"}.get(conn.state, "")
 
@@ -23,35 +28,40 @@ class MainPage(Adw.NavigationPage):
     def __init__(self, window):
         super().__init__(title=window.app_name, tag="main")
         self.window = window
+        # Only the music folders: nothing here speaks of a server.
+        self.serverless = window.connection.serverless
         # (object, handler id) of every handler, dropped by close().
         self._links = []
         self.stack = Adw.ViewStack(vexpand=True)
         self.views = {}
         for name, title, icon, cls in zip(
                 [v[0] for v in VIEWS], [v[1] for v in VIEWS],
-                [v[2] for v in VIEWS], (AlbumsView, ArtistsView, PlaylistsView)):
+                [v[2] for v in VIEWS], (AlbumsView, ArtistsView, PlaylistsView, SearchView)):
             view = cls(window)
             self.views[name] = view
-            self.stack.add_titled_with_icon(view, name, title, icon)
+            page = self.stack.add_titled_with_icon(view, name, title, icon)
+            # A song only on the phone can't be liked or put into a playlist
+            # yet (#131, #138): the view would stay empty.
+            page.set_visible(not (self.serverless and name == "playlists"))
         self._listen(self.stack, "notify::visible-child", self._on_view)
+        self._listen(self.stack, "notify::visible-child", self._on_chosen)
 
         header = Adw.HeaderBar()
         self.switcher = Adw.ViewSwitcher(stack=self.stack,
                                          policy=Adw.ViewSwitcherPolicy.WIDE)
         self.title = Adw.WindowTitle(title=window.app_name)
         header.set_title_widget(self.title)
-        search = Gtk.Button(icon_name="system-search-symbolic",
-                            tooltip_text="Search")
-        search.update_property([Gtk.AccessibleProperty.LABEL], ["Search"])
-        search.set_action_name("app.search")
-        header.pack_start(search)
         # Only what is on the phone; always on while offline.
         self.downloaded = offline_button.filter_toggle()
         self._listen(self.downloaded, "toggled", self._on_downloaded)
+        self.downloaded.set_visible(not self.serverless)
         header.pack_start(self.downloaded)
         menu = Gio.Menu()
-        menu.append("Offline Mode", "app.offline-mode")
-        menu.append("Find New Music", "app.find-music")
+        menu.append("Refresh Library", "app.refresh")
+        if not self.serverless:
+            menu.append("Offline Mode", "app.offline-mode")
+            menu.append("Find New Music", "app.find-music")
+            menu.append("Devices and Listening Together", "app.devices")
         menu.append("Preferences", "app.preferences")
         menu.append("Report a Problem…", "app.report-problem")
         menu.append(f"About {NAME}", "app.about")
@@ -113,6 +123,7 @@ class MainPage(Adw.NavigationPage):
         for obj, handler in self._links:
             obj.disconnect(handler)
         self._links = []
+        self.views["search"].close()
 
     @property
     def only_downloaded(self):
@@ -146,7 +157,22 @@ class MainPage(Adw.NavigationPage):
 
     def show_view(self, index):
         if 0 <= index < len(VIEWS):
-            self.stack.set_visible_child_name(VIEWS[index][0])
+            view = self.views[VIEWS[index][0]]
+            if self.stack.get_page(view).get_visible():
+                self.stack.set_visible_child(view)
+
+    def show_search(self):
+        """The Search view with its entry focused (Ctrl+F)."""
+        self.stack.set_visible_child_name("search")
+        self.views["search"].entry.grab_focus()
+
+    def _on_chosen(self, *_):
+        # Typing is the Search view's only purpose; back to results already
+        # found, the on-screen keyboard would cover them (Ctrl+F still
+        # focuses the entry).
+        view = self.views["search"]
+        if self.stack.get_visible_child() is view and not view.entry.get_text():
+            view.entry.grab_focus()
 
     def _on_view(self, *_):
         view = self.stack.get_visible_child()
@@ -160,11 +186,29 @@ class MainPage(Adw.NavigationPage):
 
     def phone_changed(self):
         """The songs on the phone changed (a scan of the music folders
-        found others): the views read them again; the server's pages
-        show them too (docs/local-music.md)."""
+        found others): the views of the phone and the search read them
+        again; the server's pages get them by merge_local()."""
+        for view in self.views.values():
+            if view.loaded and (view.phone or view is self.views["search"]):
+                view.load()
+
+    def merge_local(self, overlay):
+        """The local songs in the server's pages changed
+        (nauta.local_pages): the lists take them in place."""
+        for name in ("albums", "artists"):
+            self.views[name].merge_local(overlay)
+
+    def refresh(self):
+        """Refresh Library: every view reads its source again."""
         for view in self.views.values():
             if view.loaded:
                 view.load()
+
+    def phone_scanned(self):
+        """A scan of the music folders is over, or one began for another
+        folder. Without a server and without songs, the views say which."""
+        if self.serverless and not self.window.local.has_songs():
+            self.phone_changed()
 
     def playlists_changed(self):
         """Load the playlists again (one was made, changed or deleted)."""
@@ -199,6 +243,8 @@ class MainPage(Adw.NavigationPage):
                     view.load()
 
     def _banner(self, conn):
+        if self.serverless:
+            return
         manager = self.window.offline
         self.folder_banner.set_revealed(
             manager is not None and manager.folder_problem() is not None)

@@ -89,7 +89,8 @@ is not sent while the route is offline.
   Now Playing.
 - **Now Playing**: cover, title, artist and album with the like star,
   position slider with elapsed and remaining time, shuffle / previous /
-  play / next / repeat, and **Next Up** (`queue_view.py`): the songs
+  play / next / repeat, where the music plays and the Devices button
+  ([devices](connect.md)), and **Next Up** (`queue_view.py`): the songs
   after the current one with their drag handle and menu (remove, move;
   [reordering](library.md#reordering-reorderpy)) and the swipe that
   removes, and "Clear", whose toast "Cleared Next Up"

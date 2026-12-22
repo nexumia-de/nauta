@@ -119,13 +119,18 @@ class SongActions:
         # playlist entries wait on the phone (docs/local-music.md#hand-over);
         # no radio. A menu item has no tooltip to say why, so it is left out.
         local = is_local(song["id"])
-        liked = window.favourites.liked(song)
-        mine.append("Remove from Liked Songs" if liked else "Add to Liked Songs",
-                    "item.like")
-        actions["like"] = lambda: self.toggle_like(favourites.SONG, song)
-        mine.append("Add to Playlist…", "item.add-to-playlist")
-        actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(
-            window, [song])
+        # Its album and artist are pages of the phone. (Next to a server's
+        # library they are still left out.) Without a server there are no
+        # likes or playlists.
+        pages = not local or window.connection.serverless
+        if not window.connection.serverless:
+            liked = window.favourites.liked(song)
+            mine.append("Remove from Liked Songs" if liked else "Add to Liked Songs",
+                        "item.like")
+            actions["like"] = lambda: self.toggle_like(favourites.SONG, song)
+            mine.append("Add to Playlist…", "item.add-to-playlist")
+            actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(
+                window, [song])
         for n, (label, callback) in enumerate(self.extras):
             mine.append(label, f"item.extra-{n}")
             actions[f"extra-{n}"] = lambda cb=callback: cb(index)
@@ -136,11 +141,11 @@ class SongActions:
             go.append("Song Radio", "item.radio")
             actions["radio"] = lambda: start_radio(window, song["id"], song)
             needs_server = ["radio"]
-        if song.get("albumId") and song["albumId"] != self.album_id and not local:
+        if song.get("albumId") and song["albumId"] != self.album_id and pages:
             go.append("Go to Album", "item.album")
             actions["album"] = lambda: window.show_album(
                 {"id": song["albumId"], "name": song.get("album")})
-        if song.get("artistId") and song["artistId"] != self.artist_id and not local:
+        if song.get("artistId") and song["artistId"] != self.artist_id and pages:
             go.append("Go to Artist", "item.artist")
             actions["artist"] = lambda: window.show_artist(
                 {"id": song["artistId"], "name": song.get("artist")})
@@ -171,7 +176,7 @@ def collection_menu(window, songs, kind=None, item=None, extras=()):
     # start no radio (docs/local-music.md).
     local = any(is_local(s["id"]) for s in songs) or (
         item is not None and is_local(item.get("id")))
-    if songs:
+    if songs and not window.connection.serverless:
         mine.append("Add to Playlist…", "item.add-to-playlist")
         actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(window, songs)
     if item is not None and kind == favourites.ALBUM and not local:
@@ -182,7 +187,7 @@ def collection_menu(window, songs, kind=None, item=None, extras=()):
         actions[f"extra-{n}"] = callback
     menu.append_section(None, mine)
     if item is not None and kind == favourites.ALBUM and item.get("artistId") \
-            and not local:
+            and (not local or window.connection.serverless):
         go = Gio.Menu()
         go.append("Go to Artist", "item.artist")
         actions["artist"] = lambda: window.show_artist(
@@ -233,4 +238,5 @@ def like_button(window, kind, item):
         button.set_sensitive(False)
         button.set_tooltip_text("Only on this phone, can't be liked yet")
         button.update_property([Gtk.AccessibleProperty.LABEL], ["Like"])
+    button.set_visible(not window.connection.serverless)
     return button

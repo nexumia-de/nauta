@@ -21,7 +21,8 @@ class LikedPage(LoadingPage):
         self.downloaded = offline_button.filter_toggle()
         self.downloaded.connect("toggled", self._on_downloaded)
         self.header_bar.pack_end(self.downloaded)
-        self.connect("hidden", self._on_hidden)
+        # "hidden" comes while the page is still in the view.
+        self.connect("notify::parent", self._on_parent)
         self.connect("shown", self._on_shown)
         self._stale = False
         self._on_state()
@@ -50,7 +51,19 @@ class LikedPage(LoadingPage):
         if self.window.reader.phone(self.only_downloaded):
             self.window.read("starred", self.latest(self.loaded), only_downloaded=True)
         else:
-            self.window.favourites.load(self.latest(self.loaded))
+            self.window.favourites.load(self.latest(self._from_server))
+
+    def _from_server(self, found, error):
+        """Favourites asks the server itself, not nauta.local_online: note
+        here which of the songs are files, so they play from them."""
+        online = self.window.local_online
+        if error is None and online is not None and online.latest is not None:
+            online.latest.starred(found)
+        self.loaded(found, error)
+
+    def merged(self, overlay):
+        # The songs that are a file are noted; the list stays as it is.
+        overlay.starred({"song": self.songs})
 
     def build(self, found):
         window = self.window
@@ -113,7 +126,7 @@ class LikedPage(LoadingPage):
         if self._stale:
             self.reload()
 
-    def _on_hidden(self, *_):
+    def _on_parent(self, *_):
         if self.get_parent() is None and self._handler:
             self.window.favourites.disconnect(self._handler)
             self.window.connection.disconnect(self._route)

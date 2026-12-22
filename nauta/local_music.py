@@ -1,7 +1,7 @@
 """Songs from folders on the phone (docs/local-music.md): the music
 folders, the index of their files, the scan in a worker thread and what
 the pages read. Signal "changed" when a scan finished with another
-result."""
+result, "scanned" when the last scan asked for is done."""
 import logging
 import threading
 from pathlib import Path
@@ -18,7 +18,8 @@ class LocalMusic(GObject.Object):
     """`account` holds `music_folders` and `music_default_on`; `skip()`
     gives the paths that are no local songs (Nauta's own downloads);
     `read` reads one file's tags."""
-    __gsignals__ = {"changed": (GObject.SignalFlags.RUN_FIRST, None, ())}
+    __gsignals__ = {"changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
+                    "scanned": (GObject.SignalFlags.RUN_FIRST, None, ())}
 
     def __init__(self, account, skip=lambda: frozenset(), read=None,
                  root=None):
@@ -75,7 +76,7 @@ class LocalMusic(GObject.Object):
 
     def rescan(self):
         """Scan the folders again in a worker thread (at start, when the
-        folders change, on pull to refresh); a request while a scan runs
+        folders change, on Refresh Library); a request while a scan runs
         makes another follow."""
         if self._closed:
             return
@@ -100,9 +101,9 @@ class LocalMusic(GObject.Object):
 
     def _scanned(self, index):
         self.scanning = False
-        if self._closed or index is None:
+        if self._closed:
             return GLib.SOURCE_REMOVE
-        if index != self._index:
+        if index is not None and index != self._index:
             self._index = index
             local_scan.save(self._index_file, index)
             old = self.songs
@@ -116,4 +117,6 @@ class LocalMusic(GObject.Object):
         if self._again:
             self._again = False
             self.rescan()
+        else:
+            self.emit("scanned")
         return GLib.SOURCE_REMOVE

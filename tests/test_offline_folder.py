@@ -3,6 +3,7 @@ names, the default unchanged, a folder that goes away, removal that
 touches only the app's own files, Move Downloads in both directions."""
 import json
 import os
+import time
 
 import pytest
 from phosh_toolkit import router
@@ -195,6 +196,30 @@ def test_an_album_goes_to_the_folder_under_readable_names(manager, conn, card, d
     index = json.loads((manager.root / "offline.json").read_text())
     assert index["songs"][songs[0]["id"]]["path"] == \
         "Harbour Lights/Low Tide/01 Morning Swell.flac"
+
+
+def test_counting_the_folder_does_not_block_a_song_that_finishes(
+        conn, card, monkeypatch):
+    # Folder._used asks the engine for its jobs while a worker measures
+    # the room. With toolkit v0.15.0 that worker and one that finished a
+    # song waited for each other's lock for ever, and the window with them.
+    count = offline.Offline._used
+
+    def slow(self):
+        time.sleep(0.2)     # a large folder: the other song ends meanwhile
+        return count(self)
+    monkeypatch.setattr(offline.Offline, "_used", slow)
+    conn.account.download_folder = str(card)
+    manager = offline.Offline(conn)
+    manager.download(ALBUM, ALBUM_ID, fetch(conn))
+    # Look at the files only, without the main loop and before close():
+    # both would wait for the engine's lock as well.
+    until = time.monotonic() + 15
+    while len(list(card.rglob("*.flac"))) < 6:
+        assert time.monotonic() < until, "the downloads are stuck"
+        time.sleep(0.05)
+    run_until(finished(manager), 30)
+    manager.close()
 
 
 def test_removing_deletes_only_the_apps_files_and_its_empty_folders(

@@ -1,5 +1,7 @@
+import atexit
 import logging
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -15,6 +17,13 @@ from nauta import (APP_ID, NAME, NIGHTLY, REPO, REPO_URL, SUPPORT_URL,  # noqa: 
 log = logging.getLogger("nauta")
 
 
+def demo_folder():
+    """A new folder for the demo's data, removed when the app quits."""
+    folder = tempfile.mkdtemp(prefix="nauta-demo-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return Path(folder)
+
+
 def demo_connection():
     """NAUTA_DEMO=<dir>: signed in to the recorded demo library served by
     nauta.demo, with nothing stored on disk or in the keyring (store
@@ -23,7 +32,7 @@ def demo_connection():
     from nauta import connection, keyring, settings
     from nauta.demo import PASSWORD, DemoServer
     server = DemoServer(os.environ["NAUTA_DEMO"]).start()
-    store = settings.Store(Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "account.json")
+    store = settings.Store(demo_folder() / "account.json")
     account = store.load()
     account.remote_url = server.url
     account.user_name = server.library["user"]
@@ -35,7 +44,7 @@ def demo_connection():
     account.music_default_on = False
     try:
         from nauta.demo_local import make_folder
-        music = make_folder(Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "Music",
+        music = make_folder(demo_folder() / "Music",
                             Path(os.environ["NAUTA_DEMO"]) / "local.json")
         account.music_folders = [str(music)]
     except Exception:
@@ -44,7 +53,7 @@ def demo_connection():
     keyring.store(keyring.PASSWORD, PASSWORD)
     conn = connection.Connection(store, watch=False)
     conn.demo_server = server
-    conn.offline_root = Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "offline"
+    conn.offline_root = demo_folder() / "offline"
     return conn
 
 
@@ -56,7 +65,7 @@ def demo_downloads():
     server = DemoMeTube(os.environ["NAUTA_DEMO"]).start()
     youtube_music = DemoYouTubeMusic(os.environ["NAUTA_DEMO"]).start()
     store = settings.DownloadStore(
-        Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "downloads.json")
+        demo_folder() / "downloads.json")
     account = store.load()
     account.remote_url = server.url
     store.save(account)
@@ -78,6 +87,37 @@ def demo_musicbrainz():
     return mb
 
 
+def demo_link(connection):
+    """NAUTA_DEMO: the sync service runs in the app with made-up devices
+    (nauta.demo_sync); this device is "Robin's Phone"."""
+    from nauta import settings
+    from nauta.demo_sync import DemoSync
+    from nauta.sync.link import Link
+    sync = DemoSync(connection.demo_server.url, connection.account.user_name)
+    store = settings.SyncStore(
+        demo_folder() / "sync.json")
+    account = store.load()
+    account.remote_url = sync.url
+    account.device_name = "Robin's Phone"
+    store.save(account)
+    link = Link(connection, store, watch=False)
+    link.demo_sync = sync
+    return link
+
+
+def _when(ready, then, tries=50):
+    """then() once ready() is true, looking every 0.2 s (screenshot
+    actions come one right after the other)."""
+    def look():
+        nonlocal tries
+        if ready():
+            then()
+            return GLib.SOURCE_REMOVE
+        tries -= 1
+        return GLib.SOURCE_CONTINUE if tries > 0 else GLib.SOURCE_REMOVE
+    GLib.timeout_add(200, look)
+
+
 class Application(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID,
@@ -85,27 +125,33 @@ class Application(Adw.Application):
         self.connection = None
         self.downloads = None
         self.musicbrainz = None
+        self.link = None
         for name, callback in (("about", self._on_about),
                                ("find-music", self._on_find_music),
                                ("preferences", self._on_preferences),
                                ("search", self._on_search),
+                               ("refresh", self._on_refresh),
                                ("play-pause", self._on_play_pause),
                                ("now-playing", self._on_now_playing),
                                ("show-liked", self._on_show_liked),
                                ("smart-downloads", self._on_smart_downloads),
                                ("show-lyrics", self._on_show_lyrics),
+                               ("devices", self._on_devices),
+                               ("listen-together", self._on_listen_together),
                                ("quit", self._on_quit)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", callback)
             self.add_action(action)
         # App actions with parameters, so screenshots can open states over
-        # D-Bus (release.toml): show-view(n) for Albums (0), Artists (1)
-        # and Playlists (2); show-album, play-album, download-album and
+        # D-Bus (release.toml): show-view(n) for Albums (0), Artists (1),
+        # Playlists (2) and Search (3); show-album, play-album, download-album and
         # go-offline-with take an album id,
-        # show-artist an artist id; find-music-for searches new music for
-        # a query; show-offline-settings opens Preferences → Offline, with
-        # "list" the list of downloaded music.
+        # show-artist an artist id; search-for searches the library and
+        # find-music-for new music for a query; show-offline-settings
+        # opens Preferences → Offline, with "list" the list of downloaded
+        # music.
         for name, kind, callback in (("show-view", "i", self._on_show_view),
+                                     ("search-for", "s", self._on_search_for),
                                      ("find-music-for", "s", self._on_find_music_for),
                                      ("show-album", "s", self._on_show_album),
                                      ("show-artist", "s", self._on_show_artist),
@@ -113,6 +159,7 @@ class Application(Adw.Application):
                                      ("show-offline-settings", "s",
                                       self._on_show_offline_settings),
                                      ("play-album", "s", self._on_play_album),
+                                     ("play-on", "s", self._on_play_on),
                                      ("go-offline-with", "s", self._on_go_offline_with)):
             action = Gio.SimpleAction.new(name, GLib.VariantType(kind))
             action.connect("activate", callback)
@@ -121,7 +168,8 @@ class Application(Adw.Application):
         self.set_accels_for_action("app.preferences", ["<Control>comma"])
         self.set_accels_for_action("app.search", ["<Control>f"])
         self.set_accels_for_action("app.find-music", ["<Control>d"])
-        for n in range(3):
+        self.set_accels_for_action("app.refresh", ["F5", "<Control>r"])
+        for n in range(4):
             self.set_accels_for_action(f"app.show-view({n})", [f"<Control>{n + 1}"])
 
     def do_startup(self):
@@ -139,6 +187,7 @@ class Application(Adw.Application):
             self.connection = demo_connection()
             self.downloads = demo_downloads()
             self.musicbrainz = demo_musicbrainz()
+            self.link = demo_link(self.connection)
         else:
             from nauta.connection import Connection
             from nauta.downloads import Downloads
@@ -164,7 +213,8 @@ class Application(Adw.Application):
         # A window hidden while music plays is not "active" any more.
         window = self.props.active_window or next(iter(self.get_windows()), None)
         if window is None:
-            window = Window(self, self.connection, self.downloads, self.musicbrainz)
+            window = Window(self, self.connection, self.downloads, self.musicbrainz,
+                            self.link)
             if os.environ.get("NAUTA_DEMO"):
                 window.maximize()
             if NIGHTLY:
@@ -180,6 +230,10 @@ class Application(Adw.Application):
 
     def _window(self):
         return self.props.active_window
+
+    def _on_refresh(self, *_):
+        if self._window():
+            self._window().refresh()
 
     def _on_show_view(self, action, index):
         if self._window():
@@ -206,6 +260,31 @@ class Application(Adw.Application):
         window.connection.save()
         window.offline.smart.refresh(full=True)
         window.show_smart()
+
+    def _on_devices(self, *_):
+        if self._window():
+            self._window().show_devices()
+
+    def _on_play_on(self, action, name):
+        """Hand playback to the device of that name (screenshots), once
+        the link is up and a song is loaded."""
+        window, wanted = self._window(), name.unpack()
+
+        def device():
+            return next((d for d in window.link.others()
+                         if d.get("name") == wanted), None)
+        if window is not None:
+            _when(lambda: device() is not None and window.player.song is not None,
+                  lambda: window.link.transfer(device()["id"],
+                                               window.follower.own_state()))
+
+    def _on_listen_together(self, *_):
+        """Start a listening session with the queue (screenshots)."""
+        window = self._window()
+        if window is not None:
+            _when(lambda: window.link.signed_in and window.player.song is not None
+                  and window.link.group is None,
+                  lambda: window.link.start(window.follower.own_state()))
 
     def _on_show_lyrics(self, *_):
         if self._window():
@@ -272,13 +351,17 @@ class Application(Adw.Application):
         if self._window():
             self._window().show_find_music(query.unpack())
 
+    def _on_search_for(self, action, query):
+        if self._window():
+            self._window().show_search(query.unpack())
+
     def _on_search(self, *_):
         if self._window():
             self._window().show_search()
 
     def _on_preferences(self, *_):
         window = self._window()
-        if window and window.connection.signed_in:
+        if window and window.connection.usable:
             from nauta.preferences import PreferencesDialog
             PreferencesDialog(window).present(window)
 

@@ -42,10 +42,11 @@ class LyricsPage(Adw.NavigationPage):
         self._song = None
         self._handlers = [self.player.connect("song-changed", self._on_song),
                           self.player.connect("state-changed", self._on_state)]
-        self.connect("hidden", self._on_hidden)
+        # "hidden" comes while the page is still in the view.
+        self.connect("notify::parent", self._on_parent)
         self._on_song(self.player)
 
-    def _on_hidden(self, *_):
+    def _on_parent(self, *_):
         if self.get_parent() is None:
             for handler in self._handlers:
                 self.player.disconnect(handler)

@@ -1,5 +1,6 @@
 """Preferences: style and streaming quality, the connection (the setup
-form) and the account, and the download server (docs/downloads.md)."""
+form) and the account, the MeTube server (New Music, docs/downloads.md)
+and the sync service for other devices (docs/connect.md)."""
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit.folder_group import FolderGroup
 from phosh_toolkit.style import style_row
@@ -9,6 +10,8 @@ from nauta.find import download_form, format_row
 from nauta.offline_list import DownloadedPage
 from nauta.offline_preferences import offline_page
 from nauta.setup import connection_form
+from nauta.sync.preferences import DevicesPage
+from nauta.widgets import button_row
 
 
 class PreferencesDialog(Adw.PreferencesDialog):
@@ -23,6 +26,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.style_row = style_row(account.style, self._on_style)
         appearance.add(self.style_row)
         general.add(appearance)
+        serverless = window.connection.serverless
         quality = Adw.PreferencesGroup(
             title="Streaming Quality",
             description="Above this bitrate the server converts songs. "
@@ -37,7 +41,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
             row.connect("notify::selected", self._on_quality, attr, values)
             quality.add(row)
             self.quality_rows[attr] = row
-        general.add(quality)
+        if not serverless:      # nothing is streamed
+            general.add(quality)
         playback = Adw.PreferencesGroup(title="Playback")
         modes = [value for value, _ in loudness.MODES]
         self.loudness_row = Adw.ComboRow(
@@ -60,6 +65,10 @@ class PreferencesDialog(Adw.PreferencesDialog):
         if self.music is not None:
             general.add(self.music)
         self.add(general)
+        if serverless:
+            # The other pages are about the server and its downloads.
+            general.add(self._server_group())
+            return
 
         self.connection_page = connection_page = Adw.PreferencesPage(
             title="Connection", icon_name="network-server-symbolic")
@@ -100,6 +109,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.add(self.offline_page)
         self.downloads_page = self._downloads_page()
         self.add(self.downloads_page)
+        self.devices_page = DevicesPage(window, self.toast)
+        self.add(self.devices_page)
 
     def _music_group(self):
         """Music Folders (docs/local-music.md): ~/Music and the folders
@@ -109,14 +120,34 @@ class PreferencesDialog(Adw.PreferencesDialog):
             return None
         group = FolderGroup(
             local.folders, "Music Folders",
+            "Songs in these folders are your library"
+            if self.window.connection.serverless else
             "Songs in these folders appear in the library with the "
             "music of your server.")
         group.connect("changed", lambda g: self._on_folders(local))
         return group
 
+    def _server_group(self):
+        """Used without a server: the way to add one later."""
+        group = Adw.PreferencesGroup(
+            title="Server",
+            description="The music on a Navidrome server joins the songs on "
+                        "this phone")
+        self.add_server = button_row("Connect to a Server…",
+                                     "network-server-symbolic")
+        self.add_server.connect("activated", self._on_add_server)
+        group.add(self.add_server)
+        return group
+
+    def _on_add_server(self, *_):
+        self.close()
+        self.window.show_add_server()
+
     def _on_folders(self, local):
         local.folders_changed()
         self.window.connection.save()
+        if self.window.main is not None:
+            self.window.main.phone_scanned()
 
     def show_connection(self):
         """Open on Connection (the home network, offered after the first
@@ -144,12 +175,12 @@ class PreferencesDialog(Adw.PreferencesDialog):
     def _downloads_page(self):
         """MeTube: where it is and what it makes."""
         dl = self.window.downloads
-        page = Adw.PreferencesPage(title="Downloads",
-                                   icon_name="folder-download-symbolic")
+        page = Adw.PreferencesPage(title="New Music",
+                                   icon_name="system-search-symbolic")
         options = Adw.PreferencesGroup(
-            title="Downloads",
-            description="Find New Music searches YouTube Music and downloads "
-                        "songs with your own MeTube server.")
+            title="MeTube",
+            description="Find New Music searches YouTube Music and adds "
+                        "songs to your library with your own MeTube server.")
         options.add(format_row(dl.account, self._on_format))
         page.add(options)
         self.download_form = download_form(self.window, dl.account)
@@ -163,7 +194,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.download_save.add_css_class("suggested-action")
         self.download_save.connect("clicked", self._on_download_save)
         box.append(self.download_save)
-        self.download_remove = Gtk.Button(label="Remove Download Server")
+        self.download_remove = Gtk.Button(label="Remove MeTube Server")
         self.download_remove.add_css_class("pill")
         self.download_remove.add_css_class("destructive-action")
         self.download_remove.set_visible(dl.configured)
@@ -207,9 +238,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
     def _on_download_remove(self, *_):
         dialog = Adw.AlertDialog(
-            heading="Remove Download Server?",
+            heading="Remove MeTube Server?",
             body="Jukebox forgets MeTube's addresses, certificate and proxy "
-                 "login. Songs already downloaded stay in your library.")
+                 "login. Songs already added stay in your library.")
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("remove", "Remove")
         dialog.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE)
@@ -225,7 +256,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.downloads_page = self._downloads_page()
         self.add(self.downloads_page)
         self.set_visible_page(self.downloads_page)
-        self.toast("Download server removed")
+        self.toast("MeTube server removed")
 
     def _on_save(self, *_):
         conn = self.window.connection

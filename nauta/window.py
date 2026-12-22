@@ -8,6 +8,7 @@ from phosh_toolkit.proxy import MediaProxy
 from nauta import NAME
 from nauta import connection as connection_module
 from nauta import downloads as downloads_module
+from nauta import local_pages
 from nauta.artist import ArtistPage
 from nauta.favourites import Favourites
 from nauta.discography_view import ReleaseCovers
@@ -17,7 +18,6 @@ from nauta.musicbrainz import MusicBrainz
 from nauta.liked import LikedPage
 from nauta.local_handover import hand_over
 from nauta.local_music import LocalMusic
-from nauta.local_online import Online
 from nauta.local_state import LocalState
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
@@ -26,7 +26,7 @@ from nauta.offline_entries import entry_targets
 from nauta.offline_store import PLAYLIST
 from nauta.outbox import Outbox
 from nauta.outbox_sender import Sender
-from nauta.pages import AlbumPage, PlaylistPage, SearchPage
+from nauta.pages import AlbumPage, LoadingPage, PlaylistPage
 from nauta.player import Player
 from nauta.player_bar import PlayerBar
 from nauta.reader import Reader
@@ -35,12 +35,19 @@ from nauta.setup import SetupPage
 from nauta.sleep import SleepTimer
 from nauta.stored import Stored
 from nauta.smart_page import SmartPage
+from nauta.sync.attach import attach as attach_sync
+from nauta.sync.link import Link
 
 log = logging.getLogger("nauta.window")
 
 
+# Narrow layout (library switcher at the bottom) up to this width.
+NARROW_SP = 700
+
+
 class Window(Adw.ApplicationWindow):
-    def __init__(self, app, connection, downloads=None, musicbrainz=None):
+    def __init__(self, app, connection, downloads=None, musicbrainz=None,
+                 link=None):
         super().__init__(application=app, default_width=1000,
                          default_height=700, title=NAME)
         # Breakpoints need a minimum size (phosh-toolkit adaptive rules).
@@ -66,6 +73,9 @@ class Window(Adw.ApplicationWindow):
         # (docs/library.md, docs/playback.md).
         self.favourites = Favourites(connection)
         self.sleep_timer = SleepTimer(self.player)
+        # Other devices and listening together (docs/connect.md).
+        self.link = link or Link(connection, watch=connection.watcher is not None)
+        self.follower = attach_sync(self, self.link)
         # Music kept on the phone (docs/offline.md), once signed in.
         self.offline = None
         # nauta.local_music.LocalMusic: songs from folders on the phone.
@@ -116,23 +126,25 @@ class Window(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay(child=toolbar)
         self.set_content(self.toasts)
 
+        # Above it the four library views fit the header switcher
+        # without cut labels, also with the Albums sort button (#70).
         breakpoint = Adw.Breakpoint.new(
-            Adw.BreakpointCondition.parse("max-width: 600sp"))
+            Adw.BreakpointCondition.parse(f"max-width: {NARROW_SP}sp"))
         breakpoint.connect("apply", lambda *_: self._set_wide(False))
         breakpoint.connect("unapply", lambda *_: self._set_wide(True))
         self.add_breakpoint(breakpoint)
         self._wide = True
 
+        self.connect("notify::is-active", self._on_active)
         connection.connect("signed-out", self._on_signed_out)
         connection.connect("proxy-login", self._on_proxy_login)
         self.downloads.connect("proxy-login", self._on_downloads_proxy_login)
         self.downloads.connect("finished", lambda d, title: self.toast(
-            f"Downloaded “{title}”. Navidrome adds it at its next scan."))
+            f"Added to Library: “{title}”"))
         self.downloads.connect("failed", lambda d, title, message: self.toast(
-            f"Can't download “{title}”: {message}"))
+            f"Can't add “{title}”: {message}"))
         self.connect("close-request", self._on_close)
-        self.downloads.set_quiet(connection.account.offline_mode)
-        self.musicbrainz.quiet = connection.account.offline_mode
+        self._quiet_others()
         connection.connect("state-changed", self._on_route)
         self._on_route()
         if connection.signed_in:
@@ -140,6 +152,8 @@ class Window(Adw.ApplicationWindow):
             self.show_library()
             connection.resolve()
             self.downloads.resolve()
+        elif connection.serverless:
+            self.show_library()
         else:
             self.show_setup()
 
@@ -153,14 +167,35 @@ class Window(Adw.ApplicationWindow):
     # --- pages ---------------------------------------------------------
 
     def show_setup(self):
-        # Signed out (also from the preferences): the next sign-in may
-        # be another account with its own downloads.
+        self._close_library()
+        self.link.reconnect()
+        self.nav.replace([SetupPage(self)])
+
+    def show_add_server(self):
+        """Used without a server: the setup page on top of the library
+        (Preferences → Connect to a Server…)."""
+        if self.nav.find_page("setup") is None:
+            self.nav.push(SetupPage(self))
+        else:       # Preferences were opened over it (Ctrl+,)
+            self.nav.pop_to_tag("setup")
+
+    def use_without_server(self):
+        """The setup page's second choice: only the songs in the music
+        folders (docs/local-music.md#without-a-server)."""
+        self.connection.use_without_server()
+        # Nothing here can end Offline Mode, and it would hide the music of
+        # a server added later.
+        self.set_offline_mode(False)
+        self.show_library()
+
+    def _close_library(self):
+        """Signed out (also from the preferences), or a server is added to
+        the use without one: the next account has its own downloads."""
         self._stop_offline()
         self._stop_sender()
         if self.main is not None:
             self.main.close()
         self.main = None
-        self.nav.replace([SetupPage(self)])
 
     def _tee(self, path, status, headers):
         """The play cache's hook; runs on the proxy's request thread."""
@@ -178,8 +213,8 @@ class Window(Adw.ApplicationWindow):
                 connection_root(self.connection) / "local-only.json")
             self.favourites.local = self.player.local_state = self.local_state
             state = self.local_state
-            self.local_online = Online(
-                self.local, pending=lambda: state.pending,
+            self.local_online = local_pages.attach(
+                self, self.local, pending=lambda: state.pending,
                 found=lambda found: GLib.idle_add(self._hand_over, state, found))
             self.library = Stored(
                 self.offline.store, self.offline.extras,
@@ -188,6 +223,7 @@ class Window(Adw.ApplicationWindow):
             self.covers.stored = self.library
             self.offline.connect("changed", lambda o: self.library.invalidate())
             self.local.connect("changed", self._on_local_changed)
+            self.local.connect("scanned", self._on_local_scanned)
             self.local.rescan()
 
     def _start_sender(self):
@@ -224,15 +260,30 @@ class Window(Adw.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
     def _on_local_changed(self, local):
-        """A scan found other songs: the phone's pages read them again."""
+        """A scan found other songs: the phone's pages read them again,
+        the server's pages show them too."""
         if self.library is not None:
             self.library.invalidate()
         if self.main is not None:
             self.main.phone_changed()
+        if self.local_online is not None:
+            local_pages.scanned(self)
+
+    def _on_active(self, *_):
+        """Back from another app (a file manager) with still no music and
+        no server: look again for the songs the page asked for."""
+        if self.is_active() and self.local is not None \
+                and self.connection.serverless and not self.local.has_songs():
+            self.local.rescan()
+
+    def _on_local_scanned(self, local):
+        if self.main is not None:
+            self.main.phone_scanned()
 
     def _stop_offline(self):
         if self.local is not None:
             self.local.close()
+            self.local_online.close()
             self.local = self.local_online = self.local_state = None
             self.favourites.local = self.player.local_state = None
         if self.offline is not None:
@@ -242,6 +293,8 @@ class Window(Adw.ApplicationWindow):
             self.player.offline = None
 
     def show_library(self):
+        self._close_library()
+        self._quiet_others()
         self._start_memory()
         self._start_offline()
         self._start_sender()
@@ -249,11 +302,19 @@ class Window(Adw.ApplicationWindow):
         self.main.set_wide(self._wide)
         self.nav.replace([self.main])
         self.favourites.load()
+        self.link.reconnect()
 
     def read(self, method, done, *args, only_downloaded=False):
         """Ask for library data from the server or the phone
         (nauta.reader)."""
         self.reader.read(method, done, *args, only_downloaded=only_downloaded)
+
+    def _quiet_others(self):
+        """MeTube and MusicBrainz are not asked in Offline Mode, nor
+        without a server."""
+        silent = self.connection.silent
+        self.downloads.set_quiet(silent)
+        self.musicbrainz.quiet = silent
 
     def set_offline_mode(self, on):
         """Offline Mode (docs/offline.md): no request at all, only
@@ -264,11 +325,24 @@ class Window(Adw.ApplicationWindow):
         account.offline_mode = on
         self.connection.save()
         self.connection.set_quiet(on)
-        self.downloads.set_quiet(on)
-        self.musicbrainz.quiet = on
+        self._quiet_others()
+        self.link.reconnect()
         action = self.get_application().lookup_action("offline-mode")
         if action is not None:
             action.set_state(GLib.Variant.new_boolean(on))
+
+    def refresh(self):
+        """Refresh Library (main menu, F5): read the server, its lists
+        for the local songs and the music folders again."""
+        if self.main is None:
+            return
+        if self.local_online is not None:
+            self.local_online.forget()
+            self.local.rescan()
+        self.main.refresh()
+        page = self.nav.get_visible_page()
+        if isinstance(page, LoadingPage):
+            page.reload()
 
     def show_view(self, index):
         if self.main is not None:
@@ -290,6 +364,17 @@ class Window(Adw.ApplicationWindow):
     def show_smart(self):
         self.nav.push(SmartPage(self))
 
+    def show_devices(self):
+        from nauta.sync.devices import DevicesDialog
+        if self.connection.signed_in:
+            DevicesDialog(self).present(self)
+
+    def show_sync_settings(self):
+        from nauta.preferences import PreferencesDialog
+        dialog = PreferencesDialog(self)
+        dialog.set_visible_page(dialog.devices_page)
+        dialog.present(self)
+
     def show_lyrics(self):
         if self.player.song is not None:
             self.nav.push(LyricsPage(self))
@@ -306,14 +391,14 @@ class Window(Adw.ApplicationWindow):
         if self.offline is not None:
             self.offline.sync((PLAYLIST,))
 
-    def show_search(self):
+    def show_search(self, query=""):
+        """The Search view of the main page, searching `query` if given."""
         if self.main is None:
             return
-        visible = self.nav.get_visible_page()
-        if isinstance(visible, SearchPage):
-            visible.entry.grab_focus()
-            return
-        self.nav.push(SearchPage(self))
+        self.nav.pop_to_page(self.main)
+        self.main.show_search()
+        if query:
+            self.main.views["search"].search(query)
 
     def show_find_music(self, query=""):
         """Search for new music through MeTube, or set it up first."""
@@ -382,7 +467,7 @@ class Window(Adw.ApplicationWindow):
                                 on_basic=lambda: self.toast(
                                     "MeTube's proxy didn't accept its user name "
                                     "and password. Check Proxy Login in "
-                                    "Preferences → Downloads."))
+                                    "Preferences → New Music."))
 
     def _on_route(self, *_):
         """Finding new music needs the network: off while offline."""
@@ -431,11 +516,13 @@ class Window(Adw.ApplicationWindow):
                                         "Playing music")
         elif not player.playing and self._inhibiting:
             self._release_inhibit()
-        if player.media is None and self._held and not self.get_visible():
+        if player.media is None and player.remote is None and self._held \
+                and not self.get_visible():
             # Hidden and nothing left to play: quit.
             self.quit_app()
 
     def _on_destroy(self, *_):
+        self.link.close()
         self._stop_offline()
         self._stop_sender()
         self._close_controls()

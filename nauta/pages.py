@@ -1,11 +1,13 @@
-"""Pages pushed onto the navigation view: an album, a playlist and
-search. Every one closes with the swipe back. The artist page is in
-artist.py, Liked Songs in liked.py."""
+"""Pages pushed onto the navigation view: an album and a playlist.
+Every one closes with the swipe back. Search is a view of the main page
+(search_view.py). The artist page is in artist.py, Liked Songs in
+liked.py."""
 from gi.repository import Adw, Gtk, Pango
-from phosh_toolkit.router import CONNECTING, OFFLINE
 
 from nauta import (actions, favourites, offline_button, playlist_edit, reorder,
                    text, widgets)
+from nauta.local_library import is_local
+from nauta.local_merge import has_merged
 from nauta.local_state import ENTRY
 from nauta.offline_store import ALBUM, PLAYLIST
 
@@ -91,6 +93,26 @@ class LoadingPage(Adw.NavigationPage):
         self.stack.add_named(self.build(result), "content")
         self.stack.set_visible_child_name("content")
 
+    def merge_local(self, overlay):
+        """The server's lists came after this page did: show it again
+        with the local songs (`overlay`, nauta.local_merge)."""
+        shown = self.stack.get_visible_child_name()
+        if self.window.reader.phone():
+            return
+        if shown == "loading":
+            self.reload()       # its answer may be without them
+        elif shown == "content":
+            result = self.merged(overlay)
+            if result is not None:
+                place = self.stack.get_child_by_name("content").get_vadjustment().get_value()
+                self.loaded(result, None)
+                keep_scroll(self.stack.get_child_by_name("content"), place)
+
+    def merged(self, overlay):
+        """What loaded() shows with the local songs, or None when they
+        change nothing here."""
+        return None
+
 
 def header(window, cover_id, title, subtitle_widget, details, songs,
            start=None, end=None, icon="folder-music-symbolic", note=None,
@@ -149,6 +171,12 @@ class AlbumPage(LoadingPage):
 
     def fetch(self):
         self.window.read("album", self.latest(self.loaded), self.album["id"])
+
+    def merged(self, overlay):
+        if is_local(self.album["id"]) or has_merged(self.album.get("song")):
+            return None
+        album = overlay.album(self.album)
+        return None if album is self.album else album
 
     def build(self, album):
         self.album = album
@@ -213,6 +241,10 @@ class PlaylistPage(LoadingPage):
         if error is not None:
             self._scroll = 0.0
         super().loaded(result, error)
+
+    def merged(self, overlay):
+        # The songs that are a file are noted; the list stays as it is.
+        overlay.playlist(self.playlist)
 
     def _drag_ended(self, moved):
         held, self._held = self._held, None
@@ -350,130 +382,4 @@ class PlaylistPage(LoadingPage):
             # The local entries keep their place on the phone.
             songs = self.window.local_state.set_order(self.playlist["id"], songs)
         playlist_edit.save_order(self.window, self.playlist, songs, self.reload)
-
-
-class SearchPage(Adw.NavigationPage):
-    def __init__(self, window):
-        super().__init__(title="Search")
-        self.window = window
-        self.entry = Gtk.SearchEntry(placeholder_text="Artists, albums, songs",
-                                     hexpand=True)
-        self.entry.connect("search-changed", self._on_changed)
-        header = Adw.HeaderBar(title_widget=Adw.Clamp(child=self.entry,
-                                                      maximum_size=500))
-        # Only what is on the phone; always on while offline.
-        self.downloaded = offline_button.filter_toggle()
-        self.downloaded.connect("toggled", self._on_downloaded)
-        header.pack_end(self.downloaded)
-        self.stack = Gtk.Stack()
-        self.stack.add_named(Adw.StatusPage(
-            icon_name="system-search-symbolic", title="Search the Library",
-            description="Find artists, albums and songs"), "start")
-        self.stack.add_named(widgets.loading_page(), "loading")
-        # Not in the library: look for it with MeTube (docs/downloads.md).
-        self.find = find = Gtk.Button(label="Find New Music", halign=Gtk.Align.CENTER)
-        find.add_css_class("pill")
-        find.connect("clicked", lambda *_: window.show_find_music(self._query))
-        self.stack.add_named(Adw.StatusPage(
-            icon_name="system-search-symbolic", title="No Results",
-            description="Not in your library yet", child=find), "empty")
-        view = Adw.ToolbarView(content=self.stack)
-        view.add_top_bar(header)
-        self.set_child(view)
-        self._query = ""
-        self._searches = 0
-        self._wanted = False        # the toggle as the user left it
-        self._syncing = False
-        self._offline = False
-        self._handler = window.connection.connect("state-changed", self._on_state)
-        self.connect("hidden", self._on_hidden)
-        self._on_state()
-        self.connect("shown", lambda *_: self.entry.grab_focus())
-
-    def _on_hidden(self, *_):
-        if self.get_parent() is None and self._handler:
-            self.window.connection.disconnect(self._handler)
-            self._handler = 0
-
-    @property
-    def only_downloaded(self):
-        return self.downloaded.get_active()
-
-    def _on_downloaded(self, button):
-        if not self._syncing:
-            self._wanted = button.get_active()
-            self._on_changed(self.entry)
-
-    def _on_state(self, *_):
-        """Offline: only the phone is searched, and new music can't be
-        found."""
-        state = self.window.connection.state
-        # While a route is searched for, the page and the toggle stay
-        # with the source they show.
-        offline = self._offline if state == CONNECTING else state == OFFLINE
-        self._syncing = True
-        self.downloaded.set_sensitive(not offline)
-        self.downloaded.set_active(True if offline else self._wanted)
-        self._syncing = False
-        self.find.set_sensitive(not offline)
-        self.find.set_tooltip_text("Not available offline" if offline else None)
-        if offline != self._offline:
-            self._offline = offline
-            self._on_changed(self.entry)
-
-    def search(self, query):
-        self.entry.set_text(query)
-        self._on_changed(self.entry)
-
-    def _on_changed(self, entry):
-        query = entry.get_text().strip()
-        self._query = query
-        # Every change ends the searches before it, also an empty entry.
-        self._searches += 1
-        if not query:
-            self.stack.set_visible_child_name("start")
-            return
-        self.stack.set_visible_child_name("loading")
-        self.window.read("search",
-                         lambda r, e, q=query, n=self._searches: self._on_results(q, n, r, e),
-                         query, only_downloaded=self.only_downloaded)
-
-    def _on_results(self, query, search, found, error):
-        if search != self._searches:
-            return   # an older search, or the same one from the other source
-        old = self.stack.get_child_by_name("results")
-        if old is not None:
-            self.stack.remove(old)
-        if error is not None:
-            self.stack.add_named(widgets.error_page(
-                "Can't Search", str(error), lambda: self.search(query)), "results")
-            self.stack.set_visible_child_name("results")
-            return
-        if not any(found.values()):
-            self.stack.set_visible_child_name("empty")
-            return
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        if found["artist"]:
-            box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
-            box.add_css_class("boxed-list")
-            for artist in found["artist"]:
-                row = widgets.nav_row(artist.get("name"),
-                                      text.albums(artist.get("albumCount")),
-                                      covers=self.window.covers,
-                                      cover_id=artist.get("coverArt"),
-                                      icon="avatar-default-symbolic")
-                row.connect("activated", lambda r, a=artist: self.window.show_artist(a))
-                box.append(row)
-            body.append(widgets.section("Artists", box))
-        if found["album"]:
-            body.append(widgets.section("Albums", widgets.album_box(
-                self.window.covers, found["album"], self.window.show_album)))
-        if found["song"]:
-            songs = found["song"]
-            body.append(widgets.section("Songs", widgets.song_list(
-                songs, lambda i: self.window.player.play(songs, i),
-                covers=self.window.covers,
-                actions=actions.SongActions(self.window))))
-        self.stack.add_named(page(body), "results")
-        self.stack.set_visible_child_name("results")
 

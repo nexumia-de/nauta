@@ -37,7 +37,9 @@ WORKERS = 2
 
 def account_root(account):
     """The downloads directory of an account: another user or server
-    has its own."""
+    has its own, and so has the use without a server."""
+    if account.without_server:
+        return settings.data_dir() / "offline" / "without-server"
     name = f"{account.user_name}@{account.remote_url or account.local_url}"
     return settings.data_dir() / "offline" / download_storage.file_name(name)[:16]
 
@@ -62,7 +64,10 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         self.connection = connection
         self.root = Path(root or connection_root(connection))
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.store = Store(self.root, connection.account.download_folder or None)
+        # Without a server nothing is downloaded: a folder chosen for an
+        # earlier account is left alone.
+        self.store = Store(self.root, None if connection.serverless
+                           else connection.account.download_folder or None)
         self._source = Source(connection, self._on_streaming)
         self._folder_problem = None
         self.downloader = self._make_downloader(WORKERS)

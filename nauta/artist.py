@@ -6,6 +6,7 @@ from gi.repository import Adw, Gtk
 from nauta import actions, favourites, text, widgets
 from nauta.discography_view import DiscographySection
 from nauta.local_library import is_local
+from nauta.local_merge import has_merged
 from nauta.pages import LoadingPage, label, page
 
 # Popular songs shown.
@@ -54,9 +55,18 @@ class ArtistPage(LoadingPage):
         conn.call(conn.api.artist_info, lambda r, e: got("info", r, e),
                   artist["id"])
 
+    def merged(self, overlay):
+        if is_local(self.artist["id"]) or has_merged(self.artist.get("album")):
+            return None
+        artist = overlay.artist(self.artist)
+        return None if artist is self.artist else \
+            (artist, self.top, {"similarArtist": self.similar})
+
     def build(self, result):
         artist, top, info = result
         offline = top is None
+        # Without a server its parts are left out, not shown as missing.
+        serverless = self.window.connection.serverless
         self.artist = artist
         self.set_title(artist.get("name") or "Artist")
         window = self.window
@@ -81,9 +91,10 @@ class ArtistPage(LoadingPage):
         elif offline:
             self.radio.set_sensitive(False)
             self.radio.set_tooltip_text(NOT_OFFLINE)
-        body.append(buttons)
+        if not serverless:
+            body.append(buttons)
         self.top = top
-        if offline:
+        if offline and not serverless:
             body.append(widgets.section("Popular", unavailable("Popular Songs")))
         elif top:
             self.top_actions = actions.SongActions(window, artist_id=artist.get("id"))
@@ -98,7 +109,7 @@ class ArtistPage(LoadingPage):
         similar = (info or {}).get("similarArtist") or []
         self.similar = similar
         self.similar_rows = []
-        if offline:
+        if offline and not serverless:
             body.append(widgets.section("Fans Also Like",
                                         unavailable("Similar Artists")))
         elif similar:

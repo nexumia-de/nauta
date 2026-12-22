@@ -99,7 +99,7 @@ host listed (#45):
   chosen; toolkit v0.5.0, nexumia-de/phosh-toolkit#52/#53, which also
   has `proxy_login.parse_hosts`). `ConnectionForm.apply()` writes
   `account.certificate_hosts`, so the form appears in setup,
-  Preferences → Connection and Preferences → Downloads without own code;
+  Preferences → Connection and Preferences → New Music without own code;
 - passed as `certificate_hosts_extra=` to both `proxy_login.sign_in()`
   calls in `Window` (music server and MeTube). Test
   `test_proxy_login_opens_the_login_page`, `tests/test_connection_form.py`.
@@ -150,8 +150,10 @@ them, streams too
   that address too; a local address alone is then enough to connect.
   Connect and Sign In sit in the page's bottom bar (above the on-screen
   keyboard); Connect is off until an address is entered. The header bar's menu has Report a Problem… and About, so
-  someone stuck on setup can still report it; Preferences need an
-  account and are not offered. No field has the focus when the page
+  someone stuck on setup can still report it; Preferences need a
+  library and are not offered. Below Connect, Use Without a Server opens the
+  library of the music folders
+  ([local music](local-music.md#without-a-server)). No field has the focus when the page
   opens (GTK would focus the address and open the keyboard).
 - Token authentication needs the **password itself** on the client
   (`t = md5(password + salt)`), so it is stored in the keyring
