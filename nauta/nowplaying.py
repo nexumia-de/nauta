@@ -1,6 +1,7 @@
-"""The Now Playing page: the song with its controls, the song's menu
-(sleep timer, radio, playlists) and the queue (queue_view.py). The bar
-at the bottom of the window is in player_bar.py."""
+"""The Now Playing page: the song with its controls, where it plays and
+the devices button (docs/connect.md), the song's menu (sleep timer, radio,
+playlists) and the queue (queue_view.py). The bar at the bottom of the
+window is in player_bar.py."""
 from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
 from nauta import actions, favourites, sleep, text, widgets
@@ -8,6 +9,7 @@ from nauta import player as player_module
 from nauta.local_library import is_local
 from nauta.player_bar import button as _button
 from nauta.player_bar import set_play_icon as _set_play_icon
+from nauta.player_bar import show_where
 from nauta.queue_view import QueueView
 
 PAGE_COVER = 320
@@ -34,7 +36,7 @@ class NowPlayingPage(Adw.NavigationPage):
         self.cover.set_size_request(min(PAGE_COVER, 240), -1)
         body.append(self.cover)
 
-        about = Gtk.Box(spacing=6, margin_top=12)
+        about = Gtk.Box(margin_top=12)
         labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True,
                          valign=Gtk.Align.CENTER)
         self.title = Gtk.Label(wrap=True, xalign=0,
@@ -45,10 +47,22 @@ class NowPlayingPage(Adw.NavigationPage):
         self.artist.add_css_class("dimmed")
         labels.append(self.title)
         labels.append(self.artist)
+        # "Playing on Legion Go", "Listening together · 3".
+        self.where = Gtk.Label(wrap=True, xalign=0, visible=False, margin_top=3,
+                               wrap_mode=Pango.WrapMode.WORD_CHAR)
+        self.where.add_css_class("caption")
+        self.where.add_css_class("accent")
+        labels.append(self.where)
         about.append(labels)
         self.like = _button("non-starred-symbolic", "Like", self._on_like,
                             ("flat", "circular"))
-        about.append(self.like)
+        # Not in the header: at 360 px a third button there leaves the
+        # title no room.
+        self.devices = _button("audio-speakers-symbolic", "Devices",
+                               window.show_devices, ("flat", "circular"))
+        for button in (self.devices, self.like):
+            button.set_size_request(44, 44)     # touch targets side by side
+            about.append(button)
         body.append(about)
 
         self.scale = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL,
@@ -140,15 +154,19 @@ class NowPlayingPage(Adw.NavigationPage):
                               "changed", self._on_like_changed)),
                           (window.favourites, window.favourites.connect(
                               "loaded", lambda *_: self._show_like())),
-                          (timer, timer.connect("changed", self._on_sleep))]
+                          (timer, timer.connect("changed", self._on_sleep)),
+                          (window.link, window.link.connect(
+                              "changed", lambda *_: self._on_link()))]
         self._tick = GLib.timeout_add_seconds(30, self._on_sleep_tick)
-        self.connect("hidden", self._on_hidden)
+        self.connect("notify::parent", self._on_parent)
         self._on_song(player)
         self._on_queue(player)
         self._on_sleep(timer)
+        self._on_link()
 
-    def _on_hidden(self, *_):
+    def _on_parent(self, *_):
         # Popped (swipe back): stop listening; a new page is made next time.
+        # ("hidden" comes while the page is still in the view.)
         if self.get_parent() is None:
             for source, handler in self._handlers:
                 source.disconnect(handler)
@@ -168,6 +186,9 @@ class NowPlayingPage(Adw.NavigationPage):
 
     def _show_side(self):
         self.side.set_visible(self.wide and self.queue.get_visible())
+
+    def _on_link(self):
+        show_where(self.window, self.where, self.devices)
 
     # --- the song -------------------------------------------------------
 

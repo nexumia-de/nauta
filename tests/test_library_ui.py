@@ -471,6 +471,26 @@ def test_now_playing_queue_repeat_shuffle_sleep_and_lyrics(window, demo):
     run_until(lambda: lyrics.stack.get_visible_child_name() == "status")
 
 
+@pytest.mark.parametrize("show, handlers", [
+    ("show_now_playing", "_handlers"), ("show_lyrics", "_handlers"),
+    ("show_liked", "_handler")])
+def test_a_closed_page_stops_listening(window, show, handlers):
+    """They used to keep their handlers, and so stayed for good (#94)."""
+    page = open_album(window)
+    window.player.play(page.album["song"], 0)
+    getattr(window, show)()
+    page = visible(window)
+    assert getattr(page, handlers)
+    # Covered by another page it goes on listening.
+    window.show_album({"id": ALBUM})
+    run_until(lambda: visible(window) is not page and not page.get_mapped())
+    assert getattr(page, handlers)
+    window.nav.pop()
+    run_until(lambda: visible(window) is page)
+    window.nav.pop()
+    run_until(lambda: not getattr(page, handlers), 10)
+
+
 def test_lyrics_lines():
     from nauta.lyrics import best, current_line
     lines = [{"start": 0, "value": "a"}, {"start": 1000, "value": "b"},
