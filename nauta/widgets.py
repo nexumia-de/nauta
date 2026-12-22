@@ -32,7 +32,7 @@ class Cover(Gtk.Overlay):
         self.size = size
         self.picture = Gtk.Picture(content_fit=Gtk.ContentFit.COVER,
                                    can_shrink=True)
-        self.placeholder = Gtk.Image(icon_name=icon, opacity=0.4,
+        self.placeholder = Gtk.Image(icon_name=icon, css_classes=["dimmed"],
                                      pixel_size=max(16, (size or 96) // 2))
         box = Gtk.Overlay(overflow=Gtk.Overflow.HIDDEN)
         box.add_css_class("nauta-cover")

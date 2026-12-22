@@ -5,7 +5,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 from phosh_toolkit import route
 from phosh_toolkit.router import CONNECTING, OFFLINE
 
-from nauta import NAME
+from nauta import NAME, offline_button
 from nauta.library import SORTS, AlbumsView, ArtistsView, PlaylistsView
 
 VIEWS = (("albums", "Albums", "media-optical-cd-audio-symbolic"),
@@ -46,7 +46,7 @@ class MainPage(Adw.NavigationPage):
         search.set_action_name("app.search")
         header.pack_start(search)
         # Only what is on the phone; always on while offline.
-        self.downloaded = Gtk.ToggleButton(icon_name="folder-download-symbolic")
+        self.downloaded = offline_button.filter_toggle()
         self._listen(self.downloaded, "toggled", self._on_downloaded)
         header.pack_start(self.downloaded)
         menu = Gio.Menu()
@@ -57,9 +57,11 @@ class MainPage(Adw.NavigationPage):
         menu.append(f"About {NAME}", "app.about")
         # Closing the window keeps the music playing; this ends both.
         menu.append("Quit", "app.quit")
-        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic",
-                                       menu_model=menu, tooltip_text="Main Menu",
-                                       primary=True))
+        menu_button = Gtk.MenuButton(icon_name="open-menu-symbolic",
+                                     menu_model=menu, tooltip_text="Main Menu",
+                                     primary=True)
+        menu_button.update_property([Gtk.AccessibleProperty.LABEL], ["Main Menu"])
+        header.pack_end(menu_button)
         # The Albums view's order, shown with that view only.
         self.sort_action = Gio.SimpleAction.new_stateful(
             "album-sort", GLib.VariantType("s"),
@@ -181,9 +183,6 @@ class MainPage(Adw.NavigationPage):
         self.downloaded.set_sensitive(not offline)
         self.downloaded.set_active(True if offline else self._wanted)
         self._syncing = False
-        label = "On this phone only while offline" if offline else "On This Phone"
-        self.downloaded.set_tooltip_text(label)
-        self.downloaded.update_property([Gtk.AccessibleProperty.LABEL], [label])
         if conn.state == CONNECTING:
             return
         if offline != self._phone:

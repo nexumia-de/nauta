@@ -27,7 +27,9 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 | Setup | icon, "Welcome to Jukebox", the Server group (Home Network only when already set, [connection](connection.md#sign-in-and-the-password)); Connect in the bottom bar (`suggested-action`, 44 px, `.nauta-bottom-button`); main menu with Report a Problem… and About | clamped |
 | Sign In | user name, password or API key; Sign In in the bottom bar | clamped |
 | Library | Albums / Artists / Playlists in an `AdwViewStack`, switcher at the bottom (`AdwViewSwitcherBar`) | switcher in the header |
+| Albums | two columns of cover cards (`GtkGridView`, recycled) on the window background like the other views (`gridview.nauta-grid { background: none; }`, not the grid view's own sheet, #127) | as many columns as fit |
 | Albums | two columns of cover cards (`GtkGridView`, recycled) | as many columns as fit |
+| Library header | Downloaded filter toggle (`drive-harddisk-symbolic`, "Show Downloaded Only"; also on Liked Songs and Search). `folder-download-symbolic` means only the Download action and the downloaded mark (#128) | same |
 | Albums header | sort button (`view-sort-descending-symbolic`) beside the main menu, Albums view only | same |
 | Playlists | Liked Songs, Smart Downloads (while switched on, subtitle "Automatic · n songs") and the New Playlist… row (an `AdwButtonRow`: it opens a dialog, so no chevron, #73), then the playlists (`boxed-list`) | clamped to 800 px |
 | Album, playlist | cover 200 px, title, artist (flat button in the accent colour with `go-next-symbolic`, so touch screens show it opens the artist, #73), details; Play and Shuffle pills of equal width whose labels ellipsize, so the page never needs more than 360 px (#66, `tests/test_phone_width.py`); below them one row of 44 px flat buttons: star (album), Download, "⋮"; song list (the artist under a song only when it differs from the album's, #73) with a download mark (`folder-download-symbolic`, 14 px) on downloaded songs and "⋮" per row | same, clamped to 900 px |
@@ -60,7 +62,9 @@ left uncovers an icon on `.nauta-swipe` (accent background); see
 [library features](library.md#swipe-swipepy).
 
 Covers are rounded (`.nauta-cover`, 8 px) on a faint tile until they
-load; the placeholder is a symbolic icon. No Navidrome branding.
+load; the placeholder is a symbolic icon with the `dimmed` class (not a
+hand-set opacity, so high contrast can override it). No Navidrome
+branding.
 
 # Review checklist
 
@@ -68,4 +72,6 @@ Run the toolkit's checklist; for Nauta also: no horizontal scrolling at
 360 px with long titles (labels ellipsize), the player bar does not
 cover the last row (it is a bottom bar, not an overlay), icon-only
 buttons (search, menu, play, next, previous) have tooltips and
-accessible labels.
+accessible labels (GTK 4 reads the tooltip only as the description).
+Texts use US English and proper Unicode: the remaining time on Now
+Playing starts with a minus sign (−, U+2212), not a hyphen.

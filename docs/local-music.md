@@ -107,23 +107,29 @@ request):
 - **Albums**: local-only albums sort into the server's pages for Name and
   Artist (each page takes those up to its last album; the albums view
   counts only the server's albums for the next offset); with Recently
-  Added they come after the last page; Recently Played, Most Played, Liked
+  Added they come after the last page (also the page that reaches the
+  view's 2000 albums, `local_merge.MAX_ALBUMS`); Recently Played, Most Played, Liked
   and Random have none (no plays, likes or random order known for files).
   Where the server sorts otherwise (Navidrome sorts album artists without
   "The"), a page's end never falls below the one before, so a local album
-  shows once, perhaps a few places off. A failure while merging leaves the
-  server's answer as it is.
+  shows once, perhaps a few places off. The page ends are kept when the
+  lists are fetched again, so a page read after the 15 minutes still gets
+  the local albums since the page before. A failure while merging leaves
+  the server's answer as it is.
 - **Artists**: local-only artists sorted in by name. An artist page of the
   server gets the local-only albums of the artist of the same name.
 - **Album page of the server**: its songs that are a file (the `Matcher`:
   recording id, else tags and duration) play from the file; the album's files
   the server does not have (a bonus track) are added in track order, with
-  song count and length.
+  song count and length. Downloading the album leaves those files out
+  (`offline_sync.Fresh` drops local songs): they are on the phone already
+  and the server can't send them.
 - **Search**: the local-only artists, albums and songs that hold every word
-  are added after the server's, up to the same counts.
+  are added after the server's, up to the same counts; they get at most half
+  of each list, so they show also when the server's list is full.
 - **A server's song that is a file** (album page, search, Liked Songs,
   playlist): noted in `LocalMusic.aliases` {server id: local id} for this
-  session. `Offline.downloaded`, `uri` and `playable` use the file (a
+  session; a scan drops the aliases of files that changed. `Offline.downloaded`, `uri` and `playable` use the file (a
   download first), so it plays from the file, in Offline Mode too, and the
   row mark shows; the song keeps the server's id, so plays and likes go to
   the server's song. A queue restored after a restart streams until the

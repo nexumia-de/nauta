@@ -8,6 +8,9 @@ from nauta.local_library import Matcher, matches, norm
 # Set on the local items added to a server answer: the albums view pages
 # through the server's albums without them.
 MERGED = "merged"
+# The albums view stops paging here: its last page gets the local-only
+# albums that sort after it, as a short page would.
+MAX_ALBUMS = 2000
 
 
 def album_keys(album):
@@ -85,7 +88,8 @@ class Overlay:
         # Songs of albums the server has: one of them may be a file.
         self._extra = [s for s in songs.values() if s.get("albumId") in self.album_ids]
         self._matcher = Matcher(self._extra)
-        self._ends = {}
+        # {(kind, offset): sort key of the last album before offset}
+        self.ends = {}
 
     def server_album(self, song):
         """The server's album id of a local song, None if only here."""
@@ -105,13 +109,13 @@ class Overlay:
     def albums(self, page, kind="newest", size=60, offset=0):
         """A page of getAlbumList2 with the local-only albums that sort
         into it; with "newest", all of them after the last page."""
-        last = len(page) < size
+        last = len(page) < size or offset + len(page) >= MAX_ALBUMS
         if kind == "newest":
             return page + (sorted(self.only_albums.values(), key=_by_name) if last else [])
         sort = SORT_KEYS.get(kind)
         if sort is None:
             return page
-        after = self._ends.get((kind, offset)) if offset else None
+        after = self.ends.get((kind, offset)) if offset else None
         if offset and after is None and page:
             # The page before was not seen: from this page's first album.
             low, inclusive = sort(page[0]), True
@@ -123,7 +127,7 @@ class Overlay:
         if high is not None and low is not None and high < low:
             high = low
         if page:
-            self._ends[(kind, offset + len(page))] = \
+            self.ends[(kind, offset + len(page))] = \
                 sort(page[-1]) if high is None else high
 
         def wanted(album):
@@ -178,9 +182,13 @@ class Overlay:
                       if matches(words, a.get("name"), a.get("artist"))],
             "song": [s for s in self.only_songs.values()
                      if matches(words, s.get("title"), s.get("artist"), s.get("album"))]}
-        return {kind: (list(server.get(kind) or []) + found[kind])[:limit]
-                for kind, limit in (("artist", count), ("album", count),
-                                    ("song", count * 2))}
+        # The local ones get at most half of each list, so they show also
+        # when the server's list is full.
+        out = {}
+        for kind, limit in (("artist", count), ("album", count), ("song", count * 2)):
+            local = found[kind][:limit // 2]
+            out[kind] = list(server.get(kind) or [])[:limit - len(local)] + local
+        return out
 
     def starred(self, server):
         self.alias(server.get("song"))

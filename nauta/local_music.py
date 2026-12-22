@@ -105,8 +105,13 @@ class LocalMusic(GObject.Object):
         if index != self._index:
             self._index = index
             local_scan.save(self._index_file, index)
+            old = self.songs
             self.songs, self.albums, self.artists, self.cover_files = \
                 local_library.build(index)
+            # A server's song stays a file only while that file is unchanged.
+            for server_id, local_id in list(self.aliases.items()):
+                if self.songs.get(local_id) != old.get(local_id):
+                    self.aliases.pop(server_id, None)
             self.emit("changed")
         if self._again:
             self._again = False
