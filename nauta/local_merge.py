@@ -85,7 +85,8 @@ class Overlay:
         # Songs of albums the server has: one of them may be a file.
         self._extra = [s for s in songs.values() if s.get("albumId") in self.album_ids]
         self._matcher = Matcher(self._extra)
-        self._ends = {}
+        # {(kind, offset): sort key of the last album before offset}
+        self.ends = {}
 
     def alias(self, songs):
         """Note the server's `songs` that are also a file; the list as
@@ -107,7 +108,7 @@ class Overlay:
         sort = SORT_KEYS.get(kind)
         if sort is None:
             return page
-        after = self._ends.get((kind, offset)) if offset else None
+        after = self.ends.get((kind, offset)) if offset else None
         if offset and after is None and page:
             # The page before was not seen: from this page's first album.
             low, inclusive = sort(page[0]), True
@@ -119,7 +120,7 @@ class Overlay:
         if high is not None and low is not None and high < low:
             high = low
         if page:
-            self._ends[(kind, offset + len(page))] = \
+            self.ends[(kind, offset + len(page))] = \
                 sort(page[-1]) if high is None else high
 
         def wanted(album):

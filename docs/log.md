@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-22
+* **Fix**: #116 review of #133, [local music](local-music.md#in-the-servers-pages): downloading a server album whose page got a local bonus track queued the local song for download from the server, which failed and left the album failing; `offline_sync.Fresh` now drops local songs. When the server's lists were fetched again after 15 minutes, the next Albums page lost the local albums sorting between it and the page before; the page ends are kept now. Tests in `tests/test_local_merge.py`.
+
 ## 2026-12-17
 * **Update**: the toolkit pin is `v0.14.0` (`a74da69`; manifest, reusable workflows, `apt-install` action), issue #74: `download_network.metered()` now also sees a VPN or the phone's hotspot next to mobile data as metered (toolkit #80), so Wi-Fi-only downloads wait. No call changed; the tag had no breaking changes since `v0.13.3`.
 * **Update**: [Visual design](design.md), #127: the Albums grid is drawn on the window background (`gridview.nauta-grid { background: none; }`) instead of `GtkGridView`'s view sheet, so switching between Albums, Artists and Playlists no longer changes the background (the 6 px strip around the sheet is gone in light and dark). The grid keeps its 6 px margins: on GTK 4.14 a grid view's CSS padding shrank its width but did not move the cards. Screenshots at 360×720 (light, dark) and 1000×700.

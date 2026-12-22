@@ -2,7 +2,7 @@
 nauta.local_merge's Overlay and nauta.local_online's cache. No GTK."""
 from types import SimpleNamespace
 
-from nauta import local_library, local_online
+from nauta import local_library, local_online, offline_sync
 from nauta.local_merge import MERGED, Overlay
 
 SERVER_ALBUMS = [
@@ -221,3 +221,22 @@ def test_a_failing_merge_leaves_the_servers_answer():
         raise KeyError("id")
     online.overlay = lambda api: SimpleNamespace(album=album)
     assert online.answer(Api(), "album", "al-c")["song"] == COAST
+
+
+def test_a_page_after_the_lists_were_fetched_again_keeps_its_albums():
+    api, now = Api(), [0]
+    online = local_online.Online(local_music(), clock=lambda: now[0])
+    first = online.answer(api, "albums", "alphabeticalByName", 2, 0)
+    assert names(first) == ["Alpha", "Coast"]
+    now[0] = local_online.KEEP + 1
+    # Delta sorts between this page and the one before.
+    last = online.answer(api, "albums", "alphabeticalByName", 2, 2)
+    assert names(last) == ["Delta", "Echo", "Zulu"]
+
+
+def test_downloading_a_server_album_leaves_its_files_out():
+    o = overlay()
+    page = o.album({"id": "al-c", "name": "Coast", "song": COAST})
+    fresh = offline_sync.album(page)
+    assert [s["id"] for s in fresh.songs] == ["tr-1", "tr-2"]
+    assert len(fresh.snapshot["song"]) == 4

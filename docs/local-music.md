@@ -109,14 +109,18 @@ request):
   and Random have none (no plays, likes or random order known for files).
   Where the server sorts otherwise (Navidrome sorts album artists without
   "The"), a page's end never falls below the one before, so a local album
-  shows once, perhaps a few places off. A failure while merging leaves the
-  server's answer as it is.
+  shows once, perhaps a few places off. The page ends are kept when the
+  lists are fetched again, so a page read after the 15 minutes still gets
+  the local albums since the page before. A failure while merging leaves
+  the server's answer as it is.
 - **Artists**: local-only artists sorted in by name. An artist page of the
   server gets the local-only albums of the artist of the same name.
 - **Album page of the server**: its songs that are a file (the `Matcher`:
   recording id, else tags and duration) play from the file; the album's files
   the server does not have (a bonus track) are added in track order, with
-  song count and length.
+  song count and length. Downloading the album leaves those files out
+  (`offline_sync.Fresh` drops local songs): they are on the phone already
+  and the server can't send them.
 - **Search**: the local-only artists, albums and songs that hold every word
   are added after the server's, up to the same counts.
 - **A server's song that is a file** (album page, search, Liked Songs,

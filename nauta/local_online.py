@@ -65,12 +65,16 @@ class Online:
     def overlay(self, api):
         with self._lock:
             now = self._clock()
-            if self._catalogue is None or now - self._catalogue[0] > KEEP:
+            stale = self._catalogue is None or now - self._catalogue[0] > KEEP
+            if stale:
                 self._catalogue = (now, *self._fetch(api))
-                self._overlay = None
             local = self.local
-            if self._overlay is None or self._songs is not local.songs:
+            if stale or self._overlay is None or self._songs is not local.songs:
                 self._songs = local.songs
+                ends = self._overlay.ends if self._overlay is not None else {}
                 self._overlay = Overlay(local.songs, local.albums, local.artists,
                                         *self._catalogue[1:], aliases=local.aliases)
+                # The pages seen before keep their ends: a page read after
+                # the lists were fetched again takes the albums since then.
+                self._overlay.ends = ends
             return self._overlay
