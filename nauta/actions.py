@@ -115,14 +115,15 @@ class SongActions:
             actions["add-to-queue"] = lambda: self.add_to_queue([song])
             menu.append_section(None, queue)
         mine = Gio.Menu()
-        # A file only on this phone is not on the server: no like, playlist
-        # or radio until it is (docs/local-music.md). A menu item has no
-        # tooltip to say why, so they are left out.
+        # A file only on this phone is not on the server: its like and
+        # playlist entries wait on the phone (docs/local-music.md#hand-over);
+        # no radio. A menu item has no tooltip to say why, so it is left out.
         local = is_local(song["id"])
         # Its album and artist are pages of the phone. (Next to a server's
-        # library they are still left out.)
+        # library they are still left out.) Without a server there are no
+        # likes or playlists.
         pages = not local or window.connection.serverless
-        if not local:
+        if not window.connection.serverless:
             liked = window.favourites.liked(song)
             mine.append("Remove from Liked Songs" if liked else "Add to Liked Songs",
                         "item.like")
@@ -171,11 +172,11 @@ def collection_menu(window, songs, kind=None, item=None, extras=()):
     actions["add-to-queue"] = lambda: helper.add_to_queue(songs)
     menu.append_section(None, queue)
     mine = Gio.Menu()
-    # Songs only on this phone can't go to a server playlist or start a
-    # radio (docs/local-music.md).
+    # Songs only on this phone go into playlists as local entries; they
+    # start no radio (docs/local-music.md).
     local = any(is_local(s["id"]) for s in songs) or (
         item is not None and is_local(item.get("id")))
-    if not local:
+    if songs and not window.connection.serverless:
         mine.append("Add to Playlist…", "item.add-to-playlist")
         actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(window, songs)
     if item is not None and kind == favourites.ALBUM and not local:
@@ -231,10 +232,11 @@ def like_button(window, kind, item):
                                          for h in handlers])
     button.connect("clicked", lambda b: helper.toggle_like(kind, item))
     update()
-    if is_local(item.get("id")):
-        # Only on this phone: the server has nothing to like.
+    if is_local(item.get("id")) and kind != favourites.SONG:
+        # An album or artist only on this phone: the server has nothing
+        # to like; a song's like waits on the phone.
         button.set_sensitive(False)
         button.set_tooltip_text("Only on this phone, can't be liked yet")
         button.update_property([Gtk.AccessibleProperty.LABEL], ["Like"])
-        button.set_visible(not window.connection.serverless)
+    button.set_visible(not window.connection.serverless)
     return button

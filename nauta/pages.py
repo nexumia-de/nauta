@@ -8,6 +8,7 @@ from nauta import (actions, favourites, offline_button, playlist_edit, reorder,
                    text, widgets)
 from nauta.local_library import is_local
 from nauta.local_merge import has_merged
+from nauta.local_state import ENTRY
 from nauta.offline_store import ALBUM, PLAYLIST
 
 COVER = 200
@@ -284,8 +285,18 @@ class PlaylistPage(LoadingPage):
         window = self.window
         # A copy: a move changes it in place, so the header's Play and
         # the menus play the order shown.
-        self.songs = songs = list(playlist.get("entry") or [])
-        details = f"{text.songs(len(songs))} · {text.total(playlist.get('duration'))}"
+        server = list(playlist.get("entry") or [])
+        # With the songs only on this phone in their place
+        # (docs/local-music.md#hand-over).
+        state = window.local_state
+        self.songs = songs = server if state is None else \
+            state.merged(playlist["id"], server)
+        duration = (playlist.get("duration") or 0) + sum(
+            s.get("duration") or 0 for s in songs if ENTRY in s)
+        details = f"{text.songs(len(songs))} · {text.total(duration)}"
+        only_here = len(songs) - len(server)
+        if only_here:
+            details = f"{details}\n{text.songs(only_here)} only on this phone"
         if playlist.get("comment"):
             details = f"{playlist['comment']}\n{details}"
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
@@ -298,7 +309,7 @@ class PlaylistPage(LoadingPage):
                           window, playlist, self._deleted))]
         self.menu = actions.menu_button(lambda: actions.collection_menu(
             window, songs, extras=extras))
-        self.download = offline_button.playlist_button(window, playlist, songs)
+        self.download = offline_button.playlist_button(window, playlist, server)
         body.append(header(window, playlist.get("coverArt"),
                            playlist.get("name") or "", None, details, songs,
                            start=self.download, end=self.menu,
@@ -336,8 +347,27 @@ class PlaylistPage(LoadingPage):
             self.window.nav.pop_to_page(self.window.main)
 
     def _remove(self, index):
-        playlist_edit.remove_song(self.window, self.playlist, index,
-                                  self.songs[index])
+        song = self.songs[index]
+        if ENTRY in song:
+            self._remove_local(song)
+            return
+        # The server counts only its own songs.
+        index -= sum(ENTRY in s for s in self.songs[:index])
+        playlist_edit.remove_song(self.window, self.playlist, index, song)
+
+    def _remove_local(self, song):
+        state, playlist_id = self.window.local_state, self.playlist["id"]
+        removed = state.remove(playlist_id, song[ENTRY])
+        if removed is None:     # handed over to the server meanwhile
+            self.window.playlists_changed()
+            return
+        n, entry = removed
+
+        def undo():
+            state.insert(playlist_id, n, entry)
+            self.window.playlists_changed()
+        self.window.toast(f"Removed “{song.get('title')}”", undo=undo)
+        self.window.playlists_changed()
 
     def _move(self, index, to):
         """The menu's Move Up…: the row moves at once, then it is saved."""
@@ -347,6 +377,9 @@ class PlaylistPage(LoadingPage):
         """A row was moved (dragged or from its menu): save the order once;
         the page then shows the server's order, also after an error."""
         self.songs.insert(to, self.songs.pop(index))
-        playlist_edit.save_order(self.window, self.playlist, list(self.songs),
-                                 self.reload)
+        songs = list(self.songs)
+        if any(ENTRY in s for s in songs):
+            # The local entries keep their place on the phone.
+            songs = self.window.local_state.set_order(self.playlist["id"], songs)
+        playlist_edit.save_order(self.window, self.playlist, songs, self.reload)
 

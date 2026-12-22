@@ -4,6 +4,8 @@ window.playlists_changed() reloads the Playlists view."""
 from gi.repository import Adw, Gtk
 
 from nauta import text, widgets
+from nauta.local_library import is_local
+from nauta.local_state import END
 from nauta.offline_store import PLAYLIST
 
 LATER = "It is sent when the server can be reached again."
@@ -30,6 +32,7 @@ def choose_playlist(window, songs):
 
     def add_to(playlist):
         dialog.close()
+        server = [s for s in songs if not is_local(s["id"])]
 
         def done(error, queued):
             if error is not None:
@@ -38,8 +41,17 @@ def choose_playlist(window, songs):
             window.toast(f"Added to “{playlist.get('name')}”"
                          + (f". {LATER}" if queued is True else ""))
             window.playlists_changed()
-        window.sender.edit_playlist(playlist, {"op": "add", "songs": list(songs)},
-                                    done)
+
+        def send():
+            if server:
+                window.sender.edit_playlist(
+                    playlist, {"op": "add", "songs": server}, done)
+        if len(server) < len(songs):
+            # The playlist's last song is read before the server's songs
+            # are added after it.
+            add_local(window, playlist, songs, toast=not server, then=send)
+        else:
+            send()
 
     def loaded(playlists, error):
         if error is not None and window.sender.queue_after(error):
@@ -53,10 +65,12 @@ def choose_playlist(window, songs):
             return
         box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         box.add_css_class("boxed-list")
-        new = widgets.button_row("New Playlist…", "list-add-symbolic")
-        new.connect("activated", lambda r: (dialog.close(),
-                                            new_playlist(window, songs)))
-        box.append(new)
+        # A playlist of only songs on this phone is not made yet (#138).
+        if not all(is_local(s["id"]) for s in songs):
+            new = widgets.button_row("New Playlist…", "list-add-symbolic")
+            new.connect("activated", lambda r: (dialog.close(),
+                                                new_playlist(window, songs)))
+            box.append(new)
         for playlist in playlists:
             if not editable(window, playlist):
                 continue
@@ -76,6 +90,35 @@ def choose_playlist(window, songs):
     conn.call(conn.api.playlists, loaded)
     dialog.present(window)
     return dialog
+
+
+def add_local(window, playlist, songs, toast=True, tail=END, read=True,
+              then=None):
+    """Keep the songs only on this phone as local entries of `playlist`
+    (docs/local-music.md#hand-over), each after the server song before it
+    in `songs`, else after the playlist's last song (read first); then()
+    afterwards."""
+    state = window.local_state
+    if state is None:
+        if then:
+            then()
+        return
+
+    def add(tail):
+        state.add(playlist["id"], songs, tail)
+        if toast:
+            window.toast(f"Added to “{playlist.get('name')}”, only on this phone")
+        window.playlists_changed()
+        if then:
+            then()
+    if not read:
+        add(tail)
+        return
+
+    def answer(found, error):
+        entries = (found or {}).get("entry") or []
+        add(END if error is not None else entries[-1]["id"] if entries else None)
+    window.read("playlist", answer, playlist["id"])
 
 
 def downloaded_playlists(window):
@@ -122,6 +165,8 @@ def _name_dialog(window, heading, response_label, name, on_name):
 def new_playlist(window, songs=(), done=None):
     """Ask for a name and make a playlist with `songs`."""
     songs = list(songs)
+    server = [s for s in songs if not is_local(s["id"])]
+    local = len(server) < len(songs)
 
     def make(name):
         def answer(playlist, error, queued):
@@ -129,13 +174,18 @@ def new_playlist(window, songs=(), done=None):
                 window.toast(f"Can't make the playlist: {error}")
                 return
             if queued:
-                window.toast(f"“{name}” is made when the server can be reached again")
+                window.toast(f"“{name}” is made when the server can be reached again"
+                             + (", without the songs only on this phone"
+                                if local else ""))
                 return
+            if local and playlist and playlist.get("id"):
+                add_local(window, playlist, songs, toast=False, tail=None,
+                          read=False)
             window.toast(f"Added to “{name}”" if songs else f"Made “{name}”")
             window.playlists_changed()
             if done:
                 done(playlist)
-        window.sender.create_playlist(name, songs, answer)
+        window.sender.create_playlist(name, server, answer)
     return _name_dialog(window, "New Playlist", "Create", "", make)
 
 

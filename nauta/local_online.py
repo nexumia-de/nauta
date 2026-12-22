@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 
+from nauta.local_library import Matcher
 from nauta.local_merge import Overlay
 
 log = logging.getLogger("nauta.local")
@@ -60,10 +61,18 @@ class Online:
     reading."""
 
     def __init__(self, local, ready=None, quiet=lambda: False, fetch=catalogue,
-                 clock=time.monotonic, start=in_thread):
+                 clock=time.monotonic, start=in_thread, pending=frozenset,
+                 found=None):
         self.local = local
         self._ready = ready
         self._quiet = quiet
+        # The local song ids that wait for the server (likes, playlist
+        # entries, plays) and found({local id: server song}) for those it
+        # has (docs/local-music.md#hand-over), called in the worker.
+        self._pending = pending
+        self._found = found
+        self._searched = None      # the overlay the pending songs were looked for in
+        self._seen = set()         # and the ids looked for there
         self._fetch = fetch
         self._clock = clock
         self._start = start
@@ -105,10 +114,52 @@ class Online:
             return result
         try:
             overlay = self.overlay(api)
-            return result if overlay is None else getattr(overlay, method)(result, *args)
+            if overlay is None:
+                return result
+            merged = getattr(overlay, method)(result, *args)
         except Exception as error:  # the page shows the server's music
             log.warning("local: not merged into %s: %s", method, error)
             return result
+        try:
+            self.hand_over(api, overlay)
+        except Exception as error:  # the page still shows
+            log.warning("local: hand-over: %s", error)
+        return merged
+
+    def hand_over(self, api, overlay):
+        """Look for the pending local songs among the songs of the
+        server's album they belong to: each song once for each overlay (a
+        new scan or the server's lists read again)."""
+        if self._found is None:
+            return
+        with self._lock:
+            if self._searched is not overlay:
+                self._searched, self._seen = overlay, set()
+            ids = set(self._pending()) - self._seen
+            self._seen |= ids
+        wanted = {}
+        for local_id in ids:
+            song = self.local.songs.get(local_id)
+            album = overlay.server_album(song) if song else None
+            if album is not None:
+                wanted.setdefault(album, []).append(song)
+        found = {}
+        for album, songs in wanted.items():
+            try:
+                server = api.album(album).get("song") or []
+            except Exception as error:
+                log.info("local: hand-over, album %s: %s", album, error)
+                with self._lock:    # looked for again on the next page
+                    if self._searched is overlay:
+                        self._seen -= {s["id"] for s in songs}
+                continue
+            matcher = Matcher(songs)
+            for song in server:
+                local = matcher.find(song)
+                if local is not None:
+                    found.setdefault(local["id"], song)
+        if found:
+            self._found(found)
 
     def overlay(self, api=None):
         """The local library as it is now on the lists as last read, or

@@ -9,8 +9,9 @@ from phosh_toolkit.router import CONNECTING
 from nauta.local_online import Online
 
 
-def attach(window, local):
-    """nauta.local_online.Online of `local` for the pages of `window`."""
+def attach(window, local, **hand_over):
+    """nauta.local_online.Online of `local` for the pages of `window`;
+    `hand_over` are its `pending` and `found`."""
     def arrived():
         if window.local_online is online:
             merge(window)
@@ -26,7 +27,8 @@ def attach(window, local):
         return GLib.SOURCE_REMOVE
 
     online = Online(local, quiet=lambda: window.connection.silent,
-                    ready=lambda: GLib.idle_add(arrived, priority=GLib.PRIORITY_DEFAULT))
+                    ready=lambda: GLib.idle_add(arrived, priority=GLib.PRIORITY_DEFAULT),
+                    **hand_over)
     return online
 
 

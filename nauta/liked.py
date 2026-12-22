@@ -68,7 +68,7 @@ class LikedPage(LoadingPage):
     def build(self, found):
         window = self.window
         self._stale = False
-        self.songs = songs = found["song"]
+        self.songs = songs = list(found["song"]) + self._local_likes(found["song"])
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
         total = sum(s.get("duration") or 0 for s in songs)
         body.append(header(window, None, "Liked Songs", None,
@@ -97,12 +97,23 @@ class LikedPage(LoadingPage):
                 row.connect("activated", lambda r, a=artist: window.show_artist(a))
                 box.append(row)
             body.append(widgets.section("Artists", box))
-        if not any(found.values()):
+        if not (songs or found["album"] or found["artist"]):
             body.append(Adw.StatusPage(
                 icon_name="non-starred-symbolic", title="Nothing Liked Yet",
                 description="Like songs, albums and artists with the star "
                             "or in a song's menu"))
         return page(body)
+
+    def _local_likes(self, shown):
+        """The liked songs only on this phone, as the music folders have
+        them now (docs/local-music.md#hand-over)."""
+        state, local = self.window.local_state, self.window.local
+        if state is None:
+            return []
+        ids = {s["id"] for s in shown}
+        files = local.songs if local is not None else {}
+        return [files.get(s["id"], s) for s in state.liked_songs()
+                if s["id"] not in ids]
 
     def _on_changed(self, favourites, item_id):
         # Reload when visible, else when shown again.

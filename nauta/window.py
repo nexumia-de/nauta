@@ -16,7 +16,9 @@ from nauta.images import Covers
 from nauta.main_page import MainPage
 from nauta.musicbrainz import MusicBrainz
 from nauta.liked import LikedPage
+from nauta.local_handover import hand_over
 from nauta.local_music import LocalMusic
+from nauta.local_state import LocalState
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
 from nauta.offline import Offline, connection_root
@@ -80,6 +82,9 @@ class Window(Adw.ApplicationWindow):
         self.local = None
         # nauta.local_online.Online: the local songs in the server's pages.
         self.local_online = None
+        # nauta.local_state.LocalState: likes, playlist entries and plays
+        # of songs only on this phone.
+        self.local_state = None
         # nauta.stored.Stored: the library as the phone holds it; pages
         # read it through `read` while offline.
         self.library = None
@@ -204,7 +209,13 @@ class Window(Adw.ApplicationWindow):
             self.player.offline = self.offline
             self.local = LocalMusic(self.connection.account, self._own_files)
             self.offline.local = self.local
-            self.local_online = local_pages.attach(self, self.local)
+            self.local_state = LocalState(
+                connection_root(self.connection) / "local-only.json")
+            self.favourites.local = self.player.local_state = self.local_state
+            state = self.local_state
+            self.local_online = local_pages.attach(
+                self, self.local, pending=lambda: state.pending,
+                found=lambda found: GLib.idle_add(self._hand_over, state, found))
             self.library = Stored(
                 self.offline.store, self.offline.extras,
                 lambda: self.favourites.ids if self.favourites.loaded else None,
@@ -243,6 +254,11 @@ class Window(Adw.ApplicationWindow):
             str(offline.root / t) for i, e in list(offline.store.songs.items())
             for t in entry_targets(i, e) if Path(t).is_absolute())
 
+    def _hand_over(self, state, found):
+        if state is self.local_state:
+            hand_over(self, found)
+        return GLib.SOURCE_REMOVE
+
     def _on_local_changed(self, local):
         """A scan found other songs: the phone's pages read them again,
         the server's pages show them too."""
@@ -268,7 +284,8 @@ class Window(Adw.ApplicationWindow):
         if self.local is not None:
             self.local.close()
             self.local_online.close()
-            self.local = self.local_online = None
+            self.local = self.local_online = self.local_state = None
+            self.favourites.local = self.player.local_state = None
         if self.offline is not None:
             self.offline.close()
             self.offline = None

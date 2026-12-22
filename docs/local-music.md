@@ -1,10 +1,10 @@
 ---
 type: Concept
 title: Local music
-description: Songs from folders on the phone in the library - the Music Folders setting, the scanner and its index, how albums are grouped, how a file is matched with a song the phone or the server has, how the phone's and the server's pages and the player use them, the demo folder, the use without a server account, and what of issue 116 is still to do.
+description: Songs from folders on the phone in the library - the Music Folders setting, the scanner and its index, how albums are grouped, how a file is matched with a song the phone or the server has, how the phone's and the server's pages and the player use them, the demo folder, the use without a server account, likes, playlist entries and plays of songs only on the phone and their hand-over to the server, and what of issue 116 is still to do.
 tags: [local-music, library, scanner, gstreamer, flatpak, offline]
 resource: ../nauta/local_music.py
-generated: { by: claude-code/2.1.332, at: 2026-12-22T20:20:00Z }
+generated: { by: claude-code/2.1.332, at: 2026-12-22T21:30:00Z }
 sources:
   - id: nauta-116
     resource: https://github.com/nexumia-de/nauta/issues/116
@@ -12,6 +12,9 @@ sources:
   - id: nauta-132
     resource: https://github.com/nexumia-de/nauta/issues/132
     title: Nauta, use Nauta without a server account
+  - id: nauta-131
+    resource: https://github.com/nexumia-de/nauta/issues/131
+    title: Nauta, likes, playlist entries and plays for songs only on the phone (the owner's decision of 2026-12-17 in #116)
   - id: toolkit-folders
     resource: ../../phosh-toolkit/docs/folders.md
     title: phosh-toolkit, Folders the user chooses
@@ -25,8 +28,9 @@ sources:
 Songs the user has as files appear in Nauta's library next to the
 server's music[^nauta-116]. The first part made the folders, the scan and
 the phone's pages; the second the merge into the server's pages and the
-demo folder; the third the [use without a server](#without-a-server). Likes,
-playlists and plays of local songs follow (see [still to do](#still-to-do)).
+demo folder; the third the [use without a server](#without-a-server); the
+fourth the likes, playlist entries and plays of local songs and their
+[hand-over](#hand-over) to the server.
 
 - **Music Folders** (Preferences → General, `preferences.py`, the toolkit's
   `FolderGroup`, [folders](../../phosh-toolkit/docs/folders.md)):
@@ -80,10 +84,9 @@ playlists and plays of local songs follow (see [still to do](#still-to-do)).
   says "On this phone" for them.
 - **Playing**: `Offline.uri()` gives the file's `file://` URI for a local
   song, `Offline.downloaded()` and `playable()` are true while the file is
-  there, so it plays in Offline Mode and without any server. The player does
-  not scrobble local songs and the smart downloads' history does not take
-  them (the server does not know them; the issue's hand-over when a song is
-  matched is still to do).
+  there, so it plays in Offline Mode and without any server. A play of a
+  song only on the phone is kept on the phone and scrobbled after the
+  [hand-over](#hand-over).
 - **Not counted as local**: the songs Nauta downloaded into a folder
   ([download folder](offline.md#download-folder-117)): the window gives the
   scan the paths of the offline index (`Window._own_files`), so a download
@@ -208,9 +211,10 @@ the Music Folders.
   the menu; the player bar's Devices button (an earlier account's sync service
   may still be set up); hearts, Lyrics, Artist Radio, Popular and Fans Also
   Like; Preferences but General without Streaming Quality. Refresh Library
-  stays: it scans the music folders. The **Playlists** view is hidden: Liked
-  Songs and playlists can't hold a local song yet; show it again with
-  #131 and #138 (`MainPage`). Song and album menus have Go to Album and Go to
+  stays: it scans the music folders. The **Playlists** view is hidden, and the
+  like and Add to Playlist of a song are left out: local likes and
+  playlist entries wait for a server ([hand-over](#hand-over)); show them
+  again with #138 (`MainPage`). Song and album menus have Go to Album and Go to
   Artist, which open the phone's pages.
 - **Empty library**: "Looking for Music" while the scan runs
   (`LocalMusic.scanning`, signal "scanned"), then "No Music Yet" with a button to
@@ -239,26 +243,82 @@ Hiss Summer* by *Juniper Static*, and two songs of the server's *Low Tide*
 screenshot `local-music` shows the local album (`release.toml`). The tests
 make their files with the same `demo_local.make`.
 
-- **What a file only on the phone can't do yet** (until the hand-over):
-  its song menu has no Like, Add to Playlist, Song Radio, Go to Album or
-  Go to Artist (a menu item has no tooltip to say why, so they are left
-  out); a collection menu has no Add to Playlist, Album Radio or Go to
-  Artist; the heart of a local album, artist and of Now Playing is
+# Hand-over
+
+A song that is only a file on the phone can be liked, put into a playlist
+and played; the server learns of it once it has the song (the owner's
+decision in #116[^nauta-131]).
+
+- **Kept on the phone** (`nauta/local_state.py` `LocalState`,
+  `local-only.json` next to the account's outbox): `likes` {local id:
+  song}, `plays` [{song, time}], `entries` {playlist id: [{key, after,
+  song}]} where `after` is the server song the entry follows (None at the
+  start, `END` when the playlist could not be read) and `key` names the
+  entry for the page (`ENTRY`), so a remove or a new order still finds it
+  after other entries came or went (a hand-over, another page). Song
+  fields as the play history keeps them (no path). Loading drops items
+  without a song id, so a damaged file can't stop the start.
+- **Likes**: `Favourites.liked/set_liked` answer for a local id from the
+  phone (songs only; a local album or artist keeps its insensitive heart,
+  "Only on this phone, can't be liked yet"). Liked Songs adds them after
+  the server's, as the music folders have them now. Now Playing's heart and
+  the song menu's Add to Liked Songs work for them.
+- **Playlists**: Add to Playlist adds the server's songs as before and
+  keeps the local ones as entries, each after the server song before it in
+  the chosen songs, else after the playlist's last song (read before the
+  server's songs are sent, so they don't count as its last song). The
+  playlist page shows them in their place (`LocalState.merged`), says how
+  many there are ("1 song only on this phone" under the details), removes
+  them with Undo on the phone (the server's index of a server song skips
+  them) and keeps their place in a new order (`set_order`: each follows
+  the server song before it; the server gets only its own order; entries
+  the page didn't show stay as they were). Liked Songs with only local
+  likes shows them, not "Nothing Liked Yet". Other
+  devices see only the server's songs. New Playlist with some local songs
+  makes the server playlist with its songs and keeps the local ones (not
+  when the playlist waits in the outbox: the toast says so). A playlist of
+  only local songs is not made yet (no New Playlist… then): #138.
+- **Plays**: the player keeps a local song's play with its time.
+- **Mark**: a song row of a local id has the `phone-symbolic` mark "Only on
+  this phone" (a download or a file of a server song keeps "Downloaded" /
+  "On this phone").
+- **Finding the song on the server** (`Online.hand_over`, in the worker of
+  a page read online): the waiting local ids (`LocalState.pending`) whose
+  album the server has (`Overlay.server_album`) are looked for among that
+  album's songs (`getAlbum`, the `Matcher`); each id once for each overlay,
+  so a new scan, the server's lists read again (15 minutes) or a newly
+  waiting id makes another search; ids whose album could not be read are
+  looked for again on the next page. An album only on the phone costs no
+  request. An error of the search is logged; the page still shows.
+- **Handing over** (`nauta/local_handover.py`, main thread): likes go to
+  `Favourites.set_liked` (through the outbox when offline), plays to the
+  outbox with their time (`Sender.play(id, at)`) and to the smart
+  downloads' history; playlist entries are inserted into the server's
+  playlist after their server song (`insertions`, `insert` edits through
+  the sender). The entries leave the phone only once the playlist was read
+  (`LocalState.take`), so closing the app before that loses nothing; the
+  entries that stay and came after a handed-over song now follow it, so the
+  order shown stays. A like or an insert the server answers with an error
+  waits on the phone again (`restore`), for the next overlay. What waits in
+  the outbox follows [its rules](outbox.md): a refusal there drops it.
+
+- **What a file only on the phone can't do** (the server has nothing to
+  start from): Song Radio, Go to Album and Go to Artist are not in its
+  song menu (a menu item has no tooltip to say why); a collection menu has
+  no Album Radio or Go to Artist; the heart of a local album and artist is
   insensitive with the tooltip "Only on this phone, can't be liked yet",
-  Artist Radio too ("Only on this phone, no radio yet"); the album's Download
-  button is hidden (it is on the phone). Album, artist and lyrics pages of
-  local ids are read from the phone also online (`Reader.read`), and the
-  artist page asks no server for popular songs and similar artists.
-  Nothing is scrobbled.
+  Artist Radio too ("Only on this phone, no radio yet"); the album's
+  Download button is hidden (it is on the phone). Album, artist and lyrics
+  pages of local ids are read from the phone also online (`Reader.read`),
+  and the artist page asks no server for popular songs and similar
+  artists.
 
 # Still to do
 
 What of #116 is not here:
 
-- Local likes, local playlist entries (with their position after a server
-  entry) and local plays with hand-over to the server when a song is
-  matched; the marks "only on this phone" and "3 songs only on this
-  phone": #131.
+- A playlist of only songs on the phone, made on the server once one of
+  its songs is there: #138.
 - The place of local-only artists beside names with "The" and sort names:
   #146.
 - On the phone: scan time and memory for the owner's `~/Music`, a folder on
@@ -279,10 +339,18 @@ track, search, Liked Songs and playlists noting their files) and
 `Online` (the server's lists read once and again after 15 minutes, no
 merge without files or when the lists fail, no page waiting for them, the
 minute after a failure, `forget()`, Offline Mode and Sign Out);
+`tests/test_local_state.py`: likes and plays on disk, a broken file,
+playlist entries in their place, removal with Undo, a new order, the
+hand-over (entries that stay keep their place, a song the server did not
+take) and where its songs are inserted, `Online` searching the
+server's album once and not for an album only on the phone;
 `tests/test_local_pages.py`: the lists held back while the pages open, then
 merged into the views, the open pages and the search, Liked Songs noting
 their files, the place kept, a scan and Refresh Library;
-`tests/test_local_ui.py`: Music Folders in Preferences, the phone's pages,
+`tests/test_local_ui.py`: a local song's menu, a local album's menu,
+liking in Now Playing and Liked Songs with the mark, a playlist page with a
+local entry (count, order, Undo), the hand-over through the demo server
+(like, playlist entry at the start), Music Folders in Preferences, the phone's pages,
 a local-only album after the server's, the demo's *Low Tide* playing its
 file and showing the bonus track, and playing a local file. The audio files
 are made by GStreamer at test time (`nauta/demo_local.py`). `conftest.py` makes the default Music folder
@@ -290,4 +358,5 @@ empty so no test scans the real `~/Music`.
 
 [^nauta-132]: https://github.com/nexumia-de/nauta/issues/132
 [^nauta-116]: https://github.com/nexumia-de/nauta/issues/116
+[^nauta-131]: https://github.com/nexumia-de/nauta/issues/131
 [^nd-lists]: https://github.com/navidrome/navidrome/blob/c18b046/server/subsonic/album_lists.go

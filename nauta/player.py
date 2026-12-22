@@ -44,6 +44,8 @@ class Player(GObject.Object):
         self.offline = None
         # nauta.outbox_sender.Sender: plays are kept until the server has them.
         self.sender = None
+        # nauta.local_state.LocalState: plays of songs only on this phone.
+        self.local_state = None
         # Tests replace the sink; see tests/test_player.py.
         self.make_media = make_media or self._make_media
         self.queue = []
@@ -426,7 +428,11 @@ class Player(GObject.Object):
 
     def _scrobble(self, song, submission):
         if is_local(song["id"]):
-            return      # a file on the phone: the server doesn't know it
+            # A file only on this phone: kept here until the server has
+            # it (docs/local-music.md#hand-over).
+            if submission and self.local_state is not None:
+                self.local_state.play(song)
+            return
         if submission and self.offline is not None:
             self.offline.played(song)       # the smart downloads' history
         if submission and self.sender is not None:

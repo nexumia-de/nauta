@@ -6,7 +6,6 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
 from nauta import actions, favourites, sleep, text, widgets
 from nauta import player as player_module
-from nauta.local_library import is_local
 from nauta.player_bar import TOUCH, show_where
 from nauta.player_bar import button as _button
 from nauta.player_bar import set_play_icon as _set_play_icon
@@ -216,14 +215,12 @@ class NowPlayingPage(Adw.NavigationPage):
         self.like.set_icon_name("starred-symbolic" if liked else "non-starred-symbolic")
         self.like.set_tooltip_text(label)
         self.like.update_property([Gtk.AccessibleProperty.LABEL], [label])
-        if song is not None and is_local(song["id"]):
-            # Only on this phone: nothing on the server to like yet.
-            self.like.set_sensitive(False)
-            self.like.set_tooltip_text("Only on this phone, can't be liked yet")
-            self.like.set_visible(not self.window.connection.serverless)
-        elif song is not None:
+        if song is not None:
+            # A song only on this phone is liked on the phone until the
+            # server has it (docs/local-music.md#hand-over); without a
+            # server there are no likes.
             self.like.set_sensitive(True)
-            self.like.set_visible(True)
+            self.like.set_visible(not self.window.connection.serverless)
         if liked:
             self.like.add_css_class("accent")
         else:
