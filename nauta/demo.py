@@ -132,6 +132,10 @@ class DemoServer:
                 return self.error(50, "User is not authorized for the given operation")
             return self.response(user={"username": lib["user"],
                                        "scrobblingEnabled": True})
+        if method == "getUsers":
+            # Navidrome lists only the signed-in user (the sync service
+            # learns the user name this way, docs/connect.md).
+            return self.response(users={"user": [{"username": lib["user"]}]})
         if method == "getAlbumList2":
             albums = [self._starred(a) for a in lib["albums"]]
             kind = form.get("type", "newest")
@@ -351,16 +355,7 @@ class DemoServer:
         """A PNG gradient in colours derived from the id."""
         key = (cover_id, size)
         if key not in self._covers:
-            digest = hashlib.sha1(cover_id.encode()).digest()
-            hue = digest[0] / 255
-            top = colorsys.hsv_to_rgb(hue, 0.55, 0.85)
-            bottom = colorsys.hsv_to_rgb((hue + 0.12) % 1, 0.75, 0.45)
-            rows = []
-            for y in range(size):
-                f = y / max(1, size - 1)
-                rgb = bytes(int(255 * (a + (b - a) * f)) for a, b in zip(top, bottom))
-                rows.append(b"\x00" + rgb * size)
-            self._covers[key] = _png(size, size, b"".join(rows))
+            self._covers[key] = gradient(cover_id, size)
         return self._covers[key]
 
     def audio(self, song_id):
@@ -378,6 +373,20 @@ class DemoServer:
                     for n in range(AUDIO_SECONDS * rate)))
             self._audio[song_id] = out.getvalue()
         return self._audio[song_id]
+
+
+def gradient(cover_id, size):
+    """A square PNG gradient in colours derived from `cover_id`."""
+    digest = hashlib.sha1(cover_id.encode()).digest()
+    hue = digest[0] / 255
+    top = colorsys.hsv_to_rgb(hue, 0.55, 0.85)
+    bottom = colorsys.hsv_to_rgb((hue + 0.12) % 1, 0.75, 0.45)
+    rows = []
+    for y in range(size):
+        f = y / max(1, size - 1)
+        rgb = bytes(int(255 * (a + (b - a) * f)) for a, b in zip(top, bottom))
+        rows.append(b"\x00" + rgb * size)
+    return _png(size, size, b"".join(rows))
 
 
 def _server(handler, tls):

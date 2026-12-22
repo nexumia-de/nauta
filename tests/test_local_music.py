@@ -9,7 +9,7 @@ import pytest
 from gi.repository import Gio
 
 from conftest import run_until
-from local_files import make
+from nauta.demo_local import make
 from nauta import local_library, local_scan, local_tags
 from nauta.local_music import LocalMusic
 from nauta.offline_store import ALBUM, Store
@@ -232,6 +232,18 @@ def test_a_folder_change_is_saved_and_scanned(local, tmp_path):
     local.folders_changed()
     run_until(lambda: "From the Card" not in
               [s["title"] for s in local.songs.values()], 60)
+
+
+def test_a_changed_file_is_no_longer_a_servers_song(local, music):
+    scanned(local)
+    ids = {s["title"]: s["id"] for s in local.songs.values()}
+    local.aliases.update({"tr-a": ids["Morning Swell"], "tr-b": ids["Night Bus"]})
+    path = music / "Mira/Singles/Night Bus.flac"
+    tagged(path, title="Day Bus", artist="Mira Okafor", album="Singles",
+           album_artist="Mira Okafor", seconds=3)
+    os.utime(path, (1, 1))
+    scanned(local)
+    assert local.aliases == {"tr-a": ids["Morning Swell"]}
 
 
 def test_a_folder_that_is_not_there_is_not_scanned(local, tmp_path):

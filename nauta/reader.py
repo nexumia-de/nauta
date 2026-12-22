@@ -1,6 +1,8 @@
 """Where a page reads the library from (docs/offline.md): the server, or
 the phone (nauta.stored) while offline or when the page shows only what
 is downloaded. Both answer the calls of nauta.api.Subsonic."""
+import functools
+
 from phosh_toolkit import tasks
 from phosh_toolkit.http import NETWORK
 from phosh_toolkit.router import OFFLINE
@@ -49,4 +51,8 @@ class Reader:
                 tasks.run(getattr(stored, method), done, *args)
             else:
                 done(result, error)
-        conn.call(getattr(conn.api, method), answered, *args)
+        # The server's answer with the songs of the music folders.
+        online = self.window.local_online
+        call = getattr(conn.api, method) if online is None else \
+            functools.partial(online.answer, conn.api, method)
+        conn.call(call, answered, *args)

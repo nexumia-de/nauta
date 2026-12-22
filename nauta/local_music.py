@@ -34,6 +34,9 @@ class LocalMusic(GObject.Object):
         self._index = local_scan.load(self._index_file)
         self.songs, self.albums, self.artists, self.cover_files = \
             local_library.build(self._index)
+        # The server's songs that are a file here {server id: local id},
+        # filled by nauta.local_online as pages show them; this session only.
+        self.aliases = {}
         self.scanning = False
         self._again = False
         self._closed = False
@@ -49,8 +52,9 @@ class LocalMusic(GObject.Object):
         return bool(self.songs)
 
     def path(self, song_id):
-        """The file of a local song, or None."""
-        song = self.songs.get(song_id)
+        """The file of a local song, or of a server's song that is a
+        file here, or None."""
+        song = self.songs.get(self.aliases.get(song_id, song_id))
         return Path(song["path"]) if song and Path(song["path"]).is_file() else None
 
     def cover(self, cover_id):
@@ -101,8 +105,13 @@ class LocalMusic(GObject.Object):
         if index != self._index:
             self._index = index
             local_scan.save(self._index_file, index)
+            old = self.songs
             self.songs, self.albums, self.artists, self.cover_files = \
                 local_library.build(index)
+            # A server's song stays a file only while that file is unchanged.
+            for server_id, local_id in list(self.aliases.items()):
+                if self.songs.get(local_id) != old.get(local_id):
+                    self.aliases.pop(server_id, None)
             self.emit("changed")
         if self._again:
             self._again = False

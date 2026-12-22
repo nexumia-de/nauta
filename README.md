@@ -25,7 +25,7 @@ bottom while you browse.
   artists, synced lyrics and volume normalisation. See
   [docs/library.md](docs/library.md).
 - **Find new music** (optional): search YouTube Music for songs,
-  albums or playlists and download single songs or whole albums into
+  albums or playlists and add single songs or whole albums to
   your library through your own
   [MeTube](https://github.com/alexta69/metube) server, set up to save
   audio into Navidrome's music folder. MeTube is reached like Navidrome

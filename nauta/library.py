@@ -3,11 +3,11 @@ loaded on first show from the server or the phone (docs/offline.md)."""
 from gi.repository import Adw, Gio, Gtk
 
 from nauta import playlist_edit, smart_page, text, widgets
+from nauta.local_merge import MAX_ALBUMS, MERGED
 from nauta.offline_button import follow
 
 # Albums are loaded in pages of this size, up to MAX_ALBUMS.
 PAGE = 100
-MAX_ALBUMS = 2000
 
 # Orders of the Albums view: (getAlbumList2 type, name in the menu).
 SORTS = (("newest", "Recently Added"),
@@ -116,10 +116,13 @@ class AlbumsView(View):
                                      self.window.show_album)
             self.show_content(Gtk.ScrolledWindow(
                 child=grid, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True))
-        self._offset += len(albums)
+        # The local albums merged into the server's pages are not counted:
+        # the next page starts after the server's albums.
+        count = sum(1 for album in albums if not album.get(MERGED))
+        self._offset += count
         # Random answers different albums on every page: one page only.
         # The phone answers by name whatever the order.
-        if len(albums) == PAGE and self._offset < MAX_ALBUMS and \
+        if count == PAGE and self._offset < MAX_ALBUMS and \
                 (self.sort != "random" or self.phone):
             self._next_page()
 

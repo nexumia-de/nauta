@@ -115,7 +115,9 @@ class Mpris:
     def status(self):
         if self.player.playing:
             return "Playing"
-        return "Paused" if self.player.media is not None else "Stopped"
+        # A remote has no stream of its own (docs/connect.md).
+        return "Paused" if self.player.media is not None \
+            or self.player.remote is not None else "Stopped"
 
     def metadata(self):
         song = self.player.song
@@ -160,7 +162,8 @@ class Mpris:
                 "CanGoPrevious": GLib.Variant("b", has),
                 "CanPlay": GLib.Variant("b", has),
                 "CanPause": GLib.Variant("b", has),
-                "CanSeek": GLib.Variant("b", bool(player.media and player.media.is_seekable())),
+                "CanSeek": GLib.Variant("b", player.remote is not None or bool(
+                    player.media and player.media.is_seekable())),
                 "CanControl": GLib.Variant("b", True),
             },
         }
