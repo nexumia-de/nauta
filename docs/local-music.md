@@ -4,7 +4,7 @@ title: Local music
 description: Songs from folders on the phone in the library - the Music Folders setting, the scanner and its index, how albums are grouped, how a file is matched with a song the phone or the server has, how the phone's and the server's pages and the player use them, the demo folder, and what of issue 116 is still to do.
 tags: [local-music, library, scanner, gstreamer, flatpak, offline]
 resource: ../nauta/local_music.py
-generated: { by: claude-code/2.1.332, at: 2026-12-17T19:30:00Z }
+generated: { by: claude-code/2.1.332, at: 2026-12-22T19:50:00Z }
 sources:
   - id: nauta-116
     resource: https://github.com/nexumia-de/nauta/issues/116
@@ -52,8 +52,9 @@ server follow (see [still to do](#still-to-do)).
   go. The picture of an album is `cover.jpg`, `folder.jpg`, `cover.png`,
   `folder.png`, `front.jpg`, `front.png` of the file's folder, else the
   embedded picture saved once per album next to the index. Scans start
-  after sign-in (each start) and when the folder list changes; a request
-  while one runs makes another follow. Not yet: pull to refresh.
+  after sign-in (each start), when the folder list changes and with
+  [Refresh Library](#refresh-library); a request while one runs makes
+  another follow.
 - **Songs, albums, artists** (`local_library.py`): ids of their own
   (`local:`, `local-al:`, `local-ar:`, `local-cv:` plus a hash of the path or
   the album key), so a page can tell them from the server's
@@ -71,8 +72,8 @@ server follow (see [still to do](#still-to-do)).
   covers of the phone include local songs, so they show with the **On This
   Phone** toggle (the Downloaded toggle, renamed: tooltip "On This Phone",
   offline "On this phone only while offline") and while offline. A scan
-  that found other songs reloads every loaded view, also the server's
-  (`MainPage.phone_changed`, [below](#in-the-servers-pages)). The row mark
+  that found other songs reloads the loaded views of the phone
+  (`MainPage.phone_changed`; the server's: [below](#in-the-servers-pages)). The row mark
   says "On this phone" for them.
 - **Playing**: `Offline.uri()` gives the file's `file://` URI for a local
   song, `Offline.downloaded()` and `playable()` are true while the file is
@@ -98,12 +99,13 @@ request):
 - **What the server has**: its whole album list (`getAlbumList2`
   `alphabeticalByName`, 500 a call, Navidrome's limit[^nd-lists], read
   until an empty answer, since another server may answer fewer a call; at
-  most 40 calls) and its artists, fetched once and kept 15 minutes. A local
+  most 40 calls) and its artists, read
+  [in the background](#the-servers-lists-come-in-the-background) and kept 15
+  minutes. A local
   album is the server's when the MusicBrainz album id (`musicBrainzId` of
   the server's album[^nd-lists]) or the normalised album artist and name are
   the same; a local artist when the normalised name is. The others are
-  *local only* and carry `merged: True`. A failure of these calls leaves
-  the page with the server's music only (logged).
+  *local only* and carry `merged: True`.
 - **Albums**: local-only albums sort into the server's pages for Name and
   Artist (each page takes those up to its last album; the albums view
   counts only the server's albums for the next offset); with Recently
@@ -135,8 +137,46 @@ request):
   row mark shows; the song keeps the server's id, so plays and likes go to
   the server's song. A queue restored after a restart streams until the
   song's page was shown again.
-- A scan that found other songs reloads every loaded view of the main
-  page (`MainPage.phone_changed`), not only those of the phone.
+- A scan that found other songs changes only the local items in the
+  Albums and Artists views (`local_pages.scanned`): no request to the server
+  when its lists are there, and the list keeps the place it is scrolled to. A
+  search is made again.
+
+## The server's lists come in the background
+
+Since #134 no page waits for the server's lists (up to 41 calls; before,
+the first page waited for them and held all others on a lock):
+
+- `Online.answer` gives the server's answer as it is while there are no
+  lists yet, and starts reading them in a thread of their own
+  (`local-lists`, not one of the six workers that pages and covers share).
+- When they are there, `local_pages.attach` merges what is shown, without
+  asking the server again: the Albums and Artists views take the local items
+  between the server's (`library.View.merge_local`, `widgets.update_store`:
+  only those rows change, so the place stays; a list at its top stays at the
+  top), search results and open album and artist pages are shown again at the
+  same place, and the songs of an open playlist or of Liked Songs are noted as
+  files (`Favourites` asks the server for Liked Songs itself, so
+  `LikedPage` notes them, also when it loads later). A view still reading its
+  pages does it after the last one.
+- **After 15 minutes** the next page starts a new reading, and all pages use
+  the old lists until it ends. The views shown are left as they are: they may
+  lack an album that is new on the server, whose local copy would vanish.
+- **After a failure** the lists are not asked for again for a minute
+  (`BACK_OFF`); then the next page starts it. Pages show the server's music
+  only, or the old lists, meanwhile.
+- **Offline Mode and Sign Out** end the reading before its next call.
+
+What the tests do not show: how long the lists take on a phone with a large
+library ([owner checks](owner-checks.md#local-music-116)).
+
+## Refresh Library
+
+The main menu's **Refresh Library** (F5, Ctrl+R; `Window.refresh`) reads the
+loaded views and the open page again, scans the music folders and calls
+`Online.forget()`: the lists are read again at once, also within the minute
+after a failure, and merged when they come. GTK has no pull to refresh, and
+a gesture of our own would compete with the scrolling, so it is a menu item.
 
 # Demo folder
 
@@ -171,7 +211,8 @@ What of #116 is not here:
   phone": #131.
 - Use without a server account (a second choice beside Connect on the first
   start): #132.
-- Rescan on pull to refresh: Nauta has no pull to refresh yet.
+- The place of local-only artists beside names with "The" and sort names:
+  #146.
 - On the phone: scan time and memory for the owner's `~/Music`, a folder on
   the microSD card, and the time of the server's album list for a large
   library ([owner checks](owner-checks.md#local-music-116)).
@@ -187,8 +228,12 @@ that is gone), the phone's library with local songs and a duplicate;
 by name, local albums sorted into pages by name, by artist and after the
 newest, artists, an artist page, an album page with a file and a bonus
 track, search, Liked Songs and playlists noting their files) and
-`Online` (the server's lists fetched once and again after 15 minutes, no
-merge without files or when the lists fail);
+`Online` (the server's lists read once and again after 15 minutes, no
+merge without files or when the lists fail, no page waiting for them, the
+minute after a failure, `forget()`, Offline Mode and Sign Out);
+`tests/test_local_pages.py`: the lists held back while the pages open, then
+merged into the views, the open pages and the search, Liked Songs noting
+their files, the place kept, a scan and Refresh Library;
 `tests/test_local_ui.py`: Music Folders in Preferences, the phone's pages,
 a local-only album after the server's, the demo's *Low Tide* playing its
 file and showing the bonus track, and playing a local file. The audio files

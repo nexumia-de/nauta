@@ -1,5 +1,7 @@
+import atexit
 import logging
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -15,6 +17,13 @@ from nauta import (APP_ID, NAME, NIGHTLY, REPO, REPO_URL, SUPPORT_URL,  # noqa: 
 log = logging.getLogger("nauta")
 
 
+def demo_folder():
+    """A new folder for the demo's data, removed when the app quits."""
+    folder = tempfile.mkdtemp(prefix="nauta-demo-")
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return Path(folder)
+
+
 def demo_connection():
     """NAUTA_DEMO=<dir>: signed in to the recorded demo library served by
     nauta.demo, with nothing stored on disk or in the keyring (store
@@ -23,7 +32,7 @@ def demo_connection():
     from nauta import connection, keyring, settings
     from nauta.demo import PASSWORD, DemoServer
     server = DemoServer(os.environ["NAUTA_DEMO"]).start()
-    store = settings.Store(Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "account.json")
+    store = settings.Store(demo_folder() / "account.json")
     account = store.load()
     account.remote_url = server.url
     account.user_name = server.library["user"]
@@ -35,7 +44,7 @@ def demo_connection():
     account.music_default_on = False
     try:
         from nauta.demo_local import make_folder
-        music = make_folder(Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "Music",
+        music = make_folder(demo_folder() / "Music",
                             Path(os.environ["NAUTA_DEMO"]) / "local.json")
         account.music_folders = [str(music)]
     except Exception:
@@ -44,7 +53,7 @@ def demo_connection():
     keyring.store(keyring.PASSWORD, PASSWORD)
     conn = connection.Connection(store, watch=False)
     conn.demo_server = server
-    conn.offline_root = Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "offline"
+    conn.offline_root = demo_folder() / "offline"
     return conn
 
 
@@ -56,7 +65,7 @@ def demo_downloads():
     server = DemoMeTube(os.environ["NAUTA_DEMO"]).start()
     youtube_music = DemoYouTubeMusic(os.environ["NAUTA_DEMO"]).start()
     store = settings.DownloadStore(
-        Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "downloads.json")
+        demo_folder() / "downloads.json")
     account = store.load()
     account.remote_url = server.url
     store.save(account)
@@ -86,7 +95,7 @@ def demo_link(connection):
     from nauta.sync.link import Link
     sync = DemoSync(connection.demo_server.url, connection.account.user_name)
     store = settings.SyncStore(
-        Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "sync.json")
+        demo_folder() / "sync.json")
     account = store.load()
     account.remote_url = sync.url
     account.device_name = "Robin's Phone"
@@ -121,6 +130,7 @@ class Application(Adw.Application):
                                ("find-music", self._on_find_music),
                                ("preferences", self._on_preferences),
                                ("search", self._on_search),
+                               ("refresh", self._on_refresh),
                                ("play-pause", self._on_play_pause),
                                ("now-playing", self._on_now_playing),
                                ("show-liked", self._on_show_liked),
@@ -158,6 +168,7 @@ class Application(Adw.Application):
         self.set_accels_for_action("app.preferences", ["<Control>comma"])
         self.set_accels_for_action("app.search", ["<Control>f"])
         self.set_accels_for_action("app.find-music", ["<Control>d"])
+        self.set_accels_for_action("app.refresh", ["F5", "<Control>r"])
         for n in range(4):
             self.set_accels_for_action(f"app.show-view({n})", [f"<Control>{n + 1}"])
 
@@ -219,6 +230,10 @@ class Application(Adw.Application):
 
     def _window(self):
         return self.props.active_window
+
+    def _on_refresh(self, *_):
+        if self._window():
+            self._window().refresh()
 
     def _on_show_view(self, action, index):
         if self._window():

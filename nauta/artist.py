@@ -6,6 +6,7 @@ from gi.repository import Adw, Gtk
 from nauta import actions, favourites, text, widgets
 from nauta.discography_view import DiscographySection
 from nauta.local_library import is_local
+from nauta.local_merge import has_merged
 from nauta.pages import LoadingPage, label, page
 
 # Popular songs shown.
@@ -53,6 +54,13 @@ class ArtistPage(LoadingPage):
                   artist.get("name") or "", TOP)
         conn.call(conn.api.artist_info, lambda r, e: got("info", r, e),
                   artist["id"])
+
+    def merged(self, overlay):
+        if is_local(self.artist["id"]) or has_merged(self.artist.get("album")):
+            return None
+        artist = overlay.artist(self.artist)
+        return None if artist is self.artist else \
+            (artist, self.top, {"similarArtist": self.similar})
 
     def build(self, result):
         artist, top, info = result

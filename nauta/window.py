@@ -8,6 +8,7 @@ from phosh_toolkit.proxy import MediaProxy
 from nauta import NAME
 from nauta import connection as connection_module
 from nauta import downloads as downloads_module
+from nauta import local_pages
 from nauta.artist import ArtistPage
 from nauta.favourites import Favourites
 from nauta.discography_view import ReleaseCovers
@@ -16,7 +17,6 @@ from nauta.main_page import MainPage
 from nauta.musicbrainz import MusicBrainz
 from nauta.liked import LikedPage
 from nauta.local_music import LocalMusic
-from nauta.local_online import Online
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
 from nauta.offline import Offline, connection_root
@@ -24,7 +24,7 @@ from nauta.offline_entries import entry_targets
 from nauta.offline_store import PLAYLIST
 from nauta.outbox import Outbox
 from nauta.outbox_sender import Sender
-from nauta.pages import AlbumPage, PlaylistPage
+from nauta.pages import AlbumPage, LoadingPage, PlaylistPage
 from nauta.player import Player
 from nauta.player_bar import PlayerBar
 from nauta.reader import Reader
@@ -182,7 +182,7 @@ class Window(Adw.ApplicationWindow):
             self.player.offline = self.offline
             self.local = LocalMusic(self.connection.account, self._own_files)
             self.offline.local = self.local
-            self.local_online = Online(self.local)
+            self.local_online = local_pages.attach(self, self.local)
             self.library = Stored(
                 self.offline.store, self.offline.extras,
                 lambda: self.favourites.ids if self.favourites.loaded else None,
@@ -221,15 +221,19 @@ class Window(Adw.ApplicationWindow):
             for t in entry_targets(i, e) if Path(t).is_absolute())
 
     def _on_local_changed(self, local):
-        """A scan found other songs: the phone's pages read them again."""
+        """A scan found other songs: the phone's pages read them again,
+        the server's pages show them too."""
         if self.library is not None:
             self.library.invalidate()
         if self.main is not None:
             self.main.phone_changed()
+        if self.local_online is not None:
+            local_pages.scanned(self)
 
     def _stop_offline(self):
         if self.local is not None:
             self.local.close()
+            self.local_online.close()
             self.local = self.local_online = None
         if self.offline is not None:
             self.offline.close()
@@ -267,6 +271,19 @@ class Window(Adw.ApplicationWindow):
         action = self.get_application().lookup_action("offline-mode")
         if action is not None:
             action.set_state(GLib.Variant.new_boolean(on))
+
+    def refresh(self):
+        """Refresh Library (main menu, F5): read the server, its lists
+        for the local songs and the music folders again."""
+        if self.main is None:
+            return
+        if self.local_online is not None:
+            self.local_online.forget()
+            self.local.rescan()
+        self.main.refresh()
+        page = self.nav.get_visible_page()
+        if isinstance(page, LoadingPage):
+            page.reload()
 
     def show_view(self, index):
         if self.main is not None:
