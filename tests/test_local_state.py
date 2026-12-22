@@ -104,15 +104,34 @@ def test_hand_over_takes_what_waits_for_the_found_songs(tmp_path):
     s.add("pl", [L1, L2], tail="s1")
     entry = s.entries["pl"][0]
     server = {"id": "tr-9", "title": "Here"}
-    handed = s.hand_over({"local:1": server})
-    assert handed == {"likes": [server], "plays": [(server, 7)],
-                      "entries": {"pl": [("s1", server, entry)]}}
-    assert entry["after"] == "s1" and entry["song"] == {
-        k: v for k, v in L1.items() if k != "path"}
-    assert s.pending == {"local:2"} and s.plays == []
-    assert [m["id"] for m in state(tmp_path).merged("pl", [S1])] == ["s1", "local:2"]
-    s.restore("pl", [entry for _a, _s, entry in handed["entries"]["pl"]])
-    assert s.count("pl") == 2
+    found = {"local:1": server}
+    like = s.likes["local:1"]
+    assert s.hand_over(found) == {"likes": [(server, like)],
+                                  "plays": [(server, 7)], "playlists": ["pl"]}
+    # The entries stay, also on disk, until the playlist was read.
+    assert s.plays == [] and state(tmp_path).count("pl") == 2
+    assert s.take("pl", found) == [("s1", server, entry)]
+    assert s.take("pl", found) == []
+    assert s.pending == {"local:2"}
+    assert [m["id"] for m in state(tmp_path).merged("pl", [S1, server])] == \
+        ["s1", "tr-9", "local:2"]
+
+
+def test_entries_that_stay_keep_their_place_after_a_handed_over_song(tmp_path):
+    for tail, before in (("s1", ["s1"]), (None, []), (END, ["s1"])):
+        s = state(tmp_path)
+        s.entries = {}
+        s.add("pl", [L1, L2], tail=tail)
+        song = {"id": "tr-9"}
+        (_after, _song, entry), = s.take("pl", {"local:1": song})
+        after = [] if before else ["s1"]
+        server = [S1, song] if before else [song, S1]
+        assert [m["id"] for m in s.merged("pl", server)] == \
+            [*before, "tr-9", "local:2", *after]
+        # The server did not take it: as before.
+        s.restore("pl", entry, song)
+        assert [m["id"] for m in s.merged("pl", [S1])] == \
+            [*before, "local:1", "local:2", *after]
 
 
 def test_insertions_put_handed_songs_after_their_server_song():

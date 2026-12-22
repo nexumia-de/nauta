@@ -17,33 +17,59 @@ def hand_over(window, found):
     if state is None or sender is None:
         return
     handed = state.hand_over(found)
-    for song in handed["likes"]:
-        window.favourites.set_liked(favourites.SONG, song, True)
+    for song, local in handed["likes"]:
+        _like(window, state, song, local)
     for song, at in handed["plays"]:
         sender.play(song["id"], at)
         if window.offline is not None:
             window.offline.played(song, at)
-    for playlist_id, entries in handed["entries"].items():
-        _into_playlist(window, playlist_id, entries)
-    if handed["likes"] or handed["entries"]:
+    for playlist_id in handed["playlists"]:
+        _into_playlist(window, state, playlist_id, found)
+    if handed["likes"]:
         window.playlists_changed()
 
 
-def _into_playlist(window, playlist_id, handed):
-    """Insert the songs where their local entries were; the entries wait
-    here again when the playlist can't be read."""
+def _like(window, state, song, local):
+    """Like the server's song; the phone keeps the like when the server
+    does not take it."""
+    def done(error):
+        # A later like or unlike of the song waits in the outbox: that one
+        # is what the user wants.
+        if error is None or window.local_state is not state \
+                or window.sender.outbox.holds_star(favourites.SONG, song["id"]):
+            return
+        log.info("local: hand-over of a like: %s", error)
+        window.favourites.set_liked(favourites.SONG, local, True)
+    window.favourites.set_liked(favourites.SONG, song, True, done)
+
+
+def _into_playlist(window, state, playlist_id, found):
+    """Insert the songs where their local entries are. The entries stay
+    on the phone until the playlist was read (the app may be closed before
+    that), and wait again when the server does not take the song."""
     def read(playlist, error):
+        if window.local_state is not state:
+            return
         if error is not None or not playlist.get("id"):
             log.info("local: hand-over to playlist %s: %s", playlist_id,
                      error or "no playlist in the answer")
-            window.local_state.restore(playlist_id, [e for _a, _s, e in handed])
             return
-        for index, song in insertions(playlist.get("entry") or [],
-                                      [(a, s) for a, s, _e in handed]):
-            window.sender.edit_playlist(
-                {**playlist, "changed": None},
-                {"op": "insert", "index": index, "song": song},
-                lambda error, queued: error and log.info(
-                    "local: hand-over to playlist %s: %s", playlist_id, error))
+        taken = state.take(playlist_id, found)
+        for index, (song, entry) in insertions(
+                playlist.get("entry") or [], [(a, (s, e)) for a, s, e in taken]):
+            insert(playlist, index, song, entry)
+
+    def insert(playlist, index, song, entry):
+        def done(error, queued):
+            if window.local_state is not state:
+                return
+            if error is not None:
+                log.info("local: hand-over to playlist %s: %s", playlist_id, error)
+                state.restore(playlist_id, entry, song)
+            if queued is False:     # else the outbox says when it is sent
+                window.playlists_changed()
+        window.sender.edit_playlist(
+            {**playlist, "changed": None},
+            {"op": "insert", "index": index, "song": song}, done)
     conn = window.connection
     conn.call(conn.api.playlist, read, playlist_id)

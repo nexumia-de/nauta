@@ -224,15 +224,21 @@ def test_only_local_likes_are_not_an_empty_liked_songs_page(window, folder):
     assert "Nothing" in shown and "Nothing Liked Yet" not in shown
 
 
-def test_what_waits_is_handed_over_when_the_server_has_the_song(
-        window, demo, tmp_path):
+@pytest.fixture
+def swell(window, tmp_path):
+    """A file of a song the server has too."""
     folder = tmp_path / "Music"
     folder.mkdir()
     make(str(folder / "01.flac"), seconds=3, title="Morning Swell",
          artist="Harbour Lights", album="Low Tide", track_number=1,
          musicbrainz_trackid="rec-lowtide-1")
     add_folder(window, folder)
-    local = next(iter(window.local.songs.values()))
+    return next(iter(window.local.songs.values()))
+
+
+def test_what_waits_is_handed_over_when_the_server_has_the_song(
+        window, demo, swell):
+    local = swell
     window.favourites.set_liked("song", local, True)
     window.local_state.play(local, at=1234)
     window.local_state.add("pl-commute", [local], None)
@@ -245,3 +251,43 @@ def test_what_waits_is_handed_over_when_the_server_has_the_song(
     run_until(lambda: server_id in window.favourites.ids, 15)
     playlist = next(p for p in demo.playlists if p["id"] == "pl-commute")
     run_until(lambda: playlist["entries"][:1] == [server_id], 15)
+
+
+def on_server(window, demo):
+    return next(s for s in demo.library["songs"] if s["title"] == "Morning Swell")
+
+
+def test_an_open_playlist_shows_the_song_handed_over(window, demo, swell):
+    from nauta.local_handover import hand_over
+    window.local_state.add("pl-commute", [swell], None)
+    song = on_server(window, demo)
+    window.show_playlist({"id": "pl-commute", "name": "Commute"})
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
+    hand_over(window, {swell["id"]: song})
+    run_until(lambda: page.songs[0]["id"] == song["id"], 15)
+
+
+def test_what_the_server_does_not_take_waits_again(window, demo, swell):
+    from nauta.api import SubsonicError
+    from nauta.local_handover import hand_over
+    state, api = window.local_state, window.connection.api
+    song = on_server(window, demo)
+    window.favourites.ids.discard(song["id"])
+    asked = []
+
+    def refuse(*args, **kwargs):
+        asked.append(args)
+        raise SubsonicError("no", kind="server")
+    window.favourites.set_liked("song", swell, True)
+    state.add("pl-commute", [swell], None)
+    api.star = api.set_playlist_songs = refuse
+    try:
+        hand_over(window, {swell["id"]: song})
+        # Nothing of the playlist is taken before it was read.
+        assert state.count("pl-commute") == 1 and not state.likes
+        run_until(lambda: len(asked) == 2 and state.count("pl-commute") == 1
+                  and state.liked(swell["id"]), 15)
+    finally:
+        del api.star, api.set_playlist_songs
+    assert not window.favourites.liked(song)

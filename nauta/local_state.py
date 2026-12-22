@@ -196,41 +196,56 @@ class LocalState:
     # --- hand-over ----------------------------------------------------
 
     def hand_over(self, found):
-        """`found` {local song id: the server's song}: takes out what of
-        them waits here. {"likes": [server songs], "plays": [(server song,
-        time)], "entries": {playlist id: [(after, server song, the entry)]}}."""
-        handed = {"likes": [], "plays": [], "entries": {}}
-        for local_id in [i for i in self.likes if i in found]:
-            del self.likes[local_id]
-            handed["likes"].append(found[local_id])
-        kept = []
-        for play in self.plays:
-            song = found.get(play["song"]["id"])
-            if song is None:
-                kept.append(play)
-            else:
-                handed["plays"].append((song, play["time"]))
-        self.plays = kept
-        for playlist_id, items in self.entries.items():
-            moving = [e for e in items if e["song"]["id"] in found]
-            if moving:
-                self.entries[playlist_id] = [e for e in items if e not in moving]
-                handed["entries"][playlist_id] = [
-                    (e["after"], found[e["song"]["id"]], e) for e in moving]
-        self._changed()
-        return handed
+        """`found` {local song id: the server's song}: takes out the likes
+        and plays of them. {"likes": [(server song, song)], "plays":
+        [(server song, time)], "playlists": [ids of the playlists with
+        entries of them, which stay until take()]}."""
+        likes = [(found[i], self.likes.pop(i)) for i in list(self.likes)
+                 if i in found]
+        plays = [(found[p["song"]["id"]], p["time"]) for p in self.plays
+                 if p["song"]["id"] in found]
+        self.plays = [p for p in self.plays if p["song"]["id"] not in found]
+        playlists = [i for i, items in self.entries.items()
+                     if any(e["song"]["id"] in found for e in items)]
+        if likes or plays:
+            self._changed()
+        return {"likes": likes, "plays": plays, "playlists": playlists}
 
-    def restore(self, playlist_id, entries):
-        """Entries whose hand-over failed wait again."""
-        self.entries.setdefault(playlist_id, []).extend(entries)
+    def take(self, playlist_id, found):
+        """Takes out the entries of the `found` songs: [(after, server
+        song, the entry)] in the order shown. An entry that stays and came
+        after one of them now follows its song on the server."""
+        taken, kept, now = [], [], {}
+        for entry in self.entries.get(playlist_id, ()):
+            after = entry["after"]
+            song = found.get(entry["song"]["id"])
+            if song is not None:
+                taken.append((after, song, entry))
+                now[after] = song["id"]
+            else:
+                kept.append({**entry, "after": now.get(after, after)})
+        if taken:
+            self.entries[playlist_id] = kept
+            self._changed()
+        return taken
+
+    def restore(self, playlist_id, entry, song):
+        """The server did not take `song` for `entry`: it waits again,
+        before the entries that take() put after the song."""
+        items = self.entries.get(playlist_id, [])
+        n = next((n for n, e in enumerate(items) if e["after"] == song["id"]),
+                 len(items))
+        self.entries[playlist_id] = items[:n] + [entry] + [
+            {**e, "after": entry["after"]} if e["after"] == song["id"] else e
+            for e in items[n:]]
         self._changed()
 
 
 def insertions(server, handed):
     """Where the handed-over songs go into the server's list `server`:
     [(index, song)], ascending, each index valid once the ones before are
-    inserted. `handed` is [(after, song)] in the order shown; songs after
-    the same server song keep their order."""
+    inserted. `handed` is [(after, song)] in the order shown (`song` is
+    passed on as it is); songs after the same server song keep their order."""
     out = [(s.get("id"), False) for s in server]
     for after, song in handed:
         if after is None:

@@ -295,7 +295,12 @@ decision in #116[^nauta-131]).
   outbox with their time (`Sender.play(id, at)`) and to the smart
   downloads' history; playlist entries are inserted into the server's
   playlist after their server song (`insertions`, `insert` edits through
-  the sender). When the playlist can't be read the entries wait again.
+  the sender). The entries leave the phone only once the playlist was read
+  (`LocalState.take`), so closing the app before that loses nothing; the
+  entries that stay and came after a handed-over song now follow it, so the
+  order shown stays. A like or an insert the server answers with an error
+  waits on the phone again (`restore`), for the next overlay. What waits in
+  the outbox follows [its rules](outbox.md): a refusal there drops it.
 
 - **What a file only on the phone can't do** (the server has nothing to
   start from): Song Radio, Go to Album and Go to Artist are not in its
@@ -336,7 +341,8 @@ merge without files or when the lists fail, no page waiting for them, the
 minute after a failure, `forget()`, Offline Mode and Sign Out);
 `tests/test_local_state.py`: likes and plays on disk, a broken file,
 playlist entries in their place, removal with Undo, a new order, the
-hand-over and where its songs are inserted, `Online` searching the
+hand-over (entries that stay keep their place, a song the server did not
+take) and where its songs are inserted, `Online` searching the
 server's album once and not for an album only on the phone;
 `tests/test_local_pages.py`: the lists held back while the pages open, then
 merged into the views, the open pages and the search, Liked Songs noting
