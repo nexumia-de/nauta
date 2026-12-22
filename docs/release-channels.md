@@ -49,7 +49,9 @@ audio. No network is used.
 | `albums` | Albums | – |
 | `album` | An album | `app.show-album('<id>')` |
 | `now-playing` | Now Playing with the queue | `app.play-album('<id>')` |
+| `local-music` | An album from the demo's music folder | `app.show-album('local-al:<hash>')` |
 
 The demo library (`tests/data/demo/library.json`, invented names, CC0)
 was generated once with a script in the first pull request's session;
-edit it by hand.
+edit it by hand. The demo's music folder is written at start from
+`tests/data/demo/local.json` ([local music](local-music.md#demo-folder)).

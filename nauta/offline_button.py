@@ -163,18 +163,23 @@ def liked_button(window, found):
 
 
 def mark(window, song_id):
-    """A small "downloaded" icon for a song row that follows the
-    state; None before sign-in."""
+    """A small "on this phone" icon for a song row that follows the
+    state: downloaded, or a file in a music folder; None before
+    sign-in."""
     manager = window.offline
     if manager is None:
         return None
     image = Gtk.Image(icon_name="folder-download-symbolic", pixel_size=14,
-                      valign=Gtk.Align.CENTER, tooltip_text="Downloaded")
+                      valign=Gtk.Align.CENTER)
     image.add_css_class("dimmed")
-    image.update_property([Gtk.AccessibleProperty.LABEL], ["Downloaded"])
 
     def update(widget):
-        widget.set_visible(manager.downloaded(song_id))
+        here = manager.downloaded(song_id)
+        widget.set_visible(here)
+        if here:
+            label = "Downloaded" if manager.path(song_id) else "On this phone"
+            widget.set_tooltip_text(label)
+            widget.update_property([Gtk.AccessibleProperty.LABEL], [label])
     follow(manager, image, update)
     update(image)
     return image

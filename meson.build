@@ -1,5 +1,5 @@
 project('nauta',
-  version: '0.6.1',
+  version: '0.7.0',
   meson_version: '>= 1.0',
   license: 'AGPL-3.0-or-later',
 )
@@ -21,8 +21,10 @@ python.install_sources(
   'nauta/background.py',
   'nauta/connection.py',
   'nauta/demo.py',
+  'nauta/demo_local.py',
   'nauta/demo_metube.py',
   'nauta/demo_musicbrainz.py',
+  'nauta/demo_sync.py',
   'nauta/discography.py',
   'nauta/discography_view.py',
   'nauta/downloads.py',
@@ -34,7 +36,9 @@ python.install_sources(
   'nauta/main_page.py',
   'nauta/liked.py',
   'nauta/local_library.py',
+  'nauta/local_merge.py',
   'nauta/local_music.py',
+  'nauta/local_online.py',
   'nauta/local_scan.py',
   'nauta/local_tags.py',
   'nauta/loudness.py',
@@ -79,6 +83,7 @@ python.install_sources(
   'nauta/reader.py',
   'nauta/reorder.py',
   'nauta/resume.py',
+  'nauta/search_view.py',
   'nauta/settings.py',
   'nauta/setup.py',
   'nauta/sleep.py',
@@ -93,6 +98,33 @@ python.install_sources(
   'nauta/window.py',
   'nauta/ytmusic.py',
   subdir: 'nauta',
+)
+python.install_sources(
+  'nauta/sync/__init__.py',
+  'nauta/sync/attach.py',
+  'nauta/sync/clock.py',
+  'nauta/sync/devices.py',
+  'nauta/sync/follower.py',
+  'nauta/sync/link.py',
+  'nauta/sync/preferences.py',
+  'nauta/sync/socket.py',
+  subdir: 'nauta/sync',
+)
+# The sync service's package (docs/connect.md): its queue rules are the
+# protocol's, and the demo runs the service in the app.
+python.install_sources(
+  'server/nauta_sync/__init__.py',
+  'server/nauta_sync/__main__.py',
+  'server/nauta_sync/connect.py',
+  'server/nauta_sync/groups.py',
+  'server/nauta_sync/hub.py',
+  'server/nauta_sync/navidrome.py',
+  'server/nauta_sync/service.py',
+  'server/nauta_sync/state.py',
+  'server/nauta_sync/together.py',
+  'server/nauta_sync/tokens.py',
+  'server/nauta_sync/websocket.py',
+  subdir: 'nauta_sync',
 )
 # Loaded next to the Python files, also from the source tree.
 install_data('nauta/style.css', install_dir: pythondir / 'nauta')

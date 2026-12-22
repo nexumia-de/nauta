@@ -31,7 +31,7 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     from nauta.main_page import MainPage
     from nauta.nowplaying import NowPlayingPage
     from nauta.artist import ArtistPage
-    from nauta.pages import AlbumPage, PlaylistPage, SearchPage
+    from nauta.pages import AlbumPage, PlaylistPage
     from nauta.preferences import PreferencesDialog
     from nauta.window import Window
 
@@ -153,8 +153,11 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     run_until(lambda: playlist.stack.get_visible_child_name() == "content")
 
     window.show_search()
-    search = visible(window)
-    assert isinstance(search, SearchPage)
+    assert visible(window) is main
+    search = main.views["search"]
+    assert main.stack.get_visible_child() is search
+    focus = window.get_focus()
+    assert focus is not None and focus.is_ancestor(search.entry)
     search.search("harbour")
     run_until(lambda: search.stack.get_visible_child_name() == "results")
 
@@ -367,7 +370,6 @@ def test_find_and_download_new_music(app, demo, mtls_metube, youtube_music, pki,
     a search, a download and its end, the list of downloads and the
     preferences (docs/downloads.md)."""
     from nauta import downloads, find
-    from nauta.pages import SearchPage
     from nauta.preferences import PreferencesDialog
     from nauta.window import Window
 
@@ -394,8 +396,7 @@ def test_find_and_download_new_music(app, demo, mtls_metube, youtube_music, pki,
     monkeypatch.setattr(window, "toast", toasts.append)
 
     window.show_search()
-    search = visible(window)
-    assert isinstance(search, SearchPage)
+    search = window.main.views["search"]
     search.search("pine smoke")
     run_until(lambda: search.stack.get_visible_child_name() == "empty")
     search.stack.get_child_by_name("empty").get_child().emit("clicked")
@@ -409,7 +410,7 @@ def test_find_and_download_new_music(app, demo, mtls_metube, youtube_music, pki,
     run_until(lambda: isinstance(visible(window), find.FindMusicPage))
     page = visible(window)
     # The setup page made way: swiping back returns to the library search.
-    assert window.nav.get_previous_page(page) is search
+    assert window.nav.get_previous_page(page) is window.main
     assert settings.DownloadStore().load().certificate
     # The query from the library search was taken along.
     assert page.entry.get_text() == "pine smoke"
@@ -428,9 +429,14 @@ def test_find_and_download_new_music(app, demo, mtls_metube, youtube_music, pki,
     box = page.stack.get_child_by_name("results").get_child().get_child().get_child()
     row = box.get_row_at_index(0)
     assert row.get_title().startswith("Juniper Vale - Pine Smoke")
+    # "Download" means keeping music on the phone; MeTube adds to the
+    # library on the server (#68).
+    assert row.download.get_icon_name() == "list-add-symbolic"
+    assert row.download.get_tooltip_text() == "Add to Library"
     row.download.emit("clicked")
-    run_until(lambda: any("Downloaded" in t for t in toasts), 20)
+    run_until(lambda: any("Added to Library: “" in t for t in toasts), 20)
     assert row.download.get_icon_name() == "object-select-symbolic"
+    assert row.download.get_tooltip_text() == "Adding to Library"
     added = [b for m, p, b in mtls_metube.requests if p == "add"]
     assert added[0]["format"] == "m4a"
 
@@ -439,6 +445,7 @@ def test_find_and_download_new_music(app, demo, mtls_metube, youtube_music, pki,
 
     window.nav.push(find.DownloadsPage(window))
     downloads_page = visible(window)
+    assert downloads_page.get_title() == "Library Requests"
     run_until(lambda: downloads_page.stack.get_visible_child_name() == "list")
     window.nav.pop()
     run_until(lambda: dl._watchers == 0)
@@ -600,8 +607,10 @@ def test_find_albums_and_playlists(app, demo, metube, youtube_music, monkeypatch
     run_until(lambda: collection.stack.get_visible_child_name() == "songs")
     assert [r.get_title() for r in collection.rows] == [
         "Northern Tide", "Lanterns on the Pier", "Saltwater Letters"]
+    assert collection.download_all.get_label() == "Add All to Library"
     collection.download_all.emit("clicked")
-    run_until(lambda: any("Downloaded “Saltwater Letters”" in t for t in toasts), 20)
+    run_until(lambda: any("Added to Library: “Saltwater Letters”" in t for t in toasts), 20)
+    assert collection.download_all.get_label() == "Adding to Library"
     added = [b for m, p, b in metube.requests if p == "add"]
     assert [b["url"] for b in added] == [
         "https://music.youtube.com/playlist?list=OLAK5uy_demoHarbour01"]
@@ -619,7 +628,7 @@ def test_find_albums_and_playlists(app, demo, metube, youtube_music, monkeypatch
     run_until(lambda: collection.stack.get_visible_child_name() == "songs")
     assert [r.get_title() for r in collection.rows] == ["Glass Orchard", "Slow Satellite"]
     collection.download_all.emit("clicked")
-    run_until(lambda: any("Downloaded “Glass Orchard”" in t for t in toasts), 20)
+    run_until(lambda: any("Added to Library: “Glass Orchard”" in t for t in toasts), 20)
     playlist = "https://music.youtube.com/playlist?list=OLAK5uy_demoOkafor001"
     assert [b["url"] for m, p, b in metube.requests if p in ("browse", "add")][-2:] == \
         [playlist, playlist]
@@ -634,7 +643,7 @@ def test_find_albums_and_playlists(app, demo, metube, youtube_music, monkeypatch
     collection = visible(window)
     run_until(lambda: collection.stack.get_visible_child_name() == "songs")
     collection.rows[1].download.emit("clicked")
-    run_until(lambda: any("Downloaded “Pine Smoke”" in t for t in toasts), 20)
+    run_until(lambda: any("Added to Library: “Pine Smoke”" in t for t in toasts), 20)
     added = [b for m, p, b in metube.requests if p == "add"]
     assert added[-1]["url"] == "https://music.youtube.com/watch?v=demo0000005"
     assert collection.download_all.get_sensitive()

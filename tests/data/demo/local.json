@@ -1,0 +1,94 @@
+{
+ "folders": [
+  {
+   "name": "Juniper Static - Tape Hiss Summer",
+   "cover": "local-tape-hiss-summer",
+   "files": [
+    {
+     "name": "01 Porch Light.flac",
+     "seconds": 174,
+     "tags": {
+      "title": "Porch Light",
+      "artist": "Juniper Static",
+      "album": "Tape Hiss Summer",
+      "album_artist": "Juniper Static",
+      "track_number": 1
+     }
+    },
+    {
+     "name": "02 Cicada Radio.flac",
+     "seconds": 211,
+     "tags": {
+      "title": "Cicada Radio",
+      "artist": "Juniper Static",
+      "album": "Tape Hiss Summer",
+      "album_artist": "Juniper Static",
+      "track_number": 2
+     }
+    },
+    {
+     "name": "03 Lemonade Stand.flac",
+     "seconds": 158,
+     "tags": {
+      "title": "Lemonade Stand",
+      "artist": "Juniper Static",
+      "album": "Tape Hiss Summer",
+      "album_artist": "Juniper Static",
+      "track_number": 3
+     }
+    },
+    {
+     "name": "04 Last Bus Out.flac",
+     "seconds": 243,
+     "tags": {
+      "title": "Last Bus Out",
+      "artist": "Juniper Static",
+      "album": "Tape Hiss Summer",
+      "album_artist": "Juniper Static",
+      "track_number": 4
+     }
+    }
+   ]
+  },
+  {
+   "name": "Harbour Lights - Low Tide",
+   "files": [
+    {
+     "name": "01 Morning Swell.flac",
+     "seconds": 150,
+     "tags": {
+      "title": "Morning Swell",
+      "artist": "Harbour Lights",
+      "album": "Low Tide",
+      "album_artist": "Harbour Lights",
+      "track_number": 1,
+      "musicbrainz_trackid": "rec-lowtide-1"
+     }
+    },
+    {
+     "name": "02 Glass Harbour.flac",
+     "seconds": 203,
+     "tags": {
+      "title": "Glass Harbour",
+      "artist": "Harbour Lights",
+      "album": "Low Tide",
+      "album_artist": "Harbour Lights",
+      "track_number": 2,
+      "musicbrainz_trackid": "rec-lowtide-2"
+     }
+    },
+    {
+     "name": "07 Sea Glass (Demo).flac",
+     "seconds": 198,
+     "tags": {
+      "title": "Sea Glass (Demo)",
+      "artist": "Harbour Lights",
+      "album": "Low Tide",
+      "album_artist": "Harbour Lights",
+      "track_number": 7
+     }
+    }
+   ]
+  }
+ ]
+}

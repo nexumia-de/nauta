@@ -14,6 +14,39 @@ else done; what is left is here. Nothing below has been run by an agent.
 Write the result into the linked doc and tick the box (or delete the
 section) in the same commit.
 
+# Play on another device and listen together (#86)
+
+The sync service and the app were tested in the cloud container only
+([devices](connect.md#checked)).
+
+- [ ] Tag the service's first release so the image is built and pushed
+  (owner only: tags), then run it next to Navidrome
+  (`server/compose.example.yml`) behind Pangolin with Navidrome's policy:
+
+  ```sh
+  git tag sync-v0.1.0
+  ```
+
+  ```sh
+  git push origin sync-v0.1.0
+  ```
+
+- [ ] After the tag's workflow run, pull the image on the Docker host
+  without a registry login. A new GitHub package can start private;
+  then set `nauta-sync` to public in its package settings.
+
+  ```sh
+  docker pull ghcr.io/nexumia-de/nauta-sync:0.1.0
+  ```
+
+- [ ] Preferences → Devices on the phone and the Legion Go: the address,
+  Status "Connected as …".
+- [ ] The phone hands playback to the Legion Go and back (speaker button
+  in the player bar); pause, next, seek and volume from the phone.
+- [ ] Two phones listen together over mobile data: start, join with the
+  code, let in; both play the same place (by ear); a guest adds a song;
+  leave and end.
+
 # Drag to reorder (#72)
 
 On the phone's touchscreen, with the Flatpak from the first release
@@ -144,7 +177,7 @@ Tested with the MeTube stand-in only.
   button = `youtu.be/…`?); if it was another form, note it in
   [finding new music](downloads.md#search) and the tests.
 - [ ] On the phone, paste a `youtu.be` link and a YouTube Music song
-  link into Find New Music: one "Pasted Link" row each; Download puts
+  link into Find New Music: one "Pasted Link" row each; Add to Library puts
   the song into MeTube and later into Navidrome.
 
 # Album and playlist search on the phone (#22)
@@ -155,10 +188,10 @@ MeTube, in Find New Music on YouTube Music:
 - [ ] Albums and Playlists filters: results with title and the
   "Album • Artist • Year" line. Note the system language (`hl`).
 - [ ] Opening an album and a playlist lists its songs.
-- [ ] "Download All" on an album: every song queued in MeTube, track
+- [ ] "Add All to Library" on an album: every song queued in MeTube, track
   numbers set, the album appears in Navidrome. Note the folder MeTube
   used (`OUTPUT_TEMPLATE_PLAYLIST`).
-- [ ] Downloading a single song from an album page.
+- [ ] Adding a single song to the library from an album page.
 - [ ] Pasting an album link (`…/browse/MPREb_…`) and a playlist link
   opens the album or playlist page.
 - [ ] If YouTube Music answers differently than
@@ -174,10 +207,10 @@ phone, in Find New Music on YouTube Music → Songs:
 - [ ] A search for a common title lists songs with "Artist • Album •
   3:12" under each title. Note the system language (`hl`) if it is
   neither English nor German.
-- [ ] Downloading one of them puts that song (not another version) into
+- [ ] Adding one of them to the library puts that song (not another version) into
   MeTube and later into Navidrome.
-- [ ] Searching works with the download server unreachable; only the
-  download fails.
+- [ ] Searching works with the MeTube server unreachable; only Add to
+  Library fails.
 
 # Smart downloads (#58)
 
@@ -309,5 +342,10 @@ On the phone, with the Flatpak from the first release with #116:
 - [ ] Note how long the first scan of your `~/Music` takes and whether the
   app stays responsive (the scan reads each file with GStreamer; if it is
   too slow, the issue says to try `mutagen`).
+- [ ] Online with your server: albums only in `~/Music` appear in Albums
+  (Name order) and Artists; an album the server has too shows once, its
+  songs carry the "On this phone" mark and play from the file. Note how long
+  the first Albums page takes with your library (the server's whole album
+  list is read once).
 
 Result into [local music](local-music.md).
