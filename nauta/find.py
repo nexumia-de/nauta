@@ -68,13 +68,17 @@ def song_row(window, result):
     button.connect("clicked", lambda b: download(window, b, result["url"], title))
     row.add_suffix(button)
     row.download = button
+    row.download_title = title
     return row
 
 
-def mark_downloading(button):
+def mark_downloading(button, title):
     button.set_sensitive(False)
     button.set_icon_name("object-select-symbolic")
     button.set_tooltip_text("Adding to Library")
+    # A screen reader must not keep announcing "Add … to Library".
+    button.update_property([Gtk.AccessibleProperty.LABEL],
+                           [f"Adding {title} to Library"])
 
 
 def download(window, button, url, title, songs=None, label=None, then=None):
@@ -88,7 +92,7 @@ def download(window, button, url, title, songs=None, label=None, then=None):
             window.toast(f"Can't add “{title}”: {describe_error(error)}")
             return
         if label is None:
-            mark_downloading(button)
+            mark_downloading(button, title)
         else:
             button.set_label(label)
         window.toast(answer.get("msg") or f"Adding to Library: “{title}”")
@@ -410,7 +414,7 @@ class CollectionPage(Adw.NavigationPage):
         # and keeps them together in a folder.
         def started():
             for row in self.rows:
-                mark_downloading(row.download)
+                mark_downloading(row.download, row.download_title)
         download(self.window, button, self.url, title, songs,
                  label="Adding to Library", then=started)
 
@@ -422,7 +426,7 @@ def status_text(item):
     if status == "finished":
         return "Done"
     if status == "error":
-        return f"Failed: {item.get('msg') or item.get('error') or 'unknown error'}"
+        return f"Failed: {item.get('msg') or item.get('error') or metube.NO_REASON}"
     if status == "downloading":
         percent = item.get("percent")
         return f"Fetching · {int(percent)} %" if percent is not None \

@@ -246,6 +246,9 @@ def test_a_failure_without_a_reason_names_metube(metube, monkeypatch):
     monkeypatch.setattr(dl.api, "_json", lambda *a, **k: {"status": "error"})
     with pytest.raises(HttpError, match="MeTube gave no reason"):
         dl.api.add(url)
+    # Library Requests says the same.
+    from nauta.find import status_text
+    assert status_text({"status": "error"}) == "Failed: MeTube gave no reason"
 
 
 def test_whole_album_and_playlist_reported_once(metube, monkeypatch):

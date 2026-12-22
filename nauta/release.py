@@ -1,8 +1,8 @@
 """A release that is not an album of the library (a single, an EP, an
 album the library lacks): its songs from MusicBrainz, the ones the
 library has playable from wherever they are, the others greyed out, and
-Add to Library, which finds the release on YouTube Music and sends it to the
-user's MeTube (docs/discography.md, docs/downloads.md)."""
+Add to Library, which finds the release on YouTube Music and sends it to
+the user's MeTube (docs/discography.md, docs/downloads.md)."""
 from gi.repository import Adw, Gtk, Pango
 from phosh_toolkit import tasks
 from phosh_toolkit.connection_form import describe_error
