@@ -21,7 +21,8 @@ class LikedPage(LoadingPage):
         self.downloaded = offline_button.filter_toggle()
         self.downloaded.connect("toggled", self._on_downloaded)
         self.header_bar.pack_end(self.downloaded)
-        self.connect("hidden", self._on_hidden)
+        # "hidden" comes while the page is still in the view.
+        self.connect("notify::parent", self._on_parent)
         self.connect("shown", self._on_shown)
         self._stale = False
         self._on_state()
@@ -114,7 +115,7 @@ class LikedPage(LoadingPage):
         if self._stale:
             self.reload()
 
-    def _on_hidden(self, *_):
+    def _on_parent(self, *_):
         if self.get_parent() is None and self._handler:
             self.window.favourites.disconnect(self._handler)
             self.window.connection.disconnect(self._route)
