@@ -105,7 +105,8 @@ request):
 - **Albums**: local-only albums sort into the server's pages for Name and
   Artist (each page takes those up to its last album; the albums view
   counts only the server's albums for the next offset); with Recently
-  Added they come after the last page; Recently Played, Most Played, Liked
+  Added they come after the last page (also the page that reaches the
+  view's 2000 albums, `local_merge.MAX_ALBUMS`); Recently Played, Most Played, Liked
   and Random have none (no plays, likes or random order known for files).
   Where the server sorts otherwise (Navidrome sorts album artists without
   "The"), a page's end never falls below the one before, so a local album
@@ -122,10 +123,11 @@ request):
   (`offline_sync.Fresh` drops local songs): they are on the phone already
   and the server can't send them.
 - **Search**: the local-only artists, albums and songs that hold every word
-  are added after the server's, up to the same counts.
+  are added after the server's, up to the same counts; they get at most half
+  of each list, so they show also when the server's list is full.
 - **A server's song that is a file** (album page, search, Liked Songs,
   playlist): noted in `LocalMusic.aliases` {server id: local id} for this
-  session. `Offline.downloaded`, `uri` and `playable` use the file (a
+  session; a scan drops the aliases of files that changed. `Offline.downloaded`, `uri` and `playable` use the file (a
   download first), so it plays from the file, in Offline Mode too, and the
   row mark shows; the song keeps the server's id, so plays and likes go to
   the server's song. A queue restored after a restart streams until the

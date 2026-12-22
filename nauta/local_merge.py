@@ -8,6 +8,9 @@ from nauta.local_library import Matcher, matches, norm
 # Set on the local items added to a server answer: the albums view pages
 # through the server's albums without them.
 MERGED = "merged"
+# The albums view stops paging here: its last page gets the local-only
+# albums that sort after it, as a short page would.
+MAX_ALBUMS = 2000
 
 
 def album_keys(album):
@@ -102,7 +105,7 @@ class Overlay:
     def albums(self, page, kind="newest", size=60, offset=0):
         """A page of getAlbumList2 with the local-only albums that sort
         into it; with "newest", all of them after the last page."""
-        last = len(page) < size
+        last = len(page) < size or offset + len(page) >= MAX_ALBUMS
         if kind == "newest":
             return page + (sorted(self.only_albums.values(), key=_by_name) if last else [])
         sort = SORT_KEYS.get(kind)
@@ -175,9 +178,13 @@ class Overlay:
                       if matches(words, a.get("name"), a.get("artist"))],
             "song": [s for s in self.only_songs.values()
                      if matches(words, s.get("title"), s.get("artist"), s.get("album"))]}
-        return {kind: (list(server.get(kind) or []) + found[kind])[:limit]
-                for kind, limit in (("artist", count), ("album", count),
-                                    ("song", count * 2))}
+        # The local ones get at most half of each list, so they show also
+        # when the server's list is full.
+        out = {}
+        for kind, limit in (("artist", count), ("album", count), ("song", count * 2)):
+            local = found[kind][:limit // 2]
+            out[kind] = list(server.get(kind) or [])[:limit - len(local)] + local
+        return out
 
     def starred(self, server):
         self.alias(server.get("song"))

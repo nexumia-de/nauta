@@ -2,7 +2,7 @@
 nauta.local_merge's Overlay and nauta.local_online's cache. No GTK."""
 from types import SimpleNamespace
 
-from nauta import local_library, local_online, offline_sync
+from nauta import local_library, local_merge, local_online, offline_sync
 from nauta.local_merge import MERGED, Overlay
 
 SERVER_ALBUMS = [
@@ -132,9 +132,9 @@ def test_search_adds_local_only_items_after_the_servers():
     assert names(found["album"]) == ["Zulu"]
     assert names(found["song"]) == ["One", "Two", "Zero"]
     assert "tr-1" in o.aliases
-    # Full lists stay as the server gave them.
+    # A full list of the server leaves half of it for the local ones.
     full = {"artist": [], "album": [], "song": COAST}
-    assert names(o.search(full, "ze", count=1)["song"]) == ["One", "Two"]
+    assert names(o.search(full, "ze", count=1)["song"]) == ["One", "Zero"]
 
 
 def test_liked_songs_and_playlists_note_their_files():
@@ -240,3 +240,23 @@ def test_downloading_a_server_album_leaves_its_files_out():
     fresh = offline_sync.album(page)
     assert [s["id"] for s in fresh.songs] == ["tr-1", "tr-2"]
     assert len(fresh.snapshot["song"]) == 4
+
+
+def test_the_last_page_the_albums_view_reads_gets_the_local_albums(monkeypatch):
+    monkeypatch.setattr(local_merge, "MAX_ALBUMS", 2)
+    o = overlay()
+    assert names(o.albums(SERVER_ALBUMS[:2], "newest", 2, 0)) == [
+        "Alpha", "Coast", "Delta", "Zulu"]
+    assert names(o.albums(SERVER_ALBUMS[:2], "alphabeticalByName", 2, 0)) == [
+        "Alpha", "Coast", "Delta", "Zulu"]
+
+
+def test_a_library_half_replaced_by_a_scan_is_merged_again():
+    api, local = Api(), local_music()
+    online = local_online.Online(local)
+    first = online.overlay(api)
+    # The scan has replaced the songs but not yet the artists.
+    local.songs = dict(local.songs)
+    assert online.overlay(api) is first
+    local.albums, local.artists = dict(local.albums), dict(local.artists)
+    assert online.overlay(api) is not first

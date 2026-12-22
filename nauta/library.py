@@ -3,12 +3,11 @@ loaded on first show from the server or the phone (docs/offline.md)."""
 from gi.repository import Adw, Gio, Gtk
 
 from nauta import playlist_edit, smart_page, text, widgets
-from nauta.local_merge import MERGED
+from nauta.local_merge import MAX_ALBUMS, MERGED
 from nauta.offline_button import follow
 
 # Albums are loaded in pages of this size, up to MAX_ALBUMS.
 PAGE = 100
-MAX_ALBUMS = 2000
 
 # Orders of the Albums view: (getAlbumList2 type, name in the menu).
 SORTS = (("newest", "Recently Added"),
