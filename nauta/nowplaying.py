@@ -7,9 +7,9 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango
 from nauta import actions, favourites, sleep, text, widgets
 from nauta import player as player_module
 from nauta.local_library import is_local
+from nauta.player_bar import TOUCH, show_where
 from nauta.player_bar import button as _button
 from nauta.player_bar import set_play_icon as _set_play_icon
-from nauta.player_bar import show_where
 from nauta.queue_view import QueueView
 
 PAGE_COVER = 320
@@ -61,7 +61,6 @@ class NowPlayingPage(Adw.NavigationPage):
         self.devices = _button("audio-speakers-symbolic", "Devices",
                                window.show_devices, ("flat", "circular"))
         for button in (self.devices, self.like):
-            button.set_size_request(44, 44)     # touch targets side by side
             about.append(button)
         body.append(about)
 
@@ -80,10 +79,12 @@ class NowPlayingPage(Adw.NavigationPage):
             times.append(label)
         body.append(times)
 
-        controls = Gtk.Box(spacing=16, halign=Gtk.Align.CENTER, margin_top=6)
+        controls = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, margin_top=6)
+        self.controls = controls
         self.shuffle = Gtk.ToggleButton(icon_name="media-playlist-shuffle-symbolic",
                                         tooltip_text="Shuffle",
                                         valign=Gtk.Align.CENTER)
+        self.shuffle.set_size_request(TOUCH, TOUCH)
         self.shuffle.update_property([Gtk.AccessibleProperty.LABEL], ["Shuffle"])
         self.shuffle.add_css_class("flat")
         self.shuffle.add_css_class("circular")

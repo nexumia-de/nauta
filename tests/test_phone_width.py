@@ -35,6 +35,26 @@ def title_label(header):
     return child
 
 
+def buttons(widget):
+    """Every button inside widget."""
+    if isinstance(widget, Gtk.Button):
+        return [widget]
+    found, child = [], widget.get_first_child()
+    while child is not None:
+        found += buttons(child)
+        child = child.get_next_sibling()
+    return found
+
+
+def assert_touch_targets(widget, labels):
+    """The visible buttons in widget, each 44×44 px or more."""
+    shown = [b for b in buttons(widget) if b.get_visible()]
+    assert [b.get_tooltip_text() for b in shown] == labels
+    for button in shown:
+        for way in (Gtk.Orientation.HORIZONTAL, Gtk.Orientation.VERTICAL):
+            assert button.measure(way, -1)[0] >= 44, button.get_tooltip_text()
+
+
 def loaded(window):
     page = visible(window)
     run_until(lambda: page.stack.get_visible_child_name() == "content")
@@ -65,3 +85,26 @@ def test_playlist_page_fits_the_phone(window):
 def test_liked_songs_page_fits_the_phone(window):
     window.show_liked()
     assert min_width(loaded(window)) <= PHONE
+
+
+def test_now_playing_controls_are_touch_targets_and_fit_the_phone(window):
+    """#151: shuffle, previous, next and repeat were 34×34 px."""
+    page = open_album(window)
+    window.player.play(page.album["song"], 0)
+    window.show_now_playing()
+    playing = visible(window)
+    assert_touch_targets(playing.controls,
+                         ["Shuffle", "Previous", playing.play.get_tooltip_text(),
+                          "Next", "Repeat"])
+    # The page itself asks for 360 px (its breakpoint bin) whatever is in
+    # it, so measure the column inside.
+    assert min_width(playing.clamp) <= PHONE
+
+
+def test_player_bar_buttons_are_touch_targets_and_fit_the_phone(window):
+    page = open_album(window)
+    window.player.play(page.album["song"], 0)
+    bar = window.bar
+    bar.devices.set_visible(True)       # the widest: with a sync service
+    assert_touch_targets(bar, [bar.play.get_tooltip_text(), "Next", "Devices"])
+    assert min_width(bar) <= PHONE
