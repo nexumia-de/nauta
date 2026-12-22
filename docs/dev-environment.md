@@ -65,6 +65,7 @@ commit the manifest pins (`tests.yml`). A test that runs longer than
 `NAUTA_DEBUG=1` logs the route, proxy requests and playback.
 `NAUTA_KEYRING=memory` keeps secrets in memory (tests, screenshots).
 Screenshots of other states: `-a "app.show-view(1)"` (Artists),
+`-a "app.search-for('harbour')"` (Search),
 `-a "app.show-album('<id>')"`, `-a "app.play-album('<id>')"`; devices
 and listening together: `-a "app.play-album('<id>')" -a "app.play-on('Legion Go')"`
 or `-a "app.listen-together"`, then `-a app.devices` ([devices](connect.md#demo)).

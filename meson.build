@@ -80,6 +80,7 @@ python.install_sources(
   'nauta/reader.py',
   'nauta/reorder.py',
   'nauta/resume.py',
+  'nauta/search_view.py',
   'nauta/settings.py',
   'nauta/setup.py',
   'nauta/sleep.py',
