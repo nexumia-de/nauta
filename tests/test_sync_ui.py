@@ -19,7 +19,7 @@ import gi  # noqa: E402
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw  # noqa: E402
+from gi.repository import Adw, Gtk  # noqa: E402
 from phosh_toolkit import router  # noqa: E402
 from phosh_toolkit.http import Client, origin  # noqa: E402
 from phosh_toolkit.proxy import MediaProxy  # noqa: E402
@@ -185,6 +185,44 @@ def test_hand_over_remote_control_and_take_back(window, legion):
     assert window.player.remote is None and legion.player.remote is None
     assert window.player.song["id"] == songs[2]["id"]
     assert where(window.link) == ""
+
+
+def test_now_playing_says_where_and_opens_devices(window, legion):
+    """#94: the page has the player bar's line and its Devices button."""
+    from nauta.sync.devices import DevicesDialog
+    play_album(window)
+    window.show_now_playing()
+    page = window.nav.get_visible_page()
+    assert not page.where.get_visible() and page.devices.get_visible()
+    for button in (page.devices, page.like):      # touch targets (44×44 px)
+        for way in (Gtk.Orientation.HORIZONTAL, Gtk.Orientation.VERTICAL):
+            assert button.measure(way, -1)[0] >= 44
+    window.link.transfer(device_id(window.link, "Legion Go Real"),
+                         window.follower.own_state())
+    run_until(lambda: page.where.get_visible(), 10)
+    assert page.where.get_label() == "Playing on Legion Go Real"
+    page.devices.emit("clicked")
+    dialog = window.get_visible_dialog()
+    assert isinstance(dialog, DevicesDialog)
+    dialog.force_close()
+
+    window.link.transfer(window.link.device_id)
+    run_until(lambda: not page.where.get_visible(), 10)
+    window.link.leave()
+    run_until(lambda: window.link.group is None, 10)
+    window.link.start(window.follower.own_state())
+    run_until(lambda: page.where.get_label() == "Listening together · 3", 10)
+    assert page.where.get_visible()
+
+
+def test_now_playing_without_a_sync_service_has_no_devices(window):
+    play_album(window)
+    window.show_now_playing()
+    page = window.nav.get_visible_page()
+    window.link.account.remote_url = window.link.account.local_url = ""
+    window.link.emit("changed")
+    assert not window.link.configured
+    assert not page.devices.get_visible() and not page.where.get_visible()
 
 
 def test_a_remote_of_a_device_that_plays_alone(window, legion):

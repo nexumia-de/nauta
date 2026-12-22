@@ -96,11 +96,17 @@ class PlayerBar(Gtk.Revealer):
         self.progress.set_fraction(min(1, player.position / duration) if duration else 0)
 
     def _on_link(self):
-        self.where.set_label(where(self.window.link))
-        self.where.set_visible(bool(self.where.get_label()))
-        # The sync service of an earlier account may still be set up.
-        self.devices.set_visible(self.window.link.configured
-                                 and not self.window.connection.serverless)
+        show_where(self.window, self.where, self.devices)
+
+
+def show_where(window, label, devices):
+    """The line with where the music plays and the Devices button, here
+    and on Now Playing."""
+    label.set_label(where(window.link))
+    label.set_visible(bool(label.get_label()))
+    # The sync service of an earlier account may still be set up.
+    devices.set_visible(window.link.configured
+                        and not window.connection.serverless)
 
 
 def where(link):

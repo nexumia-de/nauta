@@ -22,9 +22,10 @@ Issue: nexumia-de/nauta#86.
 
 # For the user
 
-- **Play on another device**: the speaker button in the player bar (or
-  main menu → Devices and Listening Together) lists this device and the
-  other Jukebox devices of the same account that are online. Picking one
+- **Play on another device**: the speaker button in the player bar and on
+  Now Playing (or main menu → Devices and Listening Together) lists this
+  device and the other Jukebox devices of the same account that are
+  online. Picking one
   hands the queue, the song and the position over; this device stops
   and becomes the remote: play and pause, next and previous, seeking,
   the queue (add, remove, move) and the volume there. "This device"
@@ -37,7 +38,7 @@ Issue: nexumia-de/nauta#86.
   skip and add songs (playing an album as a guest adds it); only the
   host removes or moves songs and ends the session. Leaving goes on with
   one's own queue as it was before joining.
-- The player bar says where music plays: "Playing on Legion Go",
+- The player bar and Now Playing say where music plays: "Playing on Legion Go",
   "Listening together · 3".
 - Preferences → Devices: the device name (default: the host name) and the
   sync service's address. Without a sync service nothing changes.
@@ -242,7 +243,8 @@ once without the host's answer. App actions for screenshots:
   link and real GStreamer playback: hand-over, remote pause, next and
   volume, take back, a remote of a device that plays alone, a session
   with code, request and answer, positions within 0.3 s, a guest's add
-  and refused remove, leave with the own queue back, end.
+  and refused remove, leave with the own queue back, end; the line and the
+  Devices button on Now Playing.
 - Not yet: the owner's phone handing playback to the Legion Go, two
   phones over mobile data, the container behind Pangolin
   ([owner checks](owner-checks.md#play-on-another-device-and-listen-together-86)).
