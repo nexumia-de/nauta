@@ -125,6 +125,8 @@ class NowPlayingPage(Adw.NavigationPage):
         header = Adw.HeaderBar()
         self.lyrics = _button("format-justify-left-symbolic", "Lyrics",
                               window.show_lyrics)
+        # They come from the server; a file on the phone has none.
+        self.lyrics.set_visible(not window.connection.serverless)
         self.menu = actions.menu_button(self._menu, "More")
         header.pack_end(self.menu)
         header.pack_end(self.lyrics)

@@ -37,14 +37,22 @@ def folder(tmp_path):
 
 @pytest.fixture
 def requests(monkeypatch):
-    """Every request the app's HTTP clients make."""
-    made = []
-    # request() and open() both end here.
-    original = Client._send
+    """Every request of the HTTP clients made from now on, so those of the
+    test's window. Windows of earlier tests in the same process may still
+    ask their demo servers (covers, the MeTube list)."""
+    made, clients = [], []
+    create, send = Client.__init__, Client._send
 
+    def created(self, *args, **kwargs):
+        clients.append(self)
+        create(self, *args, **kwargs)
+
+    # request() and open() both end here.
     def counted(self, *args, **kwargs):
-        made.append(args)
-        return original(self, *args, **kwargs)
+        if any(client is self for client in clients):
+            made.append(args)
+        return send(self, *args, **kwargs)
+    monkeypatch.setattr(Client, "__init__", created)
     monkeypatch.setattr(Client, "_send", counted)
     return made
 
@@ -170,6 +178,7 @@ def test_the_library_is_the_music_folders_and_nothing_is_asked(
     assert len(window.player.queue) == 4
     window.show_now_playing()
     assert not visible(window).like.get_visible()
+    assert not visible(window).lyrics.get_visible()
     window.player.next()
     run_until(lambda: window.player.song["title"] == "Less"
               and window.player.position > 0.1, 15)
@@ -315,6 +324,26 @@ def test_a_password_left_in_the_keyring_signs_nobody_in(start, demo):
     window = start()
     assert window.connection.account.signed_in
     assert not window.connection.signed_in and window.connection.usable
+
+
+def test_an_earlier_sync_service_shows_no_devices_button(start):
+    store = settings.SyncStore()
+    sync = store.load()
+    sync.remote_url = "http://127.0.0.1:9"
+    store.save(sync)
+    window = start()
+    assert window.bar.devices.get_visible()
+    visible(window).without.emit("clicked")
+    assert window.link.configured and not window.bar.devices.get_visible()
+
+
+def test_the_requests_of_the_window_are_counted(start, requests, demo):
+    """What the tests with `requests == []` rely on."""
+    chosen(without_server=False, user_name="robin", remote_url=demo.url)
+    from nauta import keyring
+    keyring.store(keyring.PASSWORD, PASSWORD)
+    start()
+    run_until(lambda: requests, 15)
 
 
 def test_the_choice_ends_offline_mode(start, requests):

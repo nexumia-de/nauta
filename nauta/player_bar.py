@@ -98,7 +98,9 @@ class PlayerBar(Gtk.Revealer):
     def _on_link(self):
         self.where.set_label(where(self.window.link))
         self.where.set_visible(bool(self.where.get_label()))
-        self.devices.set_visible(self.window.link.configured)
+        # The sync service of an earlier account may still be set up.
+        self.devices.set_visible(self.window.link.configured
+                                 and not self.window.connection.serverless)
 
 
 def where(link):

@@ -165,8 +165,10 @@ the Music Folders.
 - **What is left out**, because it needs a server or says nothing here: the
   offline banner, the route under the title, the Downloaded toggle and the row
   mark (everything is on the phone); Offline Mode, Find New Music and Devices in
-  the menu; hearts, Artist Radio, Popular and Fans Also Like; Preferences but
-  General without Streaming Quality. The **Playlists** view is hidden: Liked
+  the menu; the player bar's Devices button (an earlier account's sync service
+  may still be set up); hearts, Lyrics, Artist Radio, Popular and Fans Also
+  Like; Preferences but General without Streaming Quality. The **Playlists**
+  view is hidden: Liked
   Songs and playlists can't hold a local song yet; show it again with
   #131 and #138 (`MainPage`). Song and album menus have Go to Album and Go to
   Artist, which open the phone's pages.
@@ -181,8 +183,10 @@ the Music Folders.
   a server and opens the account's; `local_online` merges the server's music as
   for any account. What plays goes on: a local song keeps its id.
 
-Tests: `tests/test_without_server.py`. It counts the requests of the app's own
-HTTP client and uses the demo server; no real device or server was used.
+Tests: `tests/test_without_server.py`. It counts the requests of the HTTP
+clients made during the test (windows of earlier test files in the same process
+may still ask their demo servers) and uses the demo server; no real device or
+server was used.
 
 # Demo folder
 
