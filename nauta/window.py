@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit import proxy_login
@@ -14,9 +15,11 @@ from nauta.images import Covers
 from nauta.main_page import MainPage
 from nauta.musicbrainz import MusicBrainz
 from nauta.liked import LikedPage
+from nauta.local_music import LocalMusic
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
 from nauta.offline import Offline, connection_root
+from nauta.offline_entries import entry_targets
 from nauta.offline_store import PLAYLIST
 from nauta.outbox import Outbox
 from nauta.outbox_sender import Sender
@@ -49,7 +52,7 @@ class Window(Adw.ApplicationWindow):
         # Artists' discographies (docs/discography.md).
         self.musicbrainz = musicbrainz or MusicBrainz()
         self.release_covers = ReleaseCovers(self.musicbrainz, self.covers)
-        self.proxy = MediaProxy(connection.forward)
+        self.proxy = MediaProxy(connection.forward, tee=self._tee)
         # A song playing when the route changes (Wi-Fi gone) moves to the
         # new address (phosh-toolkit docs/shared-connection.md).
         self.proxy.follow(connection)
@@ -62,6 +65,8 @@ class Window(Adw.ApplicationWindow):
         self.sleep_timer = SleepTimer(self.player)
         # Music kept on the phone (docs/offline.md), once signed in.
         self.offline = None
+        # nauta.local_music.LocalMusic: songs from folders on the phone.
+        self.local = None
         # nauta.stored.Stored: the library as the phone holds it; pages
         # read it through `read` while offline.
         self.library = None
@@ -144,19 +149,31 @@ class Window(Adw.ApplicationWindow):
         # be another account with its own downloads.
         self._stop_offline()
         self._stop_sender()
+        if self.main is not None:
+            self.main.close()
         self.main = None
         self.nav.replace([SetupPage(self)])
+
+    def _tee(self, path, status, headers):
+        """The play cache's hook; runs on the proxy's request thread."""
+        offline = self.offline
+        return offline.cache_sink(path, status, headers) if offline else None
 
     def _start_offline(self):
         if self.offline is None:
             self.offline = Offline(self.connection, self.favourites)
             self.offline.connect("problem", lambda o, message: self.toast(message))
             self.player.offline = self.offline
+            self.local = LocalMusic(self.connection.account, self._own_files)
+            self.offline.local = self.local
             self.library = Stored(
                 self.offline.store, self.offline.extras,
-                lambda: self.favourites.ids if self.favourites.loaded else None)
+                lambda: self.favourites.ids if self.favourites.loaded else None,
+                self.local)
             self.covers.stored = self.library
             self.offline.connect("changed", lambda o: self.library.invalidate())
+            self.local.connect("changed", self._on_local_changed)
+            self.local.rescan()
 
     def _start_sender(self):
         if self.sender is None:
@@ -176,7 +193,27 @@ class Window(Adw.ApplicationWindow):
             self.sender.close()
             self.sender = None
 
+    def _own_files(self):
+        """The paths of the songs Nauta downloaded into a folder: they
+        are no local songs (docs/local-music.md)."""
+        offline = self.offline
+        if offline is None:
+            return frozenset()
+        return frozenset(
+            str(offline.root / t) for i, e in list(offline.store.songs.items())
+            for t in entry_targets(i, e) if Path(t).is_absolute())
+
+    def _on_local_changed(self, local):
+        """A scan found other songs: the phone's pages read them again."""
+        if self.library is not None:
+            self.library.invalidate()
+        if self.main is not None:
+            self.main.phone_changed()
+
     def _stop_offline(self):
+        if self.local is not None:
+            self.local.close()
+            self.local = None
         if self.offline is not None:
             self.offline.close()
             self.offline = None
@@ -282,8 +319,14 @@ class Window(Adw.ApplicationWindow):
 
     # --- events --------------------------------------------------------
 
-    def toast(self, message):
-        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(message)))
+    def toast(self, message, undo=None):
+        """Show a toast; with `undo` it offers Undo, which calls undo()."""
+        toast = Adw.Toast(title=GLib.markup_escape_text(message))
+        if undo is not None:
+            toast.set_button_label("Undo")
+            toast.connect("button-clicked", lambda t: undo())
+        self.toasts.add_toast(toast)
+        return toast
 
     def _set_wide(self, wide):
         self._wide = wide

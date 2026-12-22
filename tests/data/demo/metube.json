@@ -1,5 +1,5 @@
 {
- "_comment": "Invented search results, albums and playlists for the MeTube and YouTube Music stand-ins (nauta/demo.py), shaped like MeTube's /browse answer. Not recorded from YouTube.",
+ "_comment": "Invented search results, albums and playlists for the MeTube and YouTube Music stand-ins (nauta/demo_metube.py), shaped like MeTube's /browse answer; fields starting with _ only feed the YouTube Music stand-in. Not recorded from YouTube.",
  "version": {
   "yt-dlp": "2026.10.31",
   "version": "2026.11.01"
@@ -10,61 +10,97 @@
     "url": "https://music.youtube.com/watch?v=demo0000000",
     "title": "Northern Tide",
     "duration": null,
-    "_artist": "Harbour Lights"
+    "_artist": "Harbour Lights",
+    "_album": "Saltwater Letters",
+    "_length": "3:48"
    },
    {
     "url": "https://music.youtube.com/watch?v=demo0000001",
     "title": "Lanterns on the Pier",
     "duration": null,
-    "_artist": "Harbour Lights"
+    "_artist": "Harbour Lights",
+    "_album": "Saltwater Letters",
+    "_length": "4:12"
    },
    {
     "url": "https://music.youtube.com/watch?v=demo0000002",
     "title": "Saltwater Letters",
     "duration": null,
-    "_artist": "Harbour Lights"
+    "_artist": "Harbour Lights",
+    "_album": "Saltwater Letters",
+    "_length": "5:03"
    },
    {
     "url": "https://music.youtube.com/watch?v=demo0000003",
     "title": "Glass Orchard",
     "duration": null,
-    "_artist": "Mira Okafor"
+    "_artist": "Mira Okafor",
+    "_album": "Glass Orchard",
+    "_length": "3:21"
    },
    {
     "url": "https://music.youtube.com/watch?v=demo0000004",
     "title": "Slow Satellite",
     "duration": null,
-    "_artist": "Mira Okafor"
+    "_artist": "Mira Okafor",
+    "_album": "Glass Orchard",
+    "_length": "4:40"
    },
    {
     "url": "https://music.youtube.com/watch?v=demo0000005",
     "title": "Pine Smoke",
     "duration": null,
-    "_artist": "Juniper Vale"
+    "_artist": "Juniper Vale",
+    "_album": "Pine Smoke",
+    "_length": "3:05"
    },
    {
     "url": "https://music.youtube.com/watch?v=demo0000006",
     "title": "Rust and Rain",
     "duration": null,
-    "_artist": "The Copper Gulls"
+    "_artist": "The Copper Gulls",
+    "_album": "Rust and Rain",
+    "_length": "2:58"
    },
    {
     "url": "https://music.youtube.com/watch?v=demo0000007",
     "title": "Static Bloom",
     "duration": null,
-    "_artist": "Signal & Swell"
+    "_artist": "Signal & Swell",
+    "_album": "Static Bloom",
+    "_length": "3:34"
    },
    {
     "url": "https://music.youtube.com/watch?v=demo0000008",
     "title": "Blue Hour Waltz",
     "duration": null,
-    "_artist": "Ada Lindqvist Trio"
+    "_artist": "Ada Lindqvist Trio",
+    "_album": "Blue Hour Waltz",
+    "_length": "6:17"
+   },
+   {
+    "url": "https://music.youtube.com/watch?v=demo0000010",
+    "title": "Northern Tide",
+    "duration": null,
+    "_artist": "Harbour Lights",
+    "_album": "Live at the Pier",
+    "_length": "5:26"
+   },
+   {
+    "url": "https://music.youtube.com/watch?v=demo0000011",
+    "title": "Northern Tide",
+    "duration": null,
+    "_artist": "Ada Lindqvist Trio",
+    "_album": "Covers, Vol. 2",
+    "_length": "6:02"
    },
    {
     "url": "https://music.youtube.com/watch?v=demo0000009",
     "title": "Unavailable Session",
     "duration": null,
-    "_artist": "Signal & Swell"
+    "_artist": "Signal & Swell",
+    "_album": "Static Bloom",
+    "_length": "2:44"
    }
   ],
   "youtube": [

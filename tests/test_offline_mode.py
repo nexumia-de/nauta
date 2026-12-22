@@ -105,7 +105,7 @@ def test_offline_mode_uses_no_network_and_plays_downloads(window, demo):
 def test_songs_not_on_the_phone_are_greyed_out_and_skipped(window, demo):
     page = open_album(window)          # not downloaded
     window.set_offline_mode(True)
-    run_until(lambda: page.list.get_row_at_index(0).has_css_class("dim-label"))
+    run_until(lambda: page.list.get_row_at_index(0).has_css_class("dimmed"))
     for row in (page.list.get_row_at_index(i) for i in range(3)):
         assert not row.get_activatable()
         assert row.get_tooltip_text() == "Not downloaded"
@@ -115,7 +115,7 @@ def test_songs_not_on_the_phone_are_greyed_out_and_skipped(window, demo):
     assert not [r for r in demo.requests if "/rest/stream" in r[1]]
     # Back online the rows are as before.
     window.set_offline_mode(False)
-    run_until(lambda: not page.list.get_row_at_index(0).has_css_class("dim-label"), 15)
+    run_until(lambda: not page.list.get_row_at_index(0).has_css_class("dimmed"), 15)
     assert page.list.get_row_at_index(0).get_activatable()
 
 
@@ -127,6 +127,9 @@ def test_the_downloaded_filter_shows_only_what_is_on_the_phone(window, demo):
     assert len(everything) > 1
     toggle = window.main.downloaded
     assert toggle.get_sensitive() and not toggle.get_active()
+    # A filter, not the Download action's arrow (#128).
+    assert toggle.get_icon_name() != "folder-download-symbolic"
+    assert toggle.get_tooltip_text() == "Show Downloaded Only"
 
     demo.requests.clear()
     toggle.set_active(True)
@@ -168,6 +171,9 @@ def test_the_connection_lost_shows_the_phone_with_a_banner(window, demo):
     # Offline Mode turned on now: the banner says so.
     window.set_offline_mode(True)
     assert window.main.banner.get_title() == "Offline Mode · Playing downloads"
+    toggle = window.main.downloaded
+    assert toggle.get_active() and not toggle.get_sensitive()
+    assert toggle.get_tooltip_text() == "Show Downloaded Only"
     assert window.main.banner.get_button_label() == "Go Online"
 
 

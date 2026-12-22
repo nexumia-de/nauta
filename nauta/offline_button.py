@@ -1,13 +1,28 @@
 """The Download switch in the header of an album, a playlist and Liked
-Songs (docs/offline.md), and the "downloaded" mark of song rows."""
+Songs (docs/offline.md), the "downloaded" mark of song rows and the
+filter toggle that shows only downloaded music."""
 from gi.repository import Adw, Gtk
 from phosh_toolkit.router import OFFLINE
 
+from nauta.local_library import is_local
 from nauta import offline as offline_module
 from nauta import offline_sync, text
 from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST
 
 LABEL = "Download to This Phone"
+# The filter has its own icon: the download arrow belongs to the Download
+# action and the row mark (#128).
+FILTER_LABEL = "Show Downloaded Only"
+
+
+def filter_toggle():
+    """The header toggle of the library, Liked Songs and Search that shows
+    only what is on the phone. Always on (and insensitive) while offline,
+    with the same label; the offline banner says why."""
+    toggle = Gtk.ToggleButton(icon_name="drive-harddisk-symbolic",
+                              tooltip_text=FILTER_LABEL)
+    toggle.update_property([Gtk.AccessibleProperty.LABEL], [FILTER_LABEL])
+    return toggle
 
 
 def download_button(window, kind, item_id, fresh):
@@ -131,8 +146,11 @@ def follow(manager, widget, update):
 
 
 def album_button(window, album, songs):
-    return download_button(window, ALBUM, album["id"], lambda: offline_sync.album(
+    button = download_button(window, ALBUM, album["id"], lambda: offline_sync.album(
         {**album, "song": songs}))
+    # An album of files on the phone is on the phone already.
+    button.set_visible(not is_local(album["id"]))
+    return button
 
 
 def playlist_button(window, playlist, songs):
@@ -171,14 +189,12 @@ def availability(window, row, song_id):
 
     def update(widget):
         missing = window.connection.state == OFFLINE \
-            and not manager.downloaded(song_id)
+            and not manager.playable(song_id)
         widget.set_activatable(not missing)
         widget.set_tooltip_text("Not downloaded" if missing else None)
         if missing:
             widget.add_css_class("dimmed")
-            widget.add_css_class("dim-label")
         else:
             widget.remove_css_class("dimmed")
-            widget.remove_css_class("dim-label")
     follow(manager, row, update)
     update(row)

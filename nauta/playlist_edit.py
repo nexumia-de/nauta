@@ -36,7 +36,7 @@ def choose_playlist(window, songs):
                 window.toast(f"Can't add to “{playlist.get('name')}”: {error}")
                 return
             window.toast(f"Added to “{playlist.get('name')}”"
-                         + (f". {LATER}" if queued else ""))
+                         + (f". {LATER}" if queued is True else ""))
             window.playlists_changed()
         window.sender.edit_playlist(playlist, {"op": "add", "songs": list(songs)},
                                     done)
@@ -53,9 +53,7 @@ def choose_playlist(window, songs):
             return
         box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         box.add_css_class("boxed-list")
-        new = Adw.ButtonRow(title="New Playlist…", start_icon_name="list-add-symbolic") \
-            if hasattr(Adw, "ButtonRow") else widgets.nav_row("New Playlist…",
-                                                              icon="list-add-symbolic")
+        new = widgets.button_row("New Playlist…", "list-add-symbolic")
         new.connect("activated", lambda r: (dialog.close(),
                                             new_playlist(window, songs)))
         box.append(new)
@@ -147,7 +145,7 @@ def rename_playlist(window, playlist, done=None):
             if error is not None:
                 window.toast(f"Can't rename the playlist: {error}")
                 return
-            if queued:
+            if queued is True:
                 window.toast(f"Renamed. {LATER}")
             window.playlists_changed()
             if done:
@@ -184,12 +182,12 @@ def delete_playlist(window, playlist, done=None):
 
 
 def save_order(window, playlist, songs, done=None):
-    """Save a playlist's songs in a new order."""
+    """Save a playlist's songs in a new order; done() after the answer,
+    also after an error, so a page shows the server's order again."""
     def answer(error, queued):
         if error is not None:
             window.toast(f"Can't save the order: {error}")
-            return
-        if queued:
+        elif queued is True:
             window.toast(f"Order saved. {LATER}")
         if done:
             done()
@@ -198,14 +196,32 @@ def save_order(window, playlist, songs, done=None):
 
 
 def remove_song(window, playlist, index, song, done=None):
-    """Take the song at `index` out of a playlist."""
+    """Take the song at `index` out of a playlist; the toast's Undo puts
+    it back there."""
     def answer(error, queued):
         if error is not None:
             window.toast(f"Can't remove the song: {error}")
             return
-        window.toast(f"Removed “{song.get('title')}”" + (f". {LATER}" if queued else ""))
+        window.toast(f"Removed “{song.get('title')}”" + (f". {LATER}" if queued is True else ""),
+                     undo=lambda: insert_song(window, playlist, index, song))
         window.playlists_changed()
         if done:
             done()
     window.sender.edit_playlist(
         playlist, {"op": "remove", "index": index, "song": song["id"]}, answer)
+
+
+def insert_song(window, playlist, index, song):
+    """Put a removed song back at `index`. Sent as the server's list with
+    the song in it, so it needs no conflict check (no `changed`): edits
+    made meanwhile stay."""
+    def answer(error, queued):
+        if error is not None:
+            window.toast(f"Can't put the song back: {error}")
+            return
+        if queued is True:
+            window.toast(f"Put back. {LATER}")
+        window.playlists_changed()
+    window.sender.edit_playlist(
+        {**playlist, "changed": None},
+        {"op": "insert", "index": index, "song": song}, answer)

@@ -20,7 +20,7 @@ PATH = "/org/freedesktop/Notifications"
 EXPIRED = 1
 
 SUMMARY = f"{NAME} plays in the background"
-BODY = "Swipe away to quit, or tap to open."
+BODY = "Swipe away to quit, or tap to open"
 
 
 class BackgroundNotice:

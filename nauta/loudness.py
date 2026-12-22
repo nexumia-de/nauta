@@ -9,8 +9,7 @@ log = logging.getLogger("nauta.loudness")
 
 OFF, TRACK, ALBUM = "off", "track", "album"
 # (setting, name in the preferences)
-MODES = ((OFF, "Off"), (TRACK, "Same Loudness for Every Song"),
-         (ALBUM, "Same Loudness for Every Album"))
+MODES = ((OFF, "Off"), (TRACK, "Per Song"), (ALBUM, "Per Album"))
 # Gain for files without ReplayGain tags, in dB: a little quieter, as
 # tagged songs are usually lowered to about -18 LUFS too.
 FALLBACK_GAIN = -6.0

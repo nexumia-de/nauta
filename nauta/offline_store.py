@@ -11,9 +11,12 @@ from pathlib import Path
 from phosh_toolkit import download_storage
 
 from nauta.offline_entries import (Removal, entry_target,  # noqa: F401
-                                   entry_targets, old_target, target_for)
+                                   entry_targets, job_target, old_target,
+                                   target_for, written)
+from nauta import offline_names
+from nauta.offline_places import Places
 from nauta.offline_quality import ORIGINAL
-from nauta.offline_requality import Requality
+from nauta.offline_requality import Requality, forget_place
 
 log = logging.getLogger("nauta.offline")
 
@@ -30,13 +33,19 @@ def key(kind, item_id):
     return f"{kind}:{item_id}"
 
 
-class Store(Requality):
+class Store(Places, Requality):
     """`root` is the directory of one account's downloads; the index is
     root/offline.json, song files are below root/songs, snapshots of
     the collections (what the pages show) below root/collections."""
 
-    def __init__(self, root):
+    def __init__(self, root, folder=None):
         self.root = Path(root)
+        # The folder the user chose for new downloads (None: in the
+        # app's own directory); see nauta.offline_places.
+        self.folder = str(folder) if folder else None
+        # Folders that are not there now (a card taken out): their
+        # songs count as not downloaded.
+        self.unavailable = set()
         self.index_file = self.root / "offline.json"
         self.collections = {}     # key -> {kind, id, name, songs, changed}
         self.songs = {}           # song id -> entry, see set_collection()
@@ -116,6 +125,10 @@ class Store(Requality):
         collection_key = key(kind, item_id)
         before = set(self.collections.get(collection_key, {}).get("songs", ()))
         ids = list(dict.fromkeys(song["id"] for song in songs))
+        discs = {}
+        for song in songs:
+            album = song.get("albumId")
+            discs[album] = max(discs.get(album, 1), song.get("discNumber") or 1)
         self.collections[collection_key] = {
             "kind": kind, "id": item_id, "name": name, "songs": ids,
             "changed": changed}
@@ -125,26 +138,32 @@ class Store(Requality):
                 entry = self.songs[song["id"]] = {
                     "suffix": "", "size": 0, "duration": 0, "cover": "",
                     "done": False, "quality": quality, "ext": "", "bytes": 0}
-            self._update(song["id"], entry, song, quality)
+            self._update(song["id"], entry, song, quality,
+                         discs[song.get("albumId")])
         dropped = self._forget_unreferenced(before - set(ids))
         if snapshot is not None:
             self._write_snapshot(collection_key, snapshot)
         self.save()
         return [i for i in ids if not self.songs[i]["done"]], dropped
 
-    def _update(self, song_id, entry, song, quality):
+    def _update(self, song_id, entry, song, quality, discs=1):
         """The server's description of a song wins; a file the server
         replaced (new size or format) is downloaded again."""
         suffix, size = song.get("suffix") or "", song.get("size") or 0
         known = bool(entry["suffix"] or entry["size"])
-        was = entry_target(song_id, entry) if known else None
+        was = entry_target(song_id, entry) if known and written(entry) else None
         if known and (entry["suffix"], entry["size"]) != (suffix, size):
             entry["done"] = False
+            forget_place(entry)
             if entry.get("old"):
                 self.stale.append(old_target(song_id, entry))
                 del entry["old"]
         entry.update(suffix=suffix, size=size, cover=song.get("coverArt") or "",
                      duration=song.get("duration") or 0)
+        # What names its file in a folder of the user's; the discs are
+        # as many as any song of the album has said.
+        before = (entry.get("meta") or {}).get("discs") or 1
+        entry["meta"] = offline_names.meta(song, max(discs, before))
         if not entry["done"] and entry.get("quality") != quality:
             entry["quality"], entry["ext"] = quality, ""
         now = entry_target(song_id, entry)
@@ -219,10 +238,15 @@ class Store(Requality):
     # --- songs ----------------------------------------------------------
 
     def target(self, song_id):
-        """The path of a song's file below root (what a download job
-        is told); None for a conversion whose format is not known yet
-        (plan() sets it)."""
+        """The path of a song's file below root (absolute for a song in
+        the user's folder); None for a conversion whose format is not
+        known yet (plan() sets it)."""
         return entry_target(song_id, self.songs[song_id])
+
+    def job_target(self, song_id):
+        """The path a download job is told: below the engine's root,
+        which is the user's folder for a song placed there."""
+        return job_target(song_id, self.songs[song_id])
 
     def plan(self, song_id, ext):
         """The format of a conversion about to be downloaded (its
@@ -247,7 +271,7 @@ class Store(Requality):
     def is_done(self, song_id):
         """Cheap check for rows and markers; path() looks at the disk."""
         entry = self.songs.get(song_id)
-        return entry is not None and bool(entry["done"] or entry.get("old"))
+        return entry is not None and self.here(entry)
 
     def finish(self, song_id, size=None, keep_old=False):
         """The file is complete, `size` bytes. False for a song nobody
@@ -283,8 +307,8 @@ class Store(Requality):
         record = self.get(kind, item_id)
         if record is None:
             return 0, 0
-        return sum(1 for i in record["songs"] if self.songs[i]["done"]), \
-            len(record["songs"])
+        return sum(1 for i in record["songs"] if self.songs[i]["done"]
+                   and self.here(self.songs[i], False)), len(record["songs"])
 
     def unfinished(self):
         """Song ids that are wanted and not complete."""

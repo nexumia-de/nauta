@@ -5,5 +5,5 @@
 * [Credentials in form bodies](form-post-credentials.md) - Token authentication in POST bodies, password in the keyring, local address only on listed home networks.
 * [New music through MeTube](metube-downloads.md) - Search and downloads run in the user's own MeTube, searched through its /browse.
 * [No share links](no-share-links.md) - Behind the owner's mutual TLS a Navidrome share link opens for nobody else, and making it open would need a public path past the client certificate.
-* [Albums and playlists searched from the phone](youtube-music-search.md) - MeTube's /browse can't list them, so the phone asks YouTube Music's web API for the list; songs and downloads stay with MeTube.
+* [YouTube Music searched from the phone](youtube-music-search.md) - MeTube's /browse can't list albums and playlists and gives songs without their artist (#67), so the phone asks YouTube Music's web API for songs, albums and playlists; YouTube's videos and every download stay with MeTube.
 * [Discography from MusicBrainz](musicbrainz-discography.md) - Not from Lidarr: no further server or login; missing releases download through MeTube.

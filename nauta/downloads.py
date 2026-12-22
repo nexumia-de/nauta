@@ -12,7 +12,7 @@ from phosh_toolkit.router import Router
 
 from nauta import keyring, settings
 from nauta.keyring import CREDENTIALS
-from nauta.metube import ACTIVE, SONGS, YOUTUBE, MeTube, matches
+from nauta.metube import ACTIVE, YOUTUBE, MeTube, matches
 from nauta.quiet import Quiet
 from nauta.ytmusic import YouTubeMusic
 
@@ -42,8 +42,8 @@ class Downloads(Quiet, Router):
         self.store = store or settings.DownloadStore()
         self.account = self.store.load()
         self.api = MeTube()
-        # Albums and playlists are searched from the phone, with its own
-        # HTTP client: nothing of the download server's login goes there.
+        # YouTube Music is searched from the phone, with its own HTTP
+        # client: nothing of the download server's login goes there.
         self.youtube_music = YouTubeMusic()
         self.certificate_error = None
         self.load_certificate()
@@ -123,11 +123,11 @@ class Downloads(Quiet, Router):
     # --- calls -------------------------------------------------------
 
     def search(self, query, source, kind, done):
-        """Songs or videos through MeTube; albums and playlists of YouTube
-        Music straight from YouTube Music, which needs no download server
-        (nauta.ytmusic)."""
-        if source == YOUTUBE or kind == SONGS:
-            self.call(self.api.search, done, query, source)
+        """YouTube's videos through MeTube; songs, albums and playlists of
+        YouTube Music straight from YouTube Music, which needs no download
+        server (nauta.ytmusic)."""
+        if source == YOUTUBE:
+            self.call(self.api.search, done, query)
         elif not self.refused(done):
             tasks.run(self.youtube_music.search, done, query, kind)
 
