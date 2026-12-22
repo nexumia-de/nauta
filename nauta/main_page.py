@@ -17,6 +17,8 @@ VIEWS = (("albums", "Albums", "media-optical-cd-audio-symbolic"),
 
 
 def route_label(conn):
+    if conn.serverless:
+        return ""
     return {route.LOCAL: "Home network", route.REMOTE: "Remote",
             CONNECTING: "Connecting…", OFFLINE: "Offline"}.get(conn.state, "")
 
@@ -26,6 +28,8 @@ class MainPage(Adw.NavigationPage):
     def __init__(self, window):
         super().__init__(title=window.app_name, tag="main")
         self.window = window
+        # Only the music folders: nothing here speaks of a server.
+        self.serverless = window.connection.serverless
         # (object, handler id) of every handler, dropped by close().
         self._links = []
         self.stack = Adw.ViewStack(vexpand=True)
@@ -35,7 +39,10 @@ class MainPage(Adw.NavigationPage):
                 [v[2] for v in VIEWS], (AlbumsView, ArtistsView, PlaylistsView, SearchView)):
             view = cls(window)
             self.views[name] = view
-            self.stack.add_titled_with_icon(view, name, title, icon)
+            page = self.stack.add_titled_with_icon(view, name, title, icon)
+            # A song only on the phone can't be liked or put into a playlist
+            # yet (#131, #138): the view would stay empty.
+            page.set_visible(not (self.serverless and name == "playlists"))
         self._listen(self.stack, "notify::visible-child", self._on_view)
         self._listen(self.stack, "notify::visible-child", self._on_chosen)
 
@@ -47,12 +54,14 @@ class MainPage(Adw.NavigationPage):
         # Only what is on the phone; always on while offline.
         self.downloaded = offline_button.filter_toggle()
         self._listen(self.downloaded, "toggled", self._on_downloaded)
+        self.downloaded.set_visible(not self.serverless)
         header.pack_start(self.downloaded)
         menu = Gio.Menu()
         menu.append("Refresh Library", "app.refresh")
-        menu.append("Offline Mode", "app.offline-mode")
-        menu.append("Find New Music", "app.find-music")
-        menu.append("Devices and Listening Together", "app.devices")
+        if not self.serverless:
+            menu.append("Offline Mode", "app.offline-mode")
+            menu.append("Find New Music", "app.find-music")
+            menu.append("Devices and Listening Together", "app.devices")
         menu.append("Preferences", "app.preferences")
         menu.append("Report a Problem…", "app.report-problem")
         menu.append(f"About {NAME}", "app.about")
@@ -148,7 +157,9 @@ class MainPage(Adw.NavigationPage):
 
     def show_view(self, index):
         if 0 <= index < len(VIEWS):
-            self.stack.set_visible_child_name(VIEWS[index][0])
+            view = self.views[VIEWS[index][0]]
+            if self.stack.get_page(view).get_visible():
+                self.stack.set_visible_child(view)
 
     def show_search(self):
         """The Search view with its entry focused (Ctrl+F)."""
@@ -193,6 +204,12 @@ class MainPage(Adw.NavigationPage):
             if view.loaded:
                 view.load()
 
+    def phone_scanned(self):
+        """A scan of the music folders is over, or one began for another
+        folder. Without a server and without songs, the views say which."""
+        if self.serverless and not self.window.local.has_songs():
+            self.phone_changed()
+
     def playlists_changed(self):
         """Load the playlists again (one was made, changed or deleted)."""
         view = self.views["playlists"]
@@ -226,6 +243,8 @@ class MainPage(Adw.NavigationPage):
                     view.load()
 
     def _banner(self, conn):
+        if self.serverless:
+            return
         manager = self.window.offline
         self.folder_banner.set_revealed(
             manager is not None and manager.folder_problem() is not None)

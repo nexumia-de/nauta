@@ -33,6 +33,8 @@ class SearchView(Gtk.Box):
     def __init__(self, window):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.window = window
+        # Without a server there is no library to add new music to.
+        self.serverless = window.connection.serverless
         self.loaded = False
         # Show only what is on the phone (MainPage's Downloaded toggle).
         self.only_downloaded = False
@@ -53,7 +55,8 @@ class SearchView(Gtk.Box):
         self.find.connect("clicked", lambda *_: self._find_music())
         self.stack.add_named(Adw.StatusPage(
             icon_name="system-search-symbolic", title="No Results",
-            description="Not in your library yet", child=self.find), "empty")
+            description="Not in your library yet",
+            child=None if self.serverless else self.find), "empty")
         self.append(self.stack)
         self._query = ""
         self._searches = 0
@@ -162,7 +165,17 @@ class SearchView(Gtk.Box):
                 row.connect("activated", lambda r, a=album: self.window.show_album(a))
                 box.append(row)
             body.append(widgets.section("Albums", box))
-        # Found the artist but not the album: one tap to add it to the library.
+        if not self.serverless:
+            body.append(self._find_list())
+        clamp = Adw.Clamp(child=body, maximum_size=900, margin_top=6,
+                          margin_bottom=24, margin_start=12, margin_end=12)
+        self.stack.add_named(Gtk.ScrolledWindow(
+            child=clamp, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True), "results")
+        self.stack.set_visible_child_name("results")
+
+    def _find_list(self):
+        """Found the artist but not the album: one tap to add it to the
+        library."""
         box = _list()
         self._find_row = Adw.ActionRow(title="Find New Music", activatable=True)
         self._find_row.set_subtitle_lines(1)
@@ -171,12 +184,7 @@ class SearchView(Gtk.Box):
         self._find_row.connect("activated", lambda *_: self._find_music())
         self._set_find_row()
         box.append(self._find_row)
-        body.append(box)
-        clamp = Adw.Clamp(child=body, maximum_size=900, margin_top=6,
-                          margin_bottom=24, margin_start=12, margin_end=12)
-        self.stack.add_named(Gtk.ScrolledWindow(
-            child=clamp, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True), "results")
-        self.stack.set_visible_child_name("results")
+        return box
 
     def merge_local(self, overlay):
         """The server's lists came after these results did: add the

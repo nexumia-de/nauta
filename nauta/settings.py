@@ -68,6 +68,9 @@ class Account:
     # as the file chooser gave them, and the switch of ~/Music.
     music_folders: list = field(default_factory=list)
     music_default_on: bool = True
+    # Used as a player for the music folders, without a server account
+    # (docs/local-music.md#without-a-server); signing in ends it.
+    without_server: bool = False
     # Smart downloads (docs/smart-downloads.md): off by default (owner,
     # nexumia-de/nauta#53), how many songs they keep, and whether they
     # make room for the user's own downloads.

@@ -22,14 +22,19 @@ def connection_form(window, account):
         proxy_basic=True)
 
 
-def _bottom_bar(label):
-    """The page's one action in a bottom bar, in thumb reach and above the
-    on-screen keyboard (rule 10). Returns (bar, button)."""
+def _bottom_bar(label, other=None):
+    """The page's action in a bottom bar, in thumb reach and above the
+    on-screen keyboard (rule 10), with `other` (a button) below it.
+    Returns (bar, button)."""
     button = Gtk.Button(label=label, hexpand=True)
     button.add_css_class("suggested-action")
     button.add_css_class("nauta-bottom-button")
-    box = Gtk.Box(margin_top=6, margin_bottom=6, margin_start=12, margin_end=12)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=6,
+                  margin_bottom=6, margin_start=12, margin_end=12)
     box.append(button)
+    if other is not None:
+        other.add_css_class("nauta-bottom-button")
+        box.append(other)
     return Adw.Clamp(maximum_size=400, child=box), button
 
 
@@ -63,7 +68,8 @@ def _offer_home_network(window):
 
 class SetupPage(Adw.NavigationPage):
     """First page: where the server is. Only what is needed to get in;
-    Connect stays visible in the bottom bar."""
+    Connect stays visible in the bottom bar, and below it the use without
+    a server. Used without one, this page adds the server."""
 
     def __init__(self, window):
         super().__init__(title="Connect to Navidrome", tag="setup")
@@ -73,12 +79,16 @@ class SetupPage(Adw.NavigationPage):
         intro = Adw.PreferencesGroup()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.append(Gtk.Image(icon_name=window.app_icon, pixel_size=96))
-        title = Gtk.Label(label="Welcome to Jukebox", wrap=True,
+        adding = window.connection.serverless
+        title = Gtk.Label(label="Connect to a Server" if adding
+                          else "Welcome to Jukebox", wrap=True,
                           justify=Gtk.Justification.CENTER)
         title.add_css_class("title-1")
         box.append(title)
-        box.append(Gtk.Label(label="Listen to the music on your Navidrome "
-                                   "server", wrap=True,
+        box.append(Gtk.Label(label="The music on your Navidrome server joins "
+                                   "the songs on this phone" if adding else
+                                   "Listen to the music on your Navidrome "
+                                   "server or on this phone", wrap=True,
                              justify=Gtk.Justification.CENTER))
         intro.add(box)
         page.add(intro)
@@ -91,7 +101,12 @@ class SetupPage(Adw.NavigationPage):
             page.add(self.form.home)
             # A local address alone is enough to connect (at home).
             self.addresses.append(self.form.local)
-        bar, self.button = _bottom_bar("Connect")
+        self.without = None
+        if not adding:
+            self.without = Gtk.Button(label="Use Without a Server")
+            self.without.add_css_class("flat")
+            self.without.connect("clicked", lambda *_: window.use_without_server())
+        bar, self.button = _bottom_bar("Connect", self.without)
         self.button.connect("clicked", self._on_connect)
         view = Adw.ToolbarView(content=page)
         header = Adw.HeaderBar(show_title=False)

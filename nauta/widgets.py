@@ -192,7 +192,9 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
     labels.append(subtitle)
     box.append(labels)
     if actions is not None:
-        downloaded = offline_button.mark(actions.window, song["id"])
+        # Without a server every song is on the phone: no mark.
+        downloaded = None if actions.window.connection.serverless else \
+            offline_button.mark(actions.window, song["id"])
         if downloaded is not None:
             box.append(downloaded)
     length = Gtk.Label(label=text.duration(song.get("duration")))

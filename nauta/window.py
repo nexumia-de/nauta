@@ -130,6 +130,7 @@ class Window(Adw.ApplicationWindow):
         self.add_breakpoint(breakpoint)
         self._wide = True
 
+        self.connect("notify::is-active", self._on_active)
         connection.connect("signed-out", self._on_signed_out)
         connection.connect("proxy-login", self._on_proxy_login)
         self.downloads.connect("proxy-login", self._on_downloads_proxy_login)
@@ -138,8 +139,7 @@ class Window(Adw.ApplicationWindow):
         self.downloads.connect("failed", lambda d, title, message: self.toast(
             f"Can't add “{title}”: {message}"))
         self.connect("close-request", self._on_close)
-        self.downloads.set_quiet(connection.account.offline_mode)
-        self.musicbrainz.quiet = connection.account.offline_mode
+        self._quiet_others()
         connection.connect("state-changed", self._on_route)
         self._on_route()
         if connection.signed_in:
@@ -147,6 +147,8 @@ class Window(Adw.ApplicationWindow):
             self.show_library()
             connection.resolve()
             self.downloads.resolve()
+        elif connection.serverless:
+            self.show_library()
         else:
             self.show_setup()
 
@@ -160,15 +162,35 @@ class Window(Adw.ApplicationWindow):
     # --- pages ---------------------------------------------------------
 
     def show_setup(self):
-        # Signed out (also from the preferences): the next sign-in may
-        # be another account with its own downloads.
+        self._close_library()
+        self.link.reconnect()
+        self.nav.replace([SetupPage(self)])
+
+    def show_add_server(self):
+        """Used without a server: the setup page on top of the library
+        (Preferences → Connect to a Server…)."""
+        if self.nav.find_page("setup") is None:
+            self.nav.push(SetupPage(self))
+        else:       # Preferences were opened over it (Ctrl+,)
+            self.nav.pop_to_tag("setup")
+
+    def use_without_server(self):
+        """The setup page's second choice: only the songs in the music
+        folders (docs/local-music.md#without-a-server)."""
+        self.connection.use_without_server()
+        # Nothing here can end Offline Mode, and it would hide the music of
+        # a server added later.
+        self.set_offline_mode(False)
+        self.show_library()
+
+    def _close_library(self):
+        """Signed out (also from the preferences), or a server is added to
+        the use without one: the next account has its own downloads."""
         self._stop_offline()
         self._stop_sender()
         if self.main is not None:
             self.main.close()
         self.main = None
-        self.link.reconnect()
-        self.nav.replace([SetupPage(self)])
 
     def _tee(self, path, status, headers):
         """The play cache's hook; runs on the proxy's request thread."""
@@ -190,6 +212,7 @@ class Window(Adw.ApplicationWindow):
             self.covers.stored = self.library
             self.offline.connect("changed", lambda o: self.library.invalidate())
             self.local.connect("changed", self._on_local_changed)
+            self.local.connect("scanned", self._on_local_scanned)
             self.local.rescan()
 
     def _start_sender(self):
@@ -230,6 +253,17 @@ class Window(Adw.ApplicationWindow):
         if self.local_online is not None:
             local_pages.scanned(self)
 
+    def _on_active(self, *_):
+        """Back from another app (a file manager) with still no music and
+        no server: look again for the songs the page asked for."""
+        if self.is_active() and self.local is not None \
+                and self.connection.serverless and not self.local.has_songs():
+            self.local.rescan()
+
+    def _on_local_scanned(self, local):
+        if self.main is not None:
+            self.main.phone_scanned()
+
     def _stop_offline(self):
         if self.local is not None:
             self.local.close()
@@ -242,6 +276,8 @@ class Window(Adw.ApplicationWindow):
             self.player.offline = None
 
     def show_library(self):
+        self._close_library()
+        self._quiet_others()
         self._start_memory()
         self._start_offline()
         self._start_sender()
@@ -256,6 +292,13 @@ class Window(Adw.ApplicationWindow):
         (nauta.reader)."""
         self.reader.read(method, done, *args, only_downloaded=only_downloaded)
 
+    def _quiet_others(self):
+        """MeTube and MusicBrainz are not asked in Offline Mode, nor
+        without a server."""
+        silent = self.connection.silent
+        self.downloads.set_quiet(silent)
+        self.musicbrainz.quiet = silent
+
     def set_offline_mode(self, on):
         """Offline Mode (docs/offline.md): no request at all, only
         downloads; kept across restarts."""
@@ -265,8 +308,7 @@ class Window(Adw.ApplicationWindow):
         account.offline_mode = on
         self.connection.save()
         self.connection.set_quiet(on)
-        self.downloads.set_quiet(on)
-        self.musicbrainz.quiet = on
+        self._quiet_others()
         self.link.reconnect()
         action = self.get_application().lookup_action("offline-mode")
         if action is not None:

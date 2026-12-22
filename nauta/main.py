@@ -361,7 +361,7 @@ class Application(Adw.Application):
 
     def _on_preferences(self, *_):
         window = self._window()
-        if window and window.connection.signed_in:
+        if window and window.connection.usable:
             from nauta.preferences import PreferencesDialog
             PreferencesDialog(window).present(window)
 

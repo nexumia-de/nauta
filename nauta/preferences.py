@@ -11,6 +11,7 @@ from nauta.offline_list import DownloadedPage
 from nauta.offline_preferences import offline_page
 from nauta.setup import connection_form
 from nauta.sync.preferences import DevicesPage
+from nauta.widgets import button_row
 
 
 class PreferencesDialog(Adw.PreferencesDialog):
@@ -25,6 +26,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.style_row = style_row(account.style, self._on_style)
         appearance.add(self.style_row)
         general.add(appearance)
+        serverless = window.connection.serverless
         quality = Adw.PreferencesGroup(
             title="Streaming Quality",
             description="Above this bitrate the server converts songs. "
@@ -39,7 +41,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
             row.connect("notify::selected", self._on_quality, attr, values)
             quality.add(row)
             self.quality_rows[attr] = row
-        general.add(quality)
+        if not serverless:      # nothing is streamed
+            general.add(quality)
         playback = Adw.PreferencesGroup(title="Playback")
         modes = [value for value, _ in loudness.MODES]
         self.loudness_row = Adw.ComboRow(
@@ -62,6 +65,10 @@ class PreferencesDialog(Adw.PreferencesDialog):
         if self.music is not None:
             general.add(self.music)
         self.add(general)
+        if serverless:
+            # The other pages are about the server and its downloads.
+            general.add(self._server_group())
+            return
 
         self.connection_page = connection_page = Adw.PreferencesPage(
             title="Connection", icon_name="network-server-symbolic")
@@ -113,14 +120,34 @@ class PreferencesDialog(Adw.PreferencesDialog):
             return None
         group = FolderGroup(
             local.folders, "Music Folders",
+            "Songs in these folders are your library"
+            if self.window.connection.serverless else
             "Songs in these folders appear in the library with the "
             "music of your server.")
         group.connect("changed", lambda g: self._on_folders(local))
         return group
 
+    def _server_group(self):
+        """Used without a server: the way to add one later."""
+        group = Adw.PreferencesGroup(
+            title="Server",
+            description="The music on a Navidrome server joins the songs on "
+                        "this phone")
+        self.add_server = button_row("Connect to a Server…",
+                                     "network-server-symbolic")
+        self.add_server.connect("activated", self._on_add_server)
+        group.add(self.add_server)
+        return group
+
+    def _on_add_server(self, *_):
+        self.close()
+        self.window.show_add_server()
+
     def _on_folders(self, local):
         local.folders_changed()
         self.window.connection.save()
+        if self.window.main is not None:
+            self.window.main.phone_scanned()
 
     def show_connection(self):
         """Open on Connection (the home network, offered after the first

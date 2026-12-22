@@ -65,6 +65,8 @@ class ArtistPage(LoadingPage):
     def build(self, result):
         artist, top, info = result
         offline = top is None
+        # Without a server its parts are left out, not shown as missing.
+        serverless = self.window.connection.serverless
         self.artist = artist
         self.set_title(artist.get("name") or "Artist")
         window = self.window
@@ -89,9 +91,10 @@ class ArtistPage(LoadingPage):
         elif offline:
             self.radio.set_sensitive(False)
             self.radio.set_tooltip_text(NOT_OFFLINE)
-        body.append(buttons)
+        if not serverless:
+            body.append(buttons)
         self.top = top
-        if offline:
+        if offline and not serverless:
             body.append(widgets.section("Popular", unavailable("Popular Songs")))
         elif top:
             self.top_actions = actions.SongActions(window, artist_id=artist.get("id"))
@@ -106,7 +109,7 @@ class ArtistPage(LoadingPage):
         similar = (info or {}).get("similarArtist") or []
         self.similar = similar
         self.similar_rows = []
-        if offline:
+        if offline and not serverless:
             body.append(widgets.section("Fans Also Like",
                                         unavailable("Similar Artists")))
         elif similar:

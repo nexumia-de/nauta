@@ -25,7 +25,7 @@ def attach(window, local):
                 window.offline.emit("changed")
         return GLib.SOURCE_REMOVE
 
-    online = Online(local, quiet=lambda: window.connection.quiet,
+    online = Online(local, quiet=lambda: window.connection.silent,
                     ready=lambda: GLib.idle_add(arrived, priority=GLib.PRIORITY_DEFAULT))
     return online
 

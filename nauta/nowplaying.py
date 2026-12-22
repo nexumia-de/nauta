@@ -125,6 +125,8 @@ class NowPlayingPage(Adw.NavigationPage):
         header = Adw.HeaderBar()
         self.lyrics = _button("format-justify-left-symbolic", "Lyrics",
                               window.show_lyrics)
+        # They come from the server; a file on the phone has none.
+        self.lyrics.set_visible(not window.connection.serverless)
         self.menu = actions.menu_button(self._menu, "More")
         header.pack_end(self.menu)
         header.pack_end(self.lyrics)
@@ -196,8 +198,10 @@ class NowPlayingPage(Adw.NavigationPage):
             # Only on this phone: nothing on the server to like yet.
             self.like.set_sensitive(False)
             self.like.set_tooltip_text("Only on this phone, can't be liked yet")
+            self.like.set_visible(not self.window.connection.serverless)
         elif song is not None:
             self.like.set_sensitive(True)
+            self.like.set_visible(True)
         if liked:
             self.like.add_css_class("accent")
         else:
