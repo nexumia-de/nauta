@@ -69,10 +69,15 @@ MeTube does download, on the server.
 | Album or playlist | title (`title-2`), details and song count (`dimmed`), "Add All to Library" pill (`suggested-action`), songs with an Add to Library button each | clamped to 800 px |
 | Library Requests | MeTube's running ("In Progress") and finished downloads to the server with cancel / remove | clamped to 800 px |
 | Set Up MeTube | intro, the connection form for MeTube, audio format, Connect | same |
+| Devices | `AdwDialog` (bottom sheet on phones): Play On (this device, the account's other devices, a check where it plays), the volume there while this device is the remote, Listen Together (Start a Session, Join with Code); in a session the code (`title-1`), who listens, Leave or End Session ([devices](connect.md)) | 420×600 |
 
 Every page is pushed onto one `AdwNavigationView`, so the swipe back
 closes it. The player bar sits below the navigation view, outside the
-pages, and hides on Now Playing.
+pages, and hides on Now Playing. With a sync service set up it has the
+Devices button (`audio-speakers-symbolic`) and, while music plays
+elsewhere or together, a third line in the accent colour ("Playing on
+Legion Go", "Listening together · 3"), cut off at 360 px for long device
+names.
 
 Pages that can be opened more than once (album, artist, playlist,
 release, Now Playing, Search, …) carry no navigation tag:

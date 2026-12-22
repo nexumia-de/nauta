@@ -70,3 +70,8 @@ actions = ["app.smart-downloads"]
 name = "downloaded-music"
 caption = "What is on the phone, and what each album frees"
 actions = ["app.download-album('al-195308cfb6d233b94d9b')", "app.show-offline-settings('list')"]
+
+[[screenshots.shot]]
+name = "listen-together"
+caption = "Listening together: everyone hears the same song, others join with a code"
+actions = ["app.play-album('al-195308cfb6d233b94d9b')", "app.listen-together", "app.show-view(0)", "app.devices"]
