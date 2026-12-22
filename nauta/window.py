@@ -169,12 +169,18 @@ class Window(Adw.ApplicationWindow):
     def show_add_server(self):
         """Used without a server: the setup page on top of the library
         (Preferences → Connect to a Server…)."""
-        self.nav.push(SetupPage(self))
+        if self.nav.find_page("setup") is None:
+            self.nav.push(SetupPage(self))
+        else:       # Preferences were opened over it (Ctrl+,)
+            self.nav.pop_to_tag("setup")
 
     def use_without_server(self):
         """The setup page's second choice: only the songs in the music
         folders (docs/local-music.md#without-a-server)."""
         self.connection.use_without_server()
+        # Nothing here can end Offline Mode, and it would hide the music of
+        # a server added later.
+        self.set_offline_mode(False)
         self.show_library()
 
     def _close_library(self):

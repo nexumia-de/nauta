@@ -156,6 +156,8 @@ the Music Folders.
   addresses of an earlier account are still saved. MeTube and MusicBrainz are
   quiet too (`Window._quiet_others`). A late 401 for the account signed out
   before is ignored (`Connection.unauthorized`), it would bring setup back.
+  `Connection.signed_in` is false even when the keyring still holds an earlier
+  password. The choice ends Offline Mode, whose switch is not offered here.
 - **The library** is the phone's (`Reader.phone`, `stored.Stored`), as in
   Offline Mode. The offline manager runs on a directory of its own
   (`offline/without-server`) and ignores a download folder saved for an
@@ -170,7 +172,8 @@ the Music Folders.
   Artist, which open the phone's pages.
 - **Empty library**: "Looking for Music" while the scan runs
   (`LocalMusic.scanning`, signal "scanned"), then "No Music Yet" with a button to
-  the Music Folders. Coming back to the window with no songs yet scans again, so
+  the Music Folders; a folder added there shows "Looking for Music" again.
+  Coming back to the window with no songs yet scans again, so
   songs copied meanwhile show.
 - **A server added later**: Preferences → General → Server → *Connect to a
   Server…* opens the setup page on top of the library (back changes nothing).

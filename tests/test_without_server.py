@@ -304,3 +304,60 @@ def test_signing_out_offers_the_choice_again(start, folder, demo):
     run_until(lambda: window.local.has_songs(), 30)
     run_until(lambda: [a["name"] for a in albums(window)] == ["Zero"], 30)
     assert not window.main.banner.get_revealed()
+
+
+def test_a_password_left_in_the_keyring_signs_nobody_in(start, demo):
+    """The keyring was locked when the choice was made and answers at the
+    next start."""
+    from nauta import keyring
+    keyring.store(keyring.PASSWORD, PASSWORD)
+    chosen(user_name="robin", remote_url=demo.url)
+    window = start()
+    assert window.connection.account.signed_in
+    assert not window.connection.signed_in and window.connection.usable
+
+
+def test_the_choice_ends_offline_mode(start, requests):
+    """Its switch is not offered without a server, and it would hide the
+    music of a server added later."""
+    chosen(without_server=False, offline_mode=True, remote_url="http://127.0.0.1:9")
+    window = start()
+    visible(window).without.emit("clicked")
+    assert not window.connection.quiet and window.connection.silent
+    assert not settings.Store().load().offline_mode
+    assert window.connection.state == router.OFFLINE and requests == []
+
+
+def test_a_folder_added_to_an_empty_library_is_said_to_be_read(
+        start, folder, monkeypatch):
+    import threading
+
+    from nauta import local_scan
+    chosen()
+    window = start()
+    view = window.main.views["albums"]
+    run_until(lambda: "No Music Yet" in texts(view), 15)
+    go = threading.Event()
+    scan = local_scan.scan
+
+    def slow(*args, **kwargs):
+        go.wait(20)
+        return scan(*args, **kwargs)
+    monkeypatch.setattr(local_scan, "scan", slow)
+    dialog = PreferencesDialog(window)
+    window.local.folders.add(str(folder))
+    dialog.music.emit("changed")
+    run_until(lambda: "Looking for Music" in texts(view), 15)
+    go.set()
+    run_until(lambda: [a["name"] for a in albums(window)] == ["Zero"], 30)
+
+
+def test_connect_to_a_server_again_goes_back_to_its_page(start):
+    chosen()
+    window = start()
+    window.show_add_server()
+    page = visible(window)
+    window.nav.push(setup.SignInPage(window, page.form, {}, ""))
+    window.show_add_server()        # Ctrl+, over the sign-in page
+    assert visible(window) is page
+    assert len(window.nav.get_navigation_stack()) == 2

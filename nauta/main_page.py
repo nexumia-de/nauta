@@ -192,8 +192,8 @@ class MainPage(Adw.NavigationPage):
                 view.load()
 
     def phone_scanned(self):
-        """The scan of the music folders is over. Without a server and
-        without songs, the views said that it runs."""
+        """A scan of the music folders is over, or one began for another
+        folder. Without a server and without songs, the views say which."""
         if self.serverless and not self.window.local.has_songs():
             self.phone_changed()
 

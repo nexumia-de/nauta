@@ -120,7 +120,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             return None
         group = FolderGroup(
             local.folders, "Music Folders",
-            "Songs in these folders are your library."
+            "Songs in these folders are your library"
             if self.window.connection.serverless else
             "Songs in these folders appear in the library with the "
             "music of your server.")
@@ -146,6 +146,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
     def _on_folders(self, local):
         local.folders_changed()
         self.window.connection.save()
+        if self.window.main is not None:
+            self.window.main.phone_scanned()
 
     def show_connection(self):
         """Open on Connection (the home network, offered after the first

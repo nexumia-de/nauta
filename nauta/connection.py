@@ -65,7 +65,10 @@ class Connection(Quiet, Router):
 
     @property
     def signed_in(self):
-        return self.account.signed_in and bool(self.api.password or self.api.api_key)
+        # Not while used without a server, also when an earlier account's
+        # password is still in the keyring (locked when the choice was made).
+        return not self.serverless and self.account.signed_in \
+            and bool(self.api.password or self.api.api_key)
 
     @property
     def serverless(self):
