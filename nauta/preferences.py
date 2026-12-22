@@ -1,5 +1,6 @@
 """Preferences: style and streaming quality, the connection (the setup
-form) and the account, and the download server (docs/downloads.md)."""
+form) and the account, the download server (docs/downloads.md) and the
+sync service for other devices (docs/connect.md)."""
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit.folder_group import FolderGroup
 from phosh_toolkit.style import style_row
@@ -9,6 +10,7 @@ from nauta.find import download_form, format_row
 from nauta.offline_list import DownloadedPage
 from nauta.offline_preferences import offline_page
 from nauta.setup import connection_form
+from nauta.sync.preferences import DevicesPage
 
 
 class PreferencesDialog(Adw.PreferencesDialog):
@@ -100,6 +102,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.add(self.offline_page)
         self.downloads_page = self._downloads_page()
         self.add(self.downloads_page)
+        self.devices_page = DevicesPage(window, self.toast)
+        self.add(self.devices_page)
 
     def _music_group(self):
         """Music Folders (docs/local-music.md): ~/Music and the folders

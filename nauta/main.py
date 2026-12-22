@@ -69,6 +69,37 @@ def demo_musicbrainz():
     return mb
 
 
+def demo_link(connection):
+    """NAUTA_DEMO: the sync service runs in the app with made-up devices
+    (nauta.demo_sync); this device is "Robin's Phone"."""
+    from nauta import settings
+    from nauta.demo_sync import DemoSync
+    from nauta.sync.link import Link
+    sync = DemoSync(connection.demo_server.url, connection.account.user_name)
+    store = settings.SyncStore(
+        Path(tempfile.mkdtemp(prefix="nauta-demo-")) / "sync.json")
+    account = store.load()
+    account.remote_url = sync.url
+    account.device_name = "Robin's Phone"
+    store.save(account)
+    link = Link(connection, store, watch=False)
+    link.demo_sync = sync
+    return link
+
+
+def _when(ready, then, tries=50):
+    """then() once ready() is true, looking every 0.2 s (screenshot
+    actions come one right after the other)."""
+    def look():
+        nonlocal tries
+        if ready():
+            then()
+            return GLib.SOURCE_REMOVE
+        tries -= 1
+        return GLib.SOURCE_CONTINUE if tries > 0 else GLib.SOURCE_REMOVE
+    GLib.timeout_add(200, look)
+
+
 class Application(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID,
@@ -76,6 +107,7 @@ class Application(Adw.Application):
         self.connection = None
         self.downloads = None
         self.musicbrainz = None
+        self.link = None
         for name, callback in (("about", self._on_about),
                                ("find-music", self._on_find_music),
                                ("preferences", self._on_preferences),
@@ -85,6 +117,8 @@ class Application(Adw.Application):
                                ("show-liked", self._on_show_liked),
                                ("smart-downloads", self._on_smart_downloads),
                                ("show-lyrics", self._on_show_lyrics),
+                               ("devices", self._on_devices),
+                               ("listen-together", self._on_listen_together),
                                ("quit", self._on_quit)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", callback)
@@ -104,6 +138,7 @@ class Application(Adw.Application):
                                      ("show-offline-settings", "s",
                                       self._on_show_offline_settings),
                                      ("play-album", "s", self._on_play_album),
+                                     ("play-on", "s", self._on_play_on),
                                      ("go-offline-with", "s", self._on_go_offline_with)):
             action = Gio.SimpleAction.new(name, GLib.VariantType(kind))
             action.connect("activate", callback)
@@ -130,6 +165,7 @@ class Application(Adw.Application):
             self.connection = demo_connection()
             self.downloads = demo_downloads()
             self.musicbrainz = demo_musicbrainz()
+            self.link = demo_link(self.connection)
         else:
             from nauta.connection import Connection
             from nauta.downloads import Downloads
@@ -155,7 +191,8 @@ class Application(Adw.Application):
         # A window hidden while music plays is not "active" any more.
         window = self.props.active_window or next(iter(self.get_windows()), None)
         if window is None:
-            window = Window(self, self.connection, self.downloads, self.musicbrainz)
+            window = Window(self, self.connection, self.downloads, self.musicbrainz,
+                            self.link)
             if os.environ.get("NAUTA_DEMO"):
                 window.maximize()
             if NIGHTLY:
@@ -197,6 +234,31 @@ class Application(Adw.Application):
         window.connection.save()
         window.offline.smart.refresh(full=True)
         window.show_smart()
+
+    def _on_devices(self, *_):
+        if self._window():
+            self._window().show_devices()
+
+    def _on_play_on(self, action, name):
+        """Hand playback to the device of that name (screenshots), once
+        the link is up and a song is loaded."""
+        window, wanted = self._window(), name.unpack()
+
+        def device():
+            return next((d for d in window.link.others()
+                         if d.get("name") == wanted), None)
+        if window is not None:
+            _when(lambda: device() is not None and window.player.song is not None,
+                  lambda: window.link.transfer(device()["id"],
+                                               window.follower.own_state()))
+
+    def _on_listen_together(self, *_):
+        """Start a listening session with the queue (screenshots)."""
+        window = self._window()
+        if window is not None:
+            _when(lambda: window.link.signed_in and window.player.song is not None
+                  and window.link.group is None,
+                  lambda: window.link.start(window.follower.own_state()))
 
     def _on_show_lyrics(self, *_):
         if self._window():

@@ -32,12 +32,15 @@ from nauta.setup import SetupPage
 from nauta.sleep import SleepTimer
 from nauta.stored import Stored
 from nauta.smart_page import SmartPage
+from nauta.sync.attach import attach as attach_sync
+from nauta.sync.link import Link
 
 log = logging.getLogger("nauta.window")
 
 
 class Window(Adw.ApplicationWindow):
-    def __init__(self, app, connection, downloads=None, musicbrainz=None):
+    def __init__(self, app, connection, downloads=None, musicbrainz=None,
+                 link=None):
         super().__init__(application=app, default_width=1000,
                          default_height=700, title=NAME)
         # Breakpoints need a minimum size (phosh-toolkit adaptive rules).
@@ -63,6 +66,9 @@ class Window(Adw.ApplicationWindow):
         # (docs/library.md, docs/playback.md).
         self.favourites = Favourites(connection)
         self.sleep_timer = SleepTimer(self.player)
+        # Other devices and listening together (docs/connect.md).
+        self.link = link or Link(connection, watch=connection.watcher is not None)
+        self.follower = attach_sync(self, self.link)
         # Music kept on the phone (docs/offline.md), once signed in.
         self.offline = None
         # nauta.local_music.LocalMusic: songs from folders on the phone.
@@ -152,6 +158,7 @@ class Window(Adw.ApplicationWindow):
         if self.main is not None:
             self.main.close()
         self.main = None
+        self.link.reconnect()
         self.nav.replace([SetupPage(self)])
 
     def _tee(self, path, status, headers):
@@ -228,6 +235,7 @@ class Window(Adw.ApplicationWindow):
         self.main.set_wide(self._wide)
         self.nav.replace([self.main])
         self.favourites.load()
+        self.link.reconnect()
 
     def read(self, method, done, *args, only_downloaded=False):
         """Ask for library data from the server or the phone
@@ -245,6 +253,7 @@ class Window(Adw.ApplicationWindow):
         self.connection.set_quiet(on)
         self.downloads.set_quiet(on)
         self.musicbrainz.quiet = on
+        self.link.reconnect()
         action = self.get_application().lookup_action("offline-mode")
         if action is not None:
             action.set_state(GLib.Variant.new_boolean(on))
@@ -268,6 +277,17 @@ class Window(Adw.ApplicationWindow):
 
     def show_smart(self):
         self.nav.push(SmartPage(self))
+
+    def show_devices(self):
+        from nauta.sync.devices import DevicesDialog
+        if self.connection.signed_in:
+            DevicesDialog(self).present(self)
+
+    def show_sync_settings(self):
+        from nauta.preferences import PreferencesDialog
+        dialog = PreferencesDialog(self)
+        dialog.set_visible_page(dialog.devices_page)
+        dialog.present(self)
 
     def show_lyrics(self):
         if self.player.song is not None:
@@ -410,11 +430,13 @@ class Window(Adw.ApplicationWindow):
                                         "Playing music")
         elif not player.playing and self._inhibiting:
             self._release_inhibit()
-        if player.media is None and self._held and not self.get_visible():
+        if player.media is None and player.remote is None and self._held \
+                and not self.get_visible():
             # Hidden and nothing left to play: quit.
             self.quit_app()
 
     def _on_destroy(self, *_):
+        self.link.close()
         self._stop_offline()
         self._stop_sender()
         self._close_controls()
