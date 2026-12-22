@@ -290,9 +290,11 @@ def test_a_server_added_later_joins_its_music(start, folder, demo, monkeypatch):
     # The server's downloads get a directory of their own.
     assert window.offline.root != root
     run_until(lambda: window.connection.state == "remote", 15)
-    found = []
-    run_until(lambda: found.extend(albums(window)) or len(found) > 1, 30)
-    assert found[-1]["name"] == "Zero" and found[-1].get(MERGED)
+    # The page may show the server's albums first: its lists are read in the
+    # background, and the album only on the phone comes with them (#152).
+    run_until(lambda: any(a.get(MERGED) for a in albums(window)), 30)
+    found = albums(window)
+    assert len(found) > 1 and found[-1]["name"] == "Zero" and found[-1].get(MERGED)
     assert not any(a.get(MERGED) for a in found[:-1])
     pages = window.main.stack.get_pages()
     assert all(p.get_visible() for p in pages)
