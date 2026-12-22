@@ -47,6 +47,16 @@ def sections(view):
     return titles
 
 
+def icons(widget):
+    """The icon names of every image inside widget."""
+    names = [widget.get_icon_name()] if isinstance(widget, Gtk.Image) else []
+    child = widget.get_first_child()
+    while child is not None:
+        names += icons(child)
+        child = child.get_next_sibling()
+    return names
+
+
 def focused(window, widget):
     focus = window.get_focus()
     return focus is not None and focus.is_ancestor(widget)
@@ -109,7 +119,10 @@ def test_songs_come_first_then_artists_albums_and_find(window, monkeypatch):
     assert isinstance(album, Adw.ActionRow)
     assert album.get_subtitle() == "Harbour · 2021"
 
-    # Find New Music takes the query along.
+    # Find New Music takes the query along and says "add", not "download" (#68).
+    assert view._find_row.get_subtitle() == "Look for “harbour” to add to your library"
+    assert "system-search-symbolic" in icons(view._find_row)
+    assert "folder-download-symbolic" not in icons(view._find_row)
     shown = []
     monkeypatch.setattr(window, "show_find_music", shown.append)
     view._find_row.emit("activated")

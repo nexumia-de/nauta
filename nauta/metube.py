@@ -25,10 +25,12 @@ YOUTUBE_MUSIC = "youtube-music"
 YOUTUBE = "youtube"
 SOURCES = ((YOUTUBE_MUSIC, "YouTube Music"), (YOUTUBE, "YouTube"))
 RESULTS = 20
+# Shown after "Can't add “…”: " when MeTube names no reason.
+NO_REASON = "MeTube gave no reason"
 # What to search for on YouTube Music (nauta.ytmusic). YouTube searches
 # videos only, through MeTube.
 KINDS = ((SONGS, "Songs"), (ALBUMS, "Albums"), (PLAYLISTS, "Playlists"))
-# Songs of an album or playlist listed at most; "Download All" gets all.
+# Songs of an album or playlist listed at most; "Add All to Library" gets all.
 COLLECTION_LIMIT = 200
 YOUTUBE_HOSTS = ("music.youtube.com", "www.youtube.com", "youtube.com",
                  "m.youtube.com")
@@ -178,7 +180,7 @@ class MeTube:
             "format": audio_format, "quality": "best",
             "audio_tags": "with_cover", "auto_start": True}, timeout=120)
         if answer.get("status") != "ok":
-            raise HttpError(SERVER, answer.get("msg") or "Download failed")
+            raise HttpError(SERVER, answer.get("msg") or NO_REASON)
         return answer
 
     def history(self):
