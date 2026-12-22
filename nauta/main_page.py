@@ -1,4 +1,4 @@
-"""The main page: Albums, Artists and Playlists in a view stack, with the
+"""The main page: Albums, Artists, Playlists and Search in a view stack, with the
 view switcher in the header on wide windows and at the bottom on phones,
 the Downloaded toggle and the offline banner (docs/offline.md)."""
 from gi.repository import Adw, Gio, GLib, Gtk
@@ -7,10 +7,13 @@ from phosh_toolkit.router import CONNECTING, OFFLINE
 
 from nauta import NAME, offline_button
 from nauta.library import SORTS, AlbumsView, ArtistsView, PlaylistsView
+from nauta.search_view import SearchView
 
 VIEWS = (("albums", "Albums", "media-optical-cd-audio-symbolic"),
          ("artists", "Artists", "system-users-symbolic"),
-         ("playlists", "Playlists", "view-list-bullet-symbolic"))
+         ("playlists", "Playlists", "view-list-bullet-symbolic"),
+         # In the bottom bar on phones, within the thumb's reach (issue #70).
+         ("search", "Search", "system-search-symbolic"))
 
 
 def route_label(conn):
@@ -29,22 +32,18 @@ class MainPage(Adw.NavigationPage):
         self.views = {}
         for name, title, icon, cls in zip(
                 [v[0] for v in VIEWS], [v[1] for v in VIEWS],
-                [v[2] for v in VIEWS], (AlbumsView, ArtistsView, PlaylistsView)):
+                [v[2] for v in VIEWS], (AlbumsView, ArtistsView, PlaylistsView, SearchView)):
             view = cls(window)
             self.views[name] = view
             self.stack.add_titled_with_icon(view, name, title, icon)
         self._listen(self.stack, "notify::visible-child", self._on_view)
+        self._listen(self.stack, "notify::visible-child", self._on_chosen)
 
         header = Adw.HeaderBar()
         self.switcher = Adw.ViewSwitcher(stack=self.stack,
                                          policy=Adw.ViewSwitcherPolicy.WIDE)
         self.title = Adw.WindowTitle(title=window.app_name)
         header.set_title_widget(self.title)
-        search = Gtk.Button(icon_name="system-search-symbolic",
-                            tooltip_text="Search")
-        search.update_property([Gtk.AccessibleProperty.LABEL], ["Search"])
-        search.set_action_name("app.search")
-        header.pack_start(search)
         # Only what is on the phone; always on while offline.
         self.downloaded = offline_button.filter_toggle()
         self._listen(self.downloaded, "toggled", self._on_downloaded)
@@ -52,6 +51,7 @@ class MainPage(Adw.NavigationPage):
         menu = Gio.Menu()
         menu.append("Offline Mode", "app.offline-mode")
         menu.append("Find New Music", "app.find-music")
+        menu.append("Devices and Listening Together", "app.devices")
         menu.append("Preferences", "app.preferences")
         menu.append("Report a Problem…", "app.report-problem")
         menu.append(f"About {NAME}", "app.about")
@@ -113,6 +113,7 @@ class MainPage(Adw.NavigationPage):
         for obj, handler in self._links:
             obj.disconnect(handler)
         self._links = []
+        self.views["search"].close()
 
     @property
     def only_downloaded(self):
@@ -147,6 +148,19 @@ class MainPage(Adw.NavigationPage):
     def show_view(self, index):
         if 0 <= index < len(VIEWS):
             self.stack.set_visible_child_name(VIEWS[index][0])
+
+    def show_search(self):
+        """The Search view with its entry focused (Ctrl+F)."""
+        self.stack.set_visible_child_name("search")
+        self.views["search"].entry.grab_focus()
+
+    def _on_chosen(self, *_):
+        # Typing is the Search view's only purpose; back to results already
+        # found, the on-screen keyboard would cover them (Ctrl+F still
+        # focuses the entry).
+        view = self.views["search"]
+        if self.stack.get_visible_child() is view and not view.entry.get_text():
+            view.entry.grab_focus()
 
     def _on_view(self, *_):
         view = self.stack.get_visible_child()

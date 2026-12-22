@@ -22,13 +22,12 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 
 # Screens
 
-| Screen | Narrow (≤ 600 sp) | Wide |
+| Screen | Narrow (≤ 700 sp) | Wide |
 |---|---|---|
 | Setup | icon, "Welcome to Jukebox", the Server group (Home Network only when already set, [connection](connection.md#sign-in-and-the-password)); Connect in the bottom bar (`suggested-action`, 44 px, `.nauta-bottom-button`); main menu with Report a Problem… and About | clamped |
 | Sign In | user name, password or API key; Sign In in the bottom bar | clamped |
-| Library | Albums / Artists / Playlists in an `AdwViewStack`, switcher at the bottom (`AdwViewSwitcherBar`) | switcher in the header |
+| Library | Albums / Artists / Playlists / Search in an `AdwViewStack`, switcher at the bottom (`AdwViewSwitcherBar`) | switcher in the header |
 | Albums | two columns of cover cards (`GtkGridView`, recycled) on the window background like the other views (`gridview.nauta-grid { background: none; }`, not the grid view's own sheet, #127) | as many columns as fit |
-| Albums | two columns of cover cards (`GtkGridView`, recycled) | as many columns as fit |
 | Library header | Downloaded filter toggle (`drive-harddisk-symbolic`, "Show Downloaded Only"; also on Liked Songs and Search). `folder-download-symbolic` means only the Download action and the downloaded mark (#128) | same |
 | Albums header | sort button (`view-sort-descending-symbolic`) beside the main menu, Albums view only | same |
 | Playlists | Liked Songs, Smart Downloads (while switched on, subtitle "Automatic · n songs") and the New Playlist… row (an `AdwButtonRow`: it opens a dialog, so no chevron, #73), then the playlists (`boxed-list`) | clamped to 800 px |
@@ -36,7 +35,7 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 | Liked Songs | star placeholder as cover, Play and Shuffle, Download button, songs, liked albums and artists | same |
 | Smart Downloads | clock placeholder as cover, "Automatic · n songs", Play and Shuffle, a line that the app chooses the songs, the songs; no edit, Download or delete ([smart downloads](smart-downloads.md)) | same |
 | Artist | name (`title-1`), star and Artist Radio pill, Popular (5 songs, each with its album; the artist only when it differs, #73), album cards with year, Fans Also Like | same |
-| Search | search entry in the header; artists, albums, songs | same |
+| Search | the library's fourth view ([search](#search-70)): search entry at the top of the view, focused when the view is chosen while it is empty and by Ctrl+F; Songs (the first 5, Show All), Artists, Albums as rows with a 40 px cover, then a Find New Music row | entry clamped to 500 px, results to 900 px |
 | Now Playing | cover, title and artist left-aligned with the star, slider, shuffle / previous / play / next / repeat (active modes in the accent colour), sleep timer note, Next Up with Clear; Lyrics and "⋮" in the header | from 900 sp (`AdwBreakpointBin`) Next Up in a column of its own beside the player, which is centred in the height (#73); while Next Up is empty that column is hidden and the player is centred in the window; below that one column clamped to 600 px |
 | Lyrics | lines as `title-4`, dimmed; the current line in the accent colour | clamped to 700 px |
 | Add to Playlist | `AdwDialog` (bottom sheet on phones): New Playlist…, the editable playlists | 420×520 |
@@ -44,17 +43,56 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 | Album or playlist | title (`title-2`), details and song count (`dimmed`), "Download All" pill (`suggested-action`), songs with a download button each | clamped to 800 px |
 | Downloads | MeTube's running and finished downloads with cancel / remove | clamped to 800 px |
 | Set Up Downloads | intro, the connection form for MeTube, audio format, Connect | same |
+| Devices | `AdwDialog` (bottom sheet on phones): Play On (this device, the account's other devices, a check where it plays), the volume there while this device is the remote, Listen Together (Start a Session, Join with Code); in a session the code (`title-1`), who listens, Leave or End Session ([devices](connect.md)) | 420×600 |
 
 Every page is pushed onto one `AdwNavigationView`, so the swipe back
 closes it. The player bar sits below the navigation view, outside the
-pages, and hides on Now Playing.
+pages, and hides on Now Playing. With a sync service set up it has the
+Devices button (`audio-speakers-symbolic`) and, while music plays
+elsewhere or together, a third line in the accent colour ("Playing on
+Legion Go", "Listening together · 3"), cut off at 360 px for long device
+names.
 
 Pages that can be opened more than once (album, artist, playlist,
-release, Now Playing, Search, …) carry no navigation tag:
+release, Now Playing, Find New Music, …) carry no navigation tag:
 `AdwNavigationView` refuses to push a page whose tag is already on the
 stack (only an `Adwaita-CRITICAL` on stderr), so with a fixed tag
 "Fans Also Like" on an artist page did nothing (#85). Only the root
 pages (`main`, `setup`, `sign-in`) keep one.
+
+# Search (#70)
+
+Search is the fourth view of the library (`search_view.py`), not a
+page opened from a header button: on the phone it sits in the bottom
+bar within the thumb's reach ([thumb reach, rule 10](../../phosh-toolkit/docs/adaptive-libadwaita.md)),
+on the desktop in the header switcher. Ctrl+F (and `app.search-for(s)`
+for screenshots) goes back to the library and chooses it; Ctrl+1 to
+Ctrl+4 choose the views. The Downloaded toggle of the header applies to
+it like to the other views.
+
+The breakpoint is 700 sp, not 600 sp: between them the header switcher
+cut its four labels ("Alb…", "Sea…") with the Albums sort button beside
+the menu (`test_the_four_views_fit_the_header_switcher`). A phone in
+landscape (720 px) keeps the switcher in the header. `search()` and
+`app.search-for` ask the server once: the entry's delayed
+`search-changed` for the text already searched is ignored.
+
+Results come in the order people play: Songs first (the first five,
+"Show All" lists the rest in place; a tap plays all found songs from
+that one), then Artists, then Albums as compact rows instead of
+220 px cover cards, so the first song is at the top and not below the
+fold. Every result list ends with a Find New Music row that takes the
+query along (insensitive offline, "Not available offline"); "No
+Results" keeps its Find New Music button. Album rows use the same
+40 px cover as song and artist rows (the issue suggested 48 px), so the
+three lists line up.
+"Show All" is a flat button 44 px high (touch target) at the end of
+the Songs title. Like the other views the Search view has `phone`
+(a scan of the music folders searches the phone again) and drops its
+connection handler when the main page closes at Sign Out (answers
+still on their way are dropped). Choosing the view focuses the entry
+only while it is empty: back to results already found, the on-screen
+keyboard would cover them.
 
 Song rows: "⋮" (`view-more-symbolic`, flat) at the end; a long press
 or right click opens the same `GtkPopoverMenu`. Swiping a row right to
