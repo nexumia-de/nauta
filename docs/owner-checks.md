@@ -144,7 +144,7 @@ Tested with the MeTube stand-in only.
   button = `youtu.be/…`?); if it was another form, note it in
   [finding new music](downloads.md#search) and the tests.
 - [ ] On the phone, paste a `youtu.be` link and a YouTube Music song
-  link into Find New Music: one "Pasted Link" row each; Download puts
+  link into Find New Music: one "Pasted Link" row each; Add to Library puts
   the song into MeTube and later into Navidrome.
 
 # Album and playlist search on the phone (#22)
@@ -174,10 +174,10 @@ phone, in Find New Music on YouTube Music → Songs:
 - [ ] A search for a common title lists songs with "Artist • Album •
   3:12" under each title. Note the system language (`hl`) if it is
   neither English nor German.
-- [ ] Downloading one of them puts that song (not another version) into
+- [ ] Adding one of them to the library puts that song (not another version) into
   MeTube and later into Navidrome.
-- [ ] Searching works with the download server unreachable; only the
-  download fails.
+- [ ] Searching works with the MeTube server unreachable; only Add to
+  Library fails.
 
 # Smart downloads (#58)
 

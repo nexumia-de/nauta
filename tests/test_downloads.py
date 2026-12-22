@@ -232,6 +232,22 @@ def test_finished_and_failed_downloads_are_reported(metube, monkeypatch):
     run_until(lambda: len(events) == 3, timeout=20)
 
 
+def test_a_failure_without_a_reason_names_metube(metube, monkeypatch):
+    """The toast is "Can't add “…”: <reason>"; "Download" means the phone
+    (#68), so a missing reason must not say "Download failed"."""
+    dl = _downloads("", metube.url, [], None, monkeypatch)
+    failed = []
+    dl.connect("failed", lambda d, title, msg: failed.append((title, msg)))
+    url = metube.data["results"]["youtube-music"][0]["url"]
+    dl._mine[url] = [("Northern Tide", set(), None)]
+    dl._check_mine({"queue": [], "pending": [], "done": [
+        {"url": url, "id": url.partition("v=")[2], "timestamp": 1, "status": "error"}]})
+    assert failed == [("Northern Tide", "MeTube gave no reason")]
+    monkeypatch.setattr(dl.api, "_json", lambda *a, **k: {"status": "error"})
+    with pytest.raises(HttpError, match="MeTube gave no reason"):
+        dl.api.add(url)
+
+
 def test_whole_album_and_playlist_reported_once(metube, monkeypatch):
     dl = _downloads("", metube.url, [], None, monkeypatch)
     monkeypatch.setattr(downloads, "POLL", 1)

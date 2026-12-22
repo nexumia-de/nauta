@@ -108,7 +108,7 @@ def test_discography_tabs_and_a_single_from_the_library(app, demo, mb_server, mo
         run_until(lambda: window.player.song is not None)
         assert window.player.song["album"] == "Low Tide"
         assert window.player.song["title"] == "Beacon"
-        # No download server yet: Download opens its setup.
+        # No MeTube server yet: Add to Library opens its setup.
         release.download_button.emit("clicked")
         from nauta.find import DownloadSetupPage
         assert isinstance(visible(window), DownloadSetupPage)
