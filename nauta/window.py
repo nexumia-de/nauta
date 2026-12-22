@@ -23,7 +23,7 @@ from nauta.offline_entries import entry_targets
 from nauta.offline_store import PLAYLIST
 from nauta.outbox import Outbox
 from nauta.outbox_sender import Sender
-from nauta.pages import AlbumPage, PlaylistPage, SearchPage
+from nauta.pages import AlbumPage, PlaylistPage
 from nauta.player import Player
 from nauta.player_bar import PlayerBar
 from nauta.reader import Reader
@@ -36,6 +36,10 @@ from nauta.sync.attach import attach as attach_sync
 from nauta.sync.link import Link
 
 log = logging.getLogger("nauta.window")
+
+
+# Narrow layout (library switcher at the bottom) up to this width.
+NARROW_SP = 700
 
 
 class Window(Adw.ApplicationWindow):
@@ -114,8 +118,10 @@ class Window(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay(child=toolbar)
         self.set_content(self.toasts)
 
+        # Above it the four library views fit the header switcher
+        # without cut labels, also with the Albums sort button (#70).
         breakpoint = Adw.Breakpoint.new(
-            Adw.BreakpointCondition.parse("max-width: 600sp"))
+            Adw.BreakpointCondition.parse(f"max-width: {NARROW_SP}sp"))
         breakpoint.connect("apply", lambda *_: self._set_wide(False))
         breakpoint.connect("unapply", lambda *_: self._set_wide(True))
         self.add_breakpoint(breakpoint)
@@ -305,14 +311,14 @@ class Window(Adw.ApplicationWindow):
         if self.offline is not None:
             self.offline.sync((PLAYLIST,))
 
-    def show_search(self):
+    def show_search(self, query=""):
+        """The Search view of the main page, searching `query` if given."""
         if self.main is None:
             return
-        visible = self.nav.get_visible_page()
-        if isinstance(visible, SearchPage):
-            visible.entry.grab_focus()
-            return
-        self.nav.push(SearchPage(self))
+        self.nav.pop_to_page(self.main)
+        self.main.show_search()
+        if query:
+            self.main.views["search"].search(query)
 
     def show_find_music(self, query=""):
         """Search for new music through MeTube, or set it up first."""
