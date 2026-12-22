@@ -72,6 +72,13 @@ def test_search_is_a_view_in_the_bottom_bar(window):
     assert main.stack.get_visible_child_name() == "search"
     window.show_view(0)
     assert main.stack.get_visible_child_name() == "albums"
+    # Back to results already found: no keyboard over them.
+    main.views["search"].entry.set_text("harbour")
+    window.set_focus(None)
+    main.stack.set_visible_child_name("search")
+    assert not focused(window, main.views["search"].entry)
+    window.show_search()                 # Ctrl+F
+    assert focused(window, main.views["search"].entry)
 
 
 def test_songs_come_first_then_artists_albums_and_find(window, monkeypatch):
@@ -195,13 +202,19 @@ def test_new_songs_on_the_phone_search_again(window, monkeypatch):
     assert [a for a in asked if a[0] == "search"] == [("search", ("harbour",))] * 2
 
 
-def test_sign_out_stops_listening_to_the_connection(window):
+def test_sign_out_stops_listening_to_the_connection(window, monkeypatch):
     """MainPage.close() (Sign Out) also drops the search view's handler,
-    so the old page is not kept alive by the connection (#109)."""
+    so the old page is not kept alive by the connection (#109), and an
+    answer that comes after it is dropped."""
     from gi.repository import GObject
+    monkeypatch.setattr(window, "read", lambda *a, **k: None)
     view = window.main.views["search"]
+    view.search("harbour")
     handler = view._handler
     assert GObject.signal_handler_is_connected(window.connection, handler)
     window.main.close()
     assert not GObject.signal_handler_is_connected(window.connection, handler)
+    late = view._searches - 1            # a search sent before Sign Out
+    view._on_results("harbour", late, FOUND, None)
+    assert view.stack.get_child_by_name("results") is None
     window.main.close()                  # twice does no harm

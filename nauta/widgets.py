@@ -277,12 +277,12 @@ def artist_link(name, on_clicked=None):
 def section(title, child, suffix=None):
     """A titled block; `suffix` (a button) sits at the title's end."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-    label = Gtk.Label(label=title, xalign=0, ellipsize=Pango.EllipsizeMode.END,
-                      hexpand=True)
+    label = Gtk.Label(label=title, xalign=0, ellipsize=Pango.EllipsizeMode.END)
     label.add_css_class("title-4")
     if suffix is None:
         box.append(label)
     else:
+        label.set_hexpand(True)
         head = Gtk.Box(spacing=6)
         head.append(label)
         head.append(suffix)

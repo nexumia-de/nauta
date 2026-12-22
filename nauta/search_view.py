@@ -62,6 +62,7 @@ class SearchView(Gtk.Box):
         self._on_state()
 
     def close(self):
+        self._searches += 1     # answers still on their way are dropped
         if self._handler is not None:
             self.window.connection.disconnect(self._handler)
             self._handler = None

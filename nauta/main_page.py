@@ -155,9 +155,12 @@ class MainPage(Adw.NavigationPage):
         self.views["search"].entry.grab_focus()
 
     def _on_chosen(self, *_):
-        # Typing is the Search view's only purpose.
-        if self.stack.get_visible_child_name() == "search":
-            self.views["search"].entry.grab_focus()
+        # Typing is the Search view's only purpose; back to results already
+        # found, the on-screen keyboard would cover them (Ctrl+F still
+        # focuses the entry).
+        view = self.views["search"]
+        if self.stack.get_visible_child() is view and not view.entry.get_text():
+            view.entry.grab_focus()
 
     def _on_view(self, *_):
         view = self.stack.get_visible_child()

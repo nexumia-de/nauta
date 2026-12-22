@@ -35,7 +35,7 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 | Liked Songs | star placeholder as cover, Play and Shuffle, Download button, songs, liked albums and artists | same |
 | Smart Downloads | clock placeholder as cover, "Automatic · n songs", Play and Shuffle, a line that the app chooses the songs, the songs; no edit, Download or delete ([smart downloads](smart-downloads.md)) | same |
 | Artist | name (`title-1`), star and Artist Radio pill, Popular (5 songs, each with its album; the artist only when it differs, #73), album cards with year, Fans Also Like | same |
-| Search | the library's fourth view ([search](#search-70)): search entry at the top of the view, focused when the view is chosen; Songs (the first 5, Show All), Artists, Albums as rows with a 40 px cover, then a Find New Music row | entry clamped to 500 px, results to 900 px |
+| Search | the library's fourth view ([search](#search-70)): search entry at the top of the view, focused when the view is chosen while it is empty and by Ctrl+F; Songs (the first 5, Show All), Artists, Albums as rows with a 40 px cover, then a Find New Music row | entry clamped to 500 px, results to 900 px |
 | Now Playing | cover, title and artist left-aligned with the star, slider, shuffle / previous / play / next / repeat (active modes in the accent colour), sleep timer note, Next Up with Clear; Lyrics and "⋮" in the header | from 900 sp (`AdwBreakpointBin`) Next Up in a column of its own beside the player, which is centred in the height (#73); while Next Up is empty that column is hidden and the player is centred in the window; below that one column clamped to 600 px |
 | Lyrics | lines as `title-4`, dimmed; the current line in the accent colour | clamped to 700 px |
 | Add to Playlist | `AdwDialog` (bottom sheet on phones): New Playlist…, the editable playlists | 420×520 |
@@ -89,7 +89,10 @@ three lists line up.
 "Show All" is a flat button 44 px high (touch target) at the end of
 the Songs title. Like the other views the Search view has `phone`
 (a scan of the music folders searches the phone again) and drops its
-connection handler when the main page closes at Sign Out.
+connection handler when the main page closes at Sign Out (answers
+still on their way are dropped). Choosing the view focuses the entry
+only while it is empty: back to results already found, the on-screen
+keyboard would cover them.
 
 Song rows: "⋮" (`view-more-symbolic`, flat) at the end; a long press
 or right click opens the same `GtkPopoverMenu`. Swiping a row right to
