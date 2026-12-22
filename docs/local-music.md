@@ -155,8 +155,10 @@ the first page waited for them and held all others on a lock):
   between the server's (`library.View.merge_local`, `widgets.update_store`:
   only those rows change, so the place stays; a list at its top stays at the
   top), search results and open album and artist pages are shown again at the
-  same place, and an open playlist's songs are noted as files. A view still
-  reading its pages does it after the last one.
+  same place, and the songs of an open playlist or of Liked Songs are noted as
+  files (`Favourites` asks the server for Liked Songs itself, so
+  `LikedPage` notes them, also when it loads later). A view still reading its
+  pages does it after the last one.
 - **After 15 minutes** the next page starts a new reading, and all pages use
   the old lists until it ends. The views shown are left as they are: they may
   lack an album that is new on the server, whose local copy would vanish.
@@ -230,8 +232,8 @@ track, search, Liked Songs and playlists noting their files) and
 merge without files or when the lists fail, no page waiting for them, the
 minute after a failure, `forget()`, Offline Mode and Sign Out);
 `tests/test_local_pages.py`: the lists held back while the pages open, then
-merged into the views, the open pages and the search, the place kept, a
-scan and Refresh Library;
+merged into the views, the open pages and the search, Liked Songs noting
+their files, the place kept, a scan and Refresh Library;
 `tests/test_local_ui.py`: Music Folders in Preferences, the phone's pages,
 a local-only album after the server's, the demo's *Low Tide* playing its
 file and showing the bonus track, and playing a local file. The audio files

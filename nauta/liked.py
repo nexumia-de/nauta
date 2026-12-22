@@ -50,7 +50,19 @@ class LikedPage(LoadingPage):
         if self.window.reader.phone(self.only_downloaded):
             self.window.read("starred", self.latest(self.loaded), only_downloaded=True)
         else:
-            self.window.favourites.load(self.latest(self.loaded))
+            self.window.favourites.load(self.latest(self._from_server))
+
+    def _from_server(self, found, error):
+        """Favourites asks the server itself, not nauta.local_online: note
+        here which of the songs are files, so they play from them."""
+        online = self.window.local_online
+        if error is None and online is not None and online.latest is not None:
+            online.latest.starred(found)
+        self.loaded(found, error)
+
+    def merged(self, overlay):
+        # The songs that are a file are noted; the list stays as it is.
+        overlay.starred({"song": self.songs})
 
     def build(self, found):
         window = self.window

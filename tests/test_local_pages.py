@@ -123,6 +123,29 @@ def test_a_page_that_is_still_loading_gets_them_too(window, slow, folder):
     assert sorted(names(albums)) == sorted([*before, "Zero"])
 
 
+@pytest.mark.parametrize("opened_first", [True, False])
+def test_liked_songs_note_their_files(window, slow, folder, opened_first):
+    """Liked Songs open when the lists come, and opened after."""
+    window.favourites.set_liked("song", {"id": SONG}, True)
+    run_until(lambda: SONG in window.favourites.ids)
+    add_folder(window, folder)
+    run_until(lambda: slow.calls == 1)
+
+    def open_liked():
+        window.show_liked()
+        liked = visible(window)
+        run_until(lambda: liked.stack.get_visible_child_name() == "content")
+        assert SONG in [s["id"] for s in liked.songs]
+    if opened_first:
+        open_liked()
+        assert not window.offline.downloaded(SONG)
+    slow.gate.set()
+    run_until(lambda: window.local_online.latest is not None)
+    if not opened_first:
+        open_liked()
+    run_until(lambda: window.offline.downloaded(SONG))
+
+
 def test_search_results_take_the_local_ones(window, slow, folder):
     add_folder(window, folder)
     search = window.main.views["search"]
