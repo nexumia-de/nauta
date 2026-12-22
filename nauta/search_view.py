@@ -57,8 +57,19 @@ class SearchView(Gtk.Box):
         self._searches = 0
         self._offline = False
         self._find_row = None
-        window.connection.connect("state-changed", self._on_state)
+        # Dropped by close() (MainPage.close, Sign Out).
+        self._handler = window.connection.connect("state-changed", self._on_state)
         self._on_state()
+
+    def close(self):
+        if self._handler is not None:
+            self.window.connection.disconnect(self._handler)
+            self._handler = None
+
+    @property
+    def phone(self):
+        """Whether this view reads the phone, not the server."""
+        return self.window.reader.phone(self.only_downloaded)
 
     def get_visible_child_name(self):
         return self.stack.get_visible_child_name()
@@ -174,6 +185,7 @@ class SearchView(Gtk.Box):
         holder = Adw.Bin(child=song_list(songs[:TOP_SONGS]))
         more = Gtk.Button(label="Show All", valign=Gtk.Align.CENTER)
         more.add_css_class("flat")
+        more.set_size_request(-1, 44)       # touch target
         more.update_property([Gtk.AccessibleProperty.LABEL],
                              [f"Show All {len(songs)} Songs"])
 

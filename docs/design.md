@@ -86,6 +86,10 @@ query along (insensitive offline, "Not available offline"); "No
 Results" keeps its Find New Music button. Album rows use the same
 40 px cover as song and artist rows (the issue suggested 48 px), so the
 three lists line up.
+"Show All" is a flat button 44 px high (touch target) at the end of
+the Songs title. Like the other views the Search view has `phone`
+(a scan of the music folders searches the phone again) and drops its
+connection handler when the main page closes at Sign Out.
 
 Song rows: "⋮" (`view-more-symbolic`, flat) at the end; a long press
 or right click opens the same `GtkPopoverMenu`. Swiping a row right to

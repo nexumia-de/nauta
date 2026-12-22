@@ -113,6 +113,7 @@ class MainPage(Adw.NavigationPage):
         for obj, handler in self._links:
             obj.disconnect(handler)
         self._links = []
+        self.views["search"].close()
 
     @property
     def only_downloaded(self):

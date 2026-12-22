@@ -87,6 +87,7 @@ def test_songs_come_first_then_artists_albums_and_find(window, monkeypatch):
     songs = clamp.get_child().get_first_child()
     head, holder = songs.get_first_child(), songs.get_last_child()
     more = head.get_last_child()
+    assert more.measure(Gtk.Orientation.VERTICAL, -1)[0] >= 44   # touch target
     assert len(rows(holder.get_child())) == 5
     played = []
     monkeypatch.setattr(window.player, "play", lambda s, i: played.append((s, i)))
@@ -176,3 +177,31 @@ def test_the_four_views_fit_the_header_switcher(window):
         assert label.get_width() >= label.measure(Gtk.Orientation.HORIZONTAL, -1)[1], \
             label.get_text()
         assert not label.get_layout().is_ellipsized(), label.get_text()
+
+
+def test_new_songs_on_the_phone_search_again(window, monkeypatch):
+    """A scan of the music folders (MainPage.phone_changed) searches the
+    phone again; the search view has the views' `phone` like the others."""
+    asked = []
+    monkeypatch.setattr(window, "read",
+                        lambda method, done, *a, **k: asked.append((method, a)))
+    view = window.main.views["search"]
+    view.search("harbour")
+    assert not view.phone
+    window.main.phone_changed()          # reads the server: nothing to do
+    assert len(asked) == 1
+    monkeypatch.setattr(window.reader, "phone", lambda only_downloaded=False: True)
+    window.main.phone_changed()
+    assert [a for a in asked if a[0] == "search"] == [("search", ("harbour",))] * 2
+
+
+def test_sign_out_stops_listening_to_the_connection(window):
+    """MainPage.close() (Sign Out) also drops the search view's handler,
+    so the old page is not kept alive by the connection (#109)."""
+    from gi.repository import GObject
+    view = window.main.views["search"]
+    handler = view._handler
+    assert GObject.signal_handler_is_connected(window.connection, handler)
+    window.main.close()
+    assert not GObject.signal_handler_is_connected(window.connection, handler)
+    window.main.close()                  # twice does no harm
