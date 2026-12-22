@@ -7,10 +7,10 @@ from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit.connection_form import ConnectionForm, describe_error
 
 from nauta import USER_AGENT, downloads, metube, settings, text, widgets
-from nauta.ytmusic import ALBUMS
+from nauta.ytmusic import ALBUMS, PLAYLISTS
 
 
-def download_form(window, account, toast=None):
+def download_form(window, account):
     return ConnectionForm(
         window, account, settings.download_certificates(), downloads.probe_with,
         USER_AGENT,
@@ -19,7 +19,7 @@ def download_form(window, account, toast=None):
         home_description="On these Wi-Fi networks Jukebox talks to MeTube "
                          "directly. The local address is used only on the "
                          "networks listed here.",
-        toast=toast, proxy_basic=True)
+        proxy_basic=True)
 
 
 def format_row(account, changed):
@@ -51,13 +51,16 @@ def _icon_button(icon, label):
 
 
 def song_row(window, result):
-    """A song or video with its download button (row.download)."""
+    """A song or video with its download button (row.download). Under the
+    title: the duration (MeTube) or "Artist • Album • 3:12" (YouTube
+    Music's search), so the right version can be picked."""
     title = result.get("title") or result.get("url") or ""
     duration = result.get("duration")
     row = Adw.ActionRow(title=widgets.escape(title),
                         subtitle=text.duration(duration) if duration
                         else widgets.escape(result.get("subtitle") or ""))
     row.set_title_lines(2)
+    row.set_subtitle_lines(2)
     row.add_prefix(Gtk.Image(icon_name="audio-x-generic-symbolic"))
     button = _icon_button("folder-download-symbolic", f"Download {title}")
     button.set_tooltip_text("Download")
@@ -113,7 +116,7 @@ class DownloadSetupPage(Adw.NavigationPage):
         intro = Adw.PreferencesGroup()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.append(Gtk.Image(icon_name="folder-download-symbolic",
-                             pixel_size=64, opacity=0.6))
+                             pixel_size=64, css_classes=["dimmed"]))
         title = Gtk.Label(label="Find New Music", wrap=True,
                           justify=Gtk.Justification.CENTER)
         title.add_css_class("title-2")
@@ -164,8 +167,8 @@ class DownloadSetupPage(Adw.NavigationPage):
 
 
 class FindMusicPage(Adw.NavigationPage):
-    """Search through MeTube (songs, videos) or YouTube Music (albums,
-    playlists) and download a result."""
+    """Search YouTube Music (songs, albums, playlists) or, through MeTube,
+    YouTube (videos) and download a result."""
 
     def __init__(self, window, query=""):
         super().__init__(title="Find New Music")
@@ -174,8 +177,8 @@ class FindMusicPage(Adw.NavigationPage):
         self.entry = Gtk.SearchEntry(hexpand=True)
         self.entry.update_property([Gtk.AccessibleProperty.LABEL],
                                    ["Search for new music"])
-        # Every search runs yt-dlp on the server: search on Enter, not on
-        # every key.
+        # Every search is a request to YouTube Music or a yt-dlp run on the
+        # server: search on Enter, not on every key.
         self.entry.connect("activate", self._on_search)
         header = Adw.HeaderBar(title_widget=Adw.Clamp(child=self.entry,
                                                       maximum_size=500))
@@ -241,9 +244,9 @@ class FindMusicPage(Adw.NavigationPage):
 
     def _update_filters(self):
         self.kinds.set_reveal_child(self.source == metube.YOUTUBE_MUSIC)
-        self.entry.set_placeholder_text({
-            metube.SONGS: "Songs and artists", ALBUMS: "Albums and artists"
-        }.get(self.kind, "Playlists"))
+        # Short enough for the header bar of a 360 px phone (#73); the
+        # filters below say what is searched.
+        self.entry.set_placeholder_text("Search YouTube")
 
     def _changed(self, field, value):
         dl = self.window.downloads
@@ -305,7 +308,8 @@ class FindMusicPage(Adw.NavigationPage):
                           valign=Gtk.Align.START)
         box.add_css_class("boxed-list")
         for result in results:
-            box.append(self._collection_row(result) if result.get("kind")
+            box.append(self._collection_row(result)
+                       if result.get("kind") in (ALBUMS, PLAYLISTS)
                        else song_row(self.window, result))
         self.stack.add_named(_scrolled(box), "results")
         self.stack.set_visible_child_name("results")

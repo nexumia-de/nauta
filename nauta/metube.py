@@ -8,10 +8,10 @@ which asks for the client certificate and, if set up, its own login
 (phosh_toolkit.proxy_login). Nothing secret goes into a URL or a body.
 
 Search: MeTube has no search call, but /browse lists the entries of any
-yt-dlp "playlist" without downloading, and a YouTube Music search URL
-or a "ytsearchN:" prefix is one. Albums and playlists are found on the
-phone (nauta.ytmusic); /browse lists their songs and /add downloads all
-of them at once."""
+yt-dlp "playlist" without downloading, and a "ytsearchN:" prefix is one:
+that is the YouTube search. YouTube Music's songs, albums and playlists
+are found on the phone (nauta.ytmusic); /browse lists the songs of an
+album or playlist and /add downloads a song, or all of them at once."""
 import json
 import re
 from urllib.parse import parse_qs, quote_plus, urlsplit
@@ -19,15 +19,14 @@ from urllib.parse import parse_qs, quote_plus, urlsplit
 from phosh_toolkit.http import SERVER, Client, HttpError
 
 from nauta import USER_AGENT
-from nauta.ytmusic import ALBUMS, PLAYLISTS
+from nauta.ytmusic import ALBUMS, PLAYLISTS, SONGS
 
 YOUTUBE_MUSIC = "youtube-music"
 YOUTUBE = "youtube"
 SOURCES = ((YOUTUBE_MUSIC, "YouTube Music"), (YOUTUBE, "YouTube"))
 RESULTS = 20
-# What to search for on YouTube Music: songs through MeTube, albums and
-# playlists through nauta.ytmusic. YouTube searches videos only.
-SONGS = "songs"
+# What to search for on YouTube Music (nauta.ytmusic). YouTube searches
+# videos only, through MeTube.
 KINDS = ((SONGS, "Songs"), (ALBUMS, "Albums"), (PLAYLISTS, "Playlists"))
 # Songs of an album or playlist listed at most; "Download All" gets all.
 COLLECTION_LIMIT = 200
@@ -47,13 +46,9 @@ ACTIVE = ("pending", "queued", "scheduled", "preparing", "downloading",
           "postprocessing")
 
 
-def search_url(query, source=YOUTUBE_MUSIC, count=RESULTS):
-    """What /browse gets for a search: YouTube Music's song results, or a
-    plain YouTube search."""
-    query = " ".join(query.split())
-    if source == YOUTUBE:
-        return f"ytsearch{count}:{query}"
-    return f"https://music.youtube.com/search?q={quote_plus(query)}#songs"
+def search_url(query, count=RESULTS):
+    """What /browse gets for a YouTube search."""
+    return f"ytsearch{count}:{' '.join(query.split())}"
 
 
 def _youtube_link(text):
@@ -151,11 +146,11 @@ class MeTube:
             raise HttpError(SERVER, "This is not a MeTube server")
         return answer
 
-    def search(self, query, source=YOUTUBE_MUSIC, count=RESULTS):
-        """[{"url", "title", "duration"}] from /browse. yt-dlp runs on the
-        server, so this takes seconds."""
+    def search(self, query, count=RESULTS):
+        """YouTube's videos, [{"url", "title", "duration"}] from /browse.
+        yt-dlp runs on the server, so this takes seconds."""
         answer = self._json("POST", "browse", {
-            "url": search_url(query, source, count),
+            "url": search_url(query, count),
             "playlist_item_limit": count}, timeout=90)
         if answer.get("status") != "ok":
             if answer.get("msg") == NO_ENTRIES:

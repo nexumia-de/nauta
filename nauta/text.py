@@ -35,9 +35,13 @@ def album_details(album):
     return " · ".join(parts)
 
 
-def song_subtitle(song, with_album=True):
-    """"Artist · Album" or just the artist."""
-    parts = [song.get("artist") or "Unknown Artist"]
+def song_subtitle(song, with_album=True, artist=None):
+    """"Artist · Album", without the album when not `with_album`. The
+    artist is left out when it is `artist`, the one of the album or
+    artist page the song is listed on (#73): it shows only for
+    compilations and guests, and may leave nothing."""
+    name = song.get("artist") or "Unknown Artist"
+    parts = [] if artist and name == artist else [name]
     if with_album and song.get("album"):
         parts.append(song["album"])
     return " · ".join(parts)

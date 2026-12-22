@@ -2,6 +2,7 @@
 (docs/smart-downloads.md): what is chosen and downloaded, plays on this
 phone first, switching off, songs to keep, and making room for the
 user's own downloads."""
+from phosh_toolkit.download_fetch import SPACE
 from phosh_toolkit.download_queue import FAILED
 
 from conftest import run_until
@@ -112,6 +113,28 @@ def test_free_up_space_off_keeps_them_and_the_album_waits(manager, conn):
     manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
     run_until(lambda: manager.status(ALBUM, ALBUM_ID)[0] == offline.FULL and all(
         job.state == FAILED for job in manager.downloader.jobs()), 30)
+    assert len(kept(manager)) == 10
+
+
+def test_an_old_space_notice_of_a_song_queued_again_frees_nothing(
+        manager, conn, demo):
+    # A notice reaches the main loop late (#96): the song failed for
+    # space, then a higher limit queued it again. Its old notice must
+    # not remove smart downloads the song no longer needs room from.
+    switch_on(manager, conn, songs=10)
+    conn.account.free_up_space = False
+    manager.downloader.limit = manager.downloader.used() + 2 * AUDIO_BYTES + 1000
+    manager.download(ALBUM, ALBUM_ID, fetch(conn, ALBUM, ALBUM_ID))
+    run_until(lambda: manager.status(ALBUM, ALBUM_ID)[0] == offline.FULL and all(
+        job.state == FAILED for job in manager.downloader.jobs()), 30)
+    old = manager.downloader.jobs()[0]
+    assert old.error == SPACE and old.missing > 0
+
+    conn.account.free_up_space = True
+    conn.account.download_limit = 1          # 1 GB
+    manager.apply_limit()
+    manager._on_job(old)
+    run_until(finished(manager, ALBUM, ALBUM_ID), 30)
     assert len(kept(manager)) == 10
 
 

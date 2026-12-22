@@ -1,15 +1,17 @@
 """Connect and sign in: the server address, the client certificate and
-the home network (docs/connection.md). The connection form
+the proxy login (docs/connection.md). The connection form
 (phosh_toolkit.connection_form) is also the "Connection" page of the
-preferences."""
-from gi.repository import Adw, GLib, Gtk
+preferences. Its home network group is optional: on a first start it is
+left out and offered after the sign-in (#71)."""
+from gi.repository import Adw, Gio, GLib, Gtk
 from phosh_toolkit.connection_form import ConnectionForm, describe_error
+from phosh_toolkit.form_message import FormMessage
 from phosh_toolkit.http import AUTH
 
-from nauta import USER_AGENT, connection, settings
+from nauta import NAME, USER_AGENT, connection, settings
 
 
-def connection_form(window, account, toast=None):
+def connection_form(window, account):
     return ConnectionForm(
         window, account, settings.certificates(), connection.probe_with,
         USER_AGENT,
@@ -17,18 +19,51 @@ def connection_form(window, account, toast=None):
         home_description="On these Wi-Fi networks Jukebox talks to the server "
                          "directly. The local address is used only on the "
                          "networks listed here.",
-        toast=toast, proxy_basic=True)
+        proxy_basic=True)
 
 
-def _button(label):
-    button = Gtk.Button(label=label, halign=Gtk.Align.CENTER, margin_top=12)
-    button.add_css_class("pill")
+def _bottom_bar(label):
+    """The page's one action in a bottom bar, in thumb reach and above the
+    on-screen keyboard (rule 10). Returns (bar, button)."""
+    button = Gtk.Button(label=label, hexpand=True)
     button.add_css_class("suggested-action")
+    button.add_css_class("nauta-bottom-button")
+    box = Gtk.Box(margin_top=6, margin_bottom=6, margin_start=12, margin_end=12)
+    box.append(button)
+    return Adw.Clamp(maximum_size=400, child=box), button
+
+
+def _menu_button():
+    """Help for someone who can't get past setup; Preferences need an
+    account, so they are not offered here."""
+    menu = Gio.Menu()
+    menu.append("Report a Problem…", "app.report-problem")
+    menu.append(f"About {NAME}", "app.about")
+    button = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
+                            tooltip_text="Main Menu", primary=True)
+    button.update_property([Gtk.AccessibleProperty.LABEL], ["Main Menu"])
     return button
 
 
+def _offer_home_network(window):
+    """After the first sign-in: the local address is optional, so it is
+    offered here instead of on the setup page."""
+    toast = Adw.Toast(title="Add a local address?",
+                      button_label="Set Up", timeout=10)
+
+    def set_up(_toast):
+        from nauta.preferences import PreferencesDialog
+        dialog = PreferencesDialog(window)
+        dialog.show_connection()
+        dialog.present(window)
+    toast.connect("button-clicked", set_up)
+    window.toasts.add_toast(toast)
+    return toast
+
+
 class SetupPage(Adw.NavigationPage):
-    """First page: where the server is."""
+    """First page: where the server is. Only what is needed to get in;
+    Connect stays visible in the bottom bar."""
 
     def __init__(self, window):
         super().__init__(title="Connect to Navidrome", tag="setup")
@@ -47,21 +82,49 @@ class SetupPage(Adw.NavigationPage):
                              justify=Gtk.Justification.CENTER))
         intro.add(box)
         page.add(intro)
-        for group in self.form.groups:
-            page.add(group)
-        actions = Adw.PreferencesGroup()
-        self.button = _button("Connect")
+        page.add(self.form.server)
+        # After a sign-out the addresses stay; a saved local address is
+        # checked as well, so it stays in sight then.
+        account = window.connection.account
+        self.addresses = [self.form.remote]
+        if account.local_url or account.home_networks:
+            page.add(self.form.home)
+            # A local address alone is enough to connect (at home).
+            self.addresses.append(self.form.local)
+        bar, self.button = _bottom_bar("Connect")
         self.button.connect("clicked", self._on_connect)
-        actions.add(self.button)
-        page.add(actions)
         view = Adw.ToolbarView(content=page)
-        view.add_top_bar(Adw.HeaderBar(show_title=False))
+        header = Adw.HeaderBar(show_title=False)
+        header.pack_end(_menu_button())
+        view.add_top_bar(header)
+        view.add_bottom_bar(bar)
         self.set_child(view)
-        self.form.remote.connect("entry-activated", self._on_connect)
+        self.busy = False
+        for row in self.addresses:
+            row.connect("entry-activated", self._on_connect)
+            row.connect("changed", lambda *_: self._update())
+        self._update()
+        self.connect("map", lambda *_: GLib.idle_add(self._unfocus))
+
+    def _unfocus(self):
+        # GTK gives the first field the focus when the window opens: the
+        # on-screen keyboard would cover the page before anyone taps it.
+        focus = self.window.get_focus()
+        if isinstance(focus, Gtk.Editable) and focus.is_ancestor(self):
+            self.window.set_focus(None)
+        return GLib.SOURCE_REMOVE
+
+    def _update(self):
+        self.button.set_sensitive(not self.busy and any(
+            row.get_text().strip() for row in self.addresses))
 
     def _on_connect(self, *_):
+        if not self.button.get_sensitive():
+            return
+
         def done(answers, http):
-            self.button.set_sensitive(True)
+            self.busy = False
+            self._update()
             if answers is None:
                 return
             self.window.connection.api.http.certificate = http.certificate
@@ -72,7 +135,8 @@ class SetupPage(Adw.NavigationPage):
                                             self.form.reachable_url(answers)))
 
         if self.form.check(done):
-            self.button.set_sensitive(False)
+            self.busy = True
+            self._update()
 
 
 class SignInPage(Adw.NavigationPage):
@@ -100,16 +164,19 @@ class SignInPage(Adw.NavigationPage):
         group.add(self.password)
         group.add(self.use_key)
         page.add(group)
+        # The reason a sign-in failed, wrapped under the group (a toast is
+        # cut off at 360 px and goes away while the person retypes).
+        self.message = FormMessage(group)
+        for row in (self.user, self.password):
+            row.connect("changed", lambda *_: self.message.clear())
         self._on_use_key()
-        actions = Adw.PreferencesGroup()
-        self.button = _button("Sign In")
+        bar, self.button = _bottom_bar("Sign In")
         self.button.connect("clicked", self._on_sign_in)
-        actions.add(self.button)
-        page.add(actions)
         self.password.connect("entry-activated", self._on_sign_in)
         self.user.connect("entry-activated", lambda *_: self.password.grab_focus())
         view = Adw.ToolbarView(content=page)
         view.add_top_bar(Adw.HeaderBar())
+        view.add_bottom_bar(bar)
         self.set_child(view)
         self.connect("shown", lambda *_: self.user.grab_focus())
 
@@ -120,11 +187,13 @@ class SignInPage(Adw.NavigationPage):
     def _on_use_key(self, *_):
         self.password.set_title("API Key" if self.use_key.get_active() else "Password")
         self.password.remove_css_class("error")
+        self.message.clear()
 
     def _on_sign_in(self, *_):
         user = self.user.get_text().strip()
         if not user:
-            self.user.add_css_class("error")
+            self.message.show("Enter your user name", self.user)
+            self.user.grab_focus()
             return
         conn = self.window.connection
         auth = self.auth
@@ -133,11 +202,14 @@ class SignInPage(Adw.NavigationPage):
         def done(info, error):
             self.button.set_sensitive(True)
             if error is not None:
-                self.password.add_css_class("error")
                 if auth == connection.API_KEY and getattr(error, "kind", None) == AUTH:
-                    self.window.toast("Wrong API key")
+                    text = "Wrong API key"
                 else:
-                    self.window.toast(describe_error(error))
+                    text = describe_error(error)
+                self.message.show(text, self.password)
+                # The field to fix, its text selected to retype it.
+                self.password.grab_focus()
+                self.password.select_region(0, -1)
                 return
             self.form.apply(conn.account)
             conn.save()
@@ -145,6 +217,8 @@ class SignInPage(Adw.NavigationPage):
             conn.load_proxy_login()
             conn.resolve()
             self.window.show_library()
+            if not conn.account.local_url:
+                _offer_home_network(self.window)
 
         secret = self.password.get_text()
         if auth == connection.API_KEY:

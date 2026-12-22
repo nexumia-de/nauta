@@ -6,7 +6,7 @@ import shutil
 
 from phosh_toolkit import download_storage
 from phosh_toolkit.download_fetch import SPACE
-from phosh_toolkit.download_queue import FAILED, PAUSED
+from phosh_toolkit.download_queue import FAILED, PAUSED, RUNNING
 
 from nauta import offline_quality, settings
 from nauta.offline_store import SMART, SMART_ID
@@ -34,18 +34,66 @@ class Manage:
     def retry_space(self):
         """Queue the songs that waited for space again (the limit was
         raised, files were removed); those that still do not fit fail
-        at once."""
-        for job in self.downloader.jobs():
+        at once. A song downloading now may have measured the room
+        before it grew: if it fails for space, it gets one more try
+        (retry_measured_early)."""
+        jobs = self.downloader.jobs()
+        self._measured_early &= {job.id for job in jobs}
+        for job in jobs:
             if job.state == FAILED and job.error == SPACE:
+                # Its next run measures the room as it is now.
+                self._measured_early.discard(job.id)
                 self.downloader.resume(job.id)
+            elif job.state == RUNNING:
+                self._measured_early.add(job.id)
         self.emit("changed")
+
+    def failed_for_space(self, song_id):
+        """The engine said a song failed for space. The notice reaches
+        the main loop later and may be out of date: when the song was
+        queued again meanwhile (retry_space) or left the queue, nothing
+        is done; a new run that fails sends a new notice (#96). Otherwise
+        the song gets one more try if it measured the room early, or
+        smart downloads make room for it, with what is missing now."""
+        current = self.downloader.get(song_id)
+        if current is None or current.state != FAILED \
+                or current.error != SPACE:
+            return
+        if not self.retry_measured_early(current) \
+                and not self.free_cache(current):
+            self.smart.make_room(current)
+
+    def free_cache(self, job):
+        """A download lacks room on the disk: songs of the play cache go
+        first, the least recently played first (never a download), when
+        the user allows it. Returns whether room was made."""
+        account = self.connection.account
+        need = job.missing or job.size or job.estimate or 1
+        short = download_storage.free(self.downloader.root) \
+            - self.downloader.reserve < need
+        if not (account.free_up_space and short and self.cache.total()):
+            return False
+        if not self.cache.free(need):
+            return False
+        self.retry_space()
+        return True
+
+    def retry_measured_early(self, job):
+        """A song waits for space (the engine's current job): queue it
+        again if it was downloading when the room last grew. Returns
+        whether it did."""
+        if job.id not in self._measured_early:
+            return False
+        self._measured_early.discard(job.id)
+        self.downloader.resume(job.id)
+        return True
 
     def missing(self, kind, item_id):
         """Bytes of room a collection still lacks for its unfinished
         songs (an estimate for converted ones)."""
         need = self.store.needed(kind, item_id, offline_quality.lookup)
         room = download_storage.room(
-            self.downloader.used(), download_storage.free(self.root),
+            self.downloader.used(), download_storage.free(self.downloader.root),
             self.downloader.limit)
         return max(0, need - room)
 
@@ -54,11 +102,14 @@ class Manage:
     def storage(self):
         """Bytes: what the downloads of this account take on disk, what
         the cache takes, what is free and the disk's size."""
-        usage = shutil.disk_usage(self.root)
+        folder = self.downloader.root
+        usage = shutil.disk_usage(folder if folder.is_dir() else self.root)
         smart = self.store.freed_by(SMART, SMART_ID)
-        return {"downloads": max(0, download_storage.used(self.root) - smart),
-                "smart": smart,
-                "cache": download_storage.used(settings.cache_dir()),
+        own = download_storage.used(self.root) + self.store.external_bytes()
+        plays = self.cache.total()
+        return {"downloads": max(0, own - smart),
+                "smart": smart, "plays": plays,
+                "cache": max(0, download_storage.used(settings.cache_dir()) - plays),
                 "free": usage.free, "total": usage.total}
 
     # --- quality ----------------------------------------------------------

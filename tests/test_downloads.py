@@ -9,16 +9,15 @@ from phosh_toolkit.route import LOCAL, REMOTE
 
 from conftest import P12_PASSWORD, run_until
 from nauta import USER_AGENT, downloads, keyring, settings
-from nauta.metube import (SONGS, YOUTUBE, YOUTUBE_MUSIC, MeTube, collection_link, matches,
-                          song_link,
-                          search_url, video_id)
-from nauta.ytmusic import ALBUMS, PLAYLISTS, YouTubeMusic, collection_url, parse
+from nauta.metube import (YOUTUBE, YOUTUBE_MUSIC, MeTube, collection_link, matches, search_url,
+                          song_link, video_id)
+from nauta.ytmusic import (ALBUMS, GREYED_OUT, PLAYLISTS, SONGS, YouTubeMusic, collection_url,
+                           parse)
 
 
 def test_search_urls():
-    assert search_url("  Harbour   Lights ") == \
-        "https://music.youtube.com/search?q=Harbour+Lights#songs"
-    assert search_url("a b", YOUTUBE, 5) == "ytsearch5:a b"
+    assert search_url("  Harbour   Lights ") == "ytsearch20:Harbour Lights"
+    assert search_url("a b", 5) == "ytsearch5:a b"
     assert video_id("https://music.youtube.com/watch?v=abc&list=x") == "abc"
     item = {"id": "abc", "url": "https://www.youtube.com/watch?v=abc"}
     assert matches(item, "https://music.youtube.com/watch?v=abc")
@@ -101,6 +100,41 @@ def test_youtube_music_search(youtube_music):
         api.playlist_url("https://music.youtube.com/browse/MPREb_unknown")
 
 
+def test_youtube_music_song_search(youtube_music):
+    """Songs come with "Artist • Album • 3:12", so a live version or a
+    cover can be told apart from the song (#67)."""
+    api = YouTubeMusic(base_url=youtube_music.url)
+    songs = api.search("northern tide", SONGS)
+    assert youtube_music.requests[-1][2]["params"] == "EgWKAQIIAWoKEAoQAxAEEAkQBQ=="
+    assert [(s["title"], s["subtitle"]) for s in songs] == [
+        ("Northern Tide", "Harbour Lights • Saltwater Letters • 3:48"),
+        ("Northern Tide", "Harbour Lights • Live at the Pier • 5:26"),
+        ("Northern Tide", "Ada Lindqvist Trio • Covers, Vol. 2 • 6:02")]
+    assert songs[0]["url"] == "https://music.youtube.com/watch?v=demo0000000"
+    assert songs[0]["kind"] == SONGS
+    assert api.search("nothing like this", SONGS) == []
+
+
+def test_song_results_without_a_play_button_or_greyed_out():
+    def song(title, video_id, **extra):
+        runs = [{"text": title}]
+        if video_id:
+            runs[0]["navigationEndpoint"] = {"watchEndpoint": {"videoId": video_id}}
+        return {"musicResponsiveListItemRenderer": {"flexColumns": [
+            {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": runs}}},
+            {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+                {"text": "Artist"}, {"text": " • "}, {"text": "3:12"}]}}}], **extra}}
+    answer = {"contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {
+        "content": {"sectionListRenderer": {"contents": [{"musicShelfRenderer": {
+            "contents": [song("From the title link", "aaaaaaaaaaa"),
+                         song("No link", ""),
+                         song("Greyed out", "bbbbbbbbbbb",
+                              musicItemRendererDisplayPolicy=GREYED_OUT)]}}]}}}}]}}}
+    assert parse(answer, SONGS) == [{
+        "url": "https://music.youtube.com/watch?v=aaaaaaaaaaa", "title": "From the title link",
+        "kind": SONGS, "subtitle": "Artist • 3:12"}]
+
+
 def test_browse_and_add_an_album(metube):
     api = MeTube()
     api.base_url = metube.url
@@ -125,10 +159,10 @@ def test_probe_search_and_add(metube):
     api.base_url = metube.url
     found = api.search("harbour lights")
     assert found and all(set(r) == {"url", "title", "duration"} for r in found)
+    assert found[0]["duration"]
     method, path, body = metube.requests[-1]
     assert (method, path) == ("POST", "browse")
-    assert body["url"].startswith("https://music.youtube.com/search?q=harbour+lights")
-    assert api.search("harbour", YOUTUBE)[0]["duration"]
+    assert body["url"] == "ytsearch20:harbour lights"
     assert api.search("nothing like this") == []
     api.add(found[0]["url"], "opus")
     body = metube.requests[-1][2]
@@ -241,7 +275,7 @@ def test_album_page_link_listed_through_its_playlist(metube, youtube_music, monk
 
 
 def test_search_kinds(metube, youtube_music, monkeypatch):
-    """Songs and videos through MeTube, albums and playlists straight from
+    """Videos through MeTube; songs, albums and playlists straight from
     YouTube Music, without the download server's proxy login."""
     metube.proxy_basic = "phone:s3cret"
     from phosh_toolkit.proxy_login import ProxyCredentials
@@ -256,6 +290,12 @@ def test_search_kinds(metube, youtube_music, monkeypatch):
     headers = youtube_music.headers[-1]
     assert "Authorization" not in headers and "Cookie" not in headers
     assert headers["User-Agent"].startswith("Nauta/")
+    done.clear()
+    dl.search("harbour", YOUTUBE_MUSIC, SONGS, lambda r, e: done.append((r, e)))
+    run_until(lambda: done)
+    assert done[0][1] is None
+    assert done[0][0][0]["subtitle"] == "Harbour Lights • Saltwater Letters • 3:48"
+    assert not [r for r in metube.requests if r[1] == "browse"]
     done.clear()
     dl.search("harbour", YOUTUBE, ALBUMS, lambda r, e: done.append((r, e)))
     run_until(lambda: done)
@@ -280,9 +320,9 @@ def test_mtls(mtls_metube, pki, trust, monkeypatch):
     assert dl.certificate_error is None
     assert _resolve(dl) is None
     done = []
-    dl.search("juniper", YOUTUBE_MUSIC, SONGS, lambda r, e: done.append((r, e)))
+    dl.search("juniper", YOUTUBE, SONGS, lambda r, e: done.append((r, e)))
     run_until(lambda: done)
-    assert done[0][1] is None and done[0][0][0]["title"] == "Pine Smoke"
+    assert done[0][1] is None and done[0][0][0]["title"].startswith("Juniper Vale - Pine Smoke")
     # Its certificate password lives apart from the music server's.
     assert keyring.lookup(keyring.CERTIFICATE_PASSWORD) is None
 

@@ -21,6 +21,11 @@ def test_song_subtitle():
     assert text.song_subtitle(song) == "Juniper Vale · Northbound"
     assert text.song_subtitle(song, with_album=False) == "Juniper Vale"
     assert text.song_subtitle({}) == "Unknown Artist"
+    # On the page of its album or artist the song names only what differs
+    # (#73): a guest or a compilation's artist still shows.
+    assert text.song_subtitle(song, artist="Juniper Vale") == "Northbound"
+    assert text.song_subtitle(song, False, "Juniper Vale") == ""
+    assert text.song_subtitle(song, False, "Various Artists") == "Juniper Vale"
 
 
 def test_sizes():

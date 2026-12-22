@@ -24,19 +24,23 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 
 | Screen | Narrow (≤ 600 sp) | Wide |
 |---|---|---|
+| Setup | icon, "Welcome to Jukebox", the Server group (Home Network only when already set, [connection](connection.md#sign-in-and-the-password)); Connect in the bottom bar (`suggested-action`, 44 px, `.nauta-bottom-button`); main menu with Report a Problem… and About | clamped |
+| Sign In | user name, password or API key; Sign In in the bottom bar | clamped |
 | Library | Albums / Artists / Playlists in an `AdwViewStack`, switcher at the bottom (`AdwViewSwitcherBar`) | switcher in the header |
+| Albums | two columns of cover cards (`GtkGridView`, recycled) on the window background like the other views (`gridview.nauta-grid { background: none; }`, not the grid view's own sheet, #127) | as many columns as fit |
 | Albums | two columns of cover cards (`GtkGridView`, recycled) | as many columns as fit |
+| Library header | Downloaded filter toggle (`drive-harddisk-symbolic`, "Show Downloaded Only"; also on Liked Songs and Search). `folder-download-symbolic` means only the Download action and the downloaded mark (#128) | same |
 | Albums header | sort button (`view-sort-descending-symbolic`) beside the main menu, Albums view only | same |
-| Playlists | Liked Songs, Smart Downloads (while switched on, subtitle "Automatic · n songs") and New Playlist rows, then the playlists (`boxed-list`) | clamped to 800 px |
-| Album, playlist | cover 200 px, title, artist (button to the artist), details; Play and Shuffle pills; below them one row of 44 px flat buttons: star (album), Download, "⋮"; song list with a download mark (`folder-download-symbolic`, 14 px) on downloaded songs and "⋮" per row | same, clamped to 900 px |
+| Playlists | Liked Songs, Smart Downloads (while switched on, subtitle "Automatic · n songs") and the New Playlist… row (an `AdwButtonRow`: it opens a dialog, so no chevron, #73), then the playlists (`boxed-list`) | clamped to 800 px |
+| Album, playlist | cover 200 px, title, artist (flat button in the accent colour with `go-next-symbolic`, so touch screens show it opens the artist, #73), details; Play and Shuffle pills of equal width whose labels ellipsize, so the page never needs more than 360 px (#66, `tests/test_phone_width.py`); below them one row of 44 px flat buttons: star (album), Download, "⋮"; song list (the artist under a song only when it differs from the album's, #73) with a download mark (`folder-download-symbolic`, 14 px) on downloaded songs and "⋮" per row | same, clamped to 900 px |
 | Liked Songs | star placeholder as cover, Play and Shuffle, Download button, songs, liked albums and artists | same |
 | Smart Downloads | clock placeholder as cover, "Automatic · n songs", Play and Shuffle, a line that the app chooses the songs, the songs; no edit, Download or delete ([smart downloads](smart-downloads.md)) | same |
-| Artist | name (`title-1`), star and Artist Radio pill, Popular (5 songs), album cards with year, Fans Also Like | same |
+| Artist | name (`title-1`), star and Artist Radio pill, Popular (5 songs, each with its album; the artist only when it differs, #73), album cards with year, Fans Also Like | same |
 | Search | search entry in the header; artists, albums, songs | same |
-| Now Playing | cover, title and artist left-aligned with the star, slider, shuffle / previous / play / next / repeat (active modes in the accent colour), sleep timer note, Next Up with Clear; Lyrics and "⋮" in the header | clamped to 600 px |
+| Now Playing | cover, title and artist left-aligned with the star, slider, shuffle / previous / play / next / repeat (active modes in the accent colour), sleep timer note, Next Up with Clear; Lyrics and "⋮" in the header | from 900 sp (`AdwBreakpointBin`) Next Up in a column of its own beside the player, which is centred in the height (#73); while Next Up is empty that column is hidden and the player is centred in the window; below that one column clamped to 600 px |
 | Lyrics | lines as `title-4`, dimmed; the current line in the accent colour | clamped to 700 px |
 | Add to Playlist | `AdwDialog` (bottom sheet on phones): New Playlist…, the editable playlists | 420×520 |
-| Find New Music | search entry in the header, YouTube Music / YouTube toggle and, for YouTube Music, Songs / Albums / Playlists (linked buttons, the second row in a revealer); songs with a download button, albums and playlists as rows that open their page; Downloads button in the header | clamped to 800 px |
+| Find New Music | search entry in the header (placeholder "Search YouTube", short enough for 360 px, #73), YouTube Music / YouTube toggle and, for YouTube Music, Songs / Albums / Playlists (linked buttons, the second row in a revealer); songs with a download button, albums and playlists as rows that open their page; Downloads button in the header | clamped to 800 px |
 | Album or playlist | title (`title-2`), details and song count (`dimmed`), "Download All" pill (`suggested-action`), songs with a download button each | clamped to 800 px |
 | Downloads | MeTube's running and finished downloads with cancel / remove | clamped to 800 px |
 | Set Up Downloads | intro, the connection form for MeTube, audio format, Connect | same |
@@ -63,7 +67,9 @@ left uncovers an icon on `.nauta-swipe` (accent background); see
 [library features](library.md#swipe-swipepy).
 
 Covers are rounded (`.nauta-cover`, 8 px) on a faint tile until they
-load; the placeholder is a symbolic icon. No Navidrome branding.
+load; the placeholder is a symbolic icon with the `dimmed` class (not a
+hand-set opacity, so high contrast can override it). No Navidrome
+branding.
 
 # Review checklist
 
@@ -71,4 +77,6 @@ Run the toolkit's checklist; for Nauta also: no horizontal scrolling at
 360 px with long titles (labels ellipsize), the player bar does not
 cover the last row (it is a bottom bar, not an overlay), icon-only
 buttons (search, menu, play, next, previous) have tooltips and
-accessible labels.
+accessible labels (GTK 4 reads the tooltip only as the description).
+Texts use US English and proper Unicode: the remaining time on Now
+Playing starts with a minus sign (−, U+2212), not a hyphen.

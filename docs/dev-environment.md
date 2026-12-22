@@ -27,6 +27,8 @@ results", even with `gl: DE` and a visitor id. Album pages come back
 empty, and an artist page lists no albums. Only videos, artists,
 podcasts, profiles and community playlists come through. So album search
 and album resolution can only be checked on the phone (#22).
+On 2026-12-07 (review of #104) the catalogue came through: song, album
+and playlist searches answered with results, with `hl` `en` and `de`.
 
 Workaround used: Navidrome's source is cloned with git
 (`github.com/navidrome/navidrome`), which works. `dl.flathub.org`

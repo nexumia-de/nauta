@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 
 # The shared package from the sibling checkout (CI checks it out at the
-# commit the Flatpak manifest pins and sets PYTHONPATH).
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "phosh-toolkit" / "lib"))
+# commit the Flatpak manifest pins and sets PYTHONPATH, which therefore
+# comes first: the sibling is only the fallback).
+sys.path.append(str(Path(__file__).resolve().parents[2] / "phosh-toolkit" / "lib"))
 os.environ["NAUTA_KEYRING"] = "memory"
 
 from gi.repository import Gio  # noqa: E402
@@ -27,6 +28,12 @@ def xdg(tmp_path, monkeypatch):
     from nauta import keyring
     keyring.KEYRING.forget_memory()
     keyring.DOWNLOADS.forget_memory()
+
+
+@pytest.fixture(autouse=True)
+def no_home_music(monkeypatch):
+    """The tests never scan the real ~/Music (docs/local-music.md)."""
+    monkeypatch.setattr("phosh_toolkit.folders.default_path", lambda name: None)
 
 
 @pytest.fixture(autouse=True)
@@ -127,3 +134,31 @@ def quiet(monkeypatch):
 
 def visible(window):
     return window.nav.get_visible_page()
+
+
+@pytest.fixture
+def slow_frames():
+    """A window that redraws on every frame and takes longer than a 60 Hz
+    frame to draw, like a spinner on a busy phone or under software
+    rendering in CI. A callback posted as an idle source never runs while
+    it is shown (#98)."""
+    import time
+
+    import gi
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gtk
+
+    class SlowFrames(Gtk.Widget):
+        def do_snapshot(self, snapshot):
+            time.sleep(0.03)
+
+    widget = SlowFrames(vexpand=True)
+    widget.add_tick_callback(lambda w, clock: w.queue_draw() or True)
+    window = Gtk.Window(default_width=360, default_height=720, child=widget)
+    window.present()
+    run_until(window.get_mapped)
+    clock = window.get_frame_clock()
+    frames = clock.get_frame_counter()
+    run_until(lambda: clock.get_frame_counter() > frames + 3)
+    yield window
+    window.destroy()

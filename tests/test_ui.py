@@ -51,16 +51,19 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     assert isinstance(page, setup.SetupPage)
     assert not window.bar.get_reveal_child()
 
+    # First start: only the server group, Connect waits for an address
+    # and a menu offers Report a Problem (#71).
+    assert page.form.server.get_parent() is not None
+    assert page.form.home.get_parent() is None
+    assert not page.button.get_sensitive()
+    assert page.button.get_ancestor(Gtk.ScrolledWindow) is None
+
     # Without the certificate the server refuses, and the row is marked.
     page.form.remote.set_text(mtls_demo.url)
-    page.form.local.set_text("http://127.0.0.1:9")
-    page.form._add("Home")
-    toasts = []
-    monkeypatch.setattr(window, "toast", toasts.append)
-    page.form.toast = window.toast
+    assert page.button.get_sensitive()
     page.button.emit("clicked")
     run_until(lambda: page.button.get_sensitive())
-    assert "client certificate" in toasts[-1]
+    assert "client certificate" in page.form.server_message.text
     assert page.form.cert_row.has_css_class("error")
 
     page.form.choose_data((pki / "client.p12").read_bytes(), "client.p12")
@@ -72,18 +75,42 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     sign_in.user.set_text("robin")
     sign_in.password.set_text("wrong")
     sign_in.button.emit("clicked")
-    run_until(lambda: sign_in.button.get_sensitive() and toasts[-1] != toasts[0])
-    assert "Wrong" in toasts[-1]
+    run_until(lambda: sign_in.button.get_sensitive() and sign_in.message.text)
+    assert "Wrong" in sign_in.message.text
+    assert sign_in.password.has_css_class("error")
+    # Focus is on the field to fix, not on the user name.
+    focus = window.get_focus()
+    assert focus is not None and (focus is sign_in.password
+                                  or focus.is_ancestor(sign_in.password))
+    # The message goes away when the person edits the field.
     sign_in.password.set_text(PASSWORD)
+    assert not sign_in.message.text
+    # An empty user name says so, marks its row, and the mark goes with
+    # the message when the person types.
+    sign_in.user.set_text("")
+    sign_in.button.emit("clicked")
+    assert sign_in.message.text == "Enter your user name"
+    assert sign_in.user.has_css_class("error")
+    sign_in.user.set_text("robin")
+    assert not sign_in.message.text and not sign_in.user.has_css_class("error")
+    sign_in.password.set_text(PASSWORD)
+    offered = []
+    monkeypatch.setattr(window.toasts, "add_toast", offered.append)
     sign_in.button.emit("clicked")
     run_until(lambda: isinstance(visible(window), MainPage))
 
     account = settings.Store().load()
     assert account.signed_in and account.certificate
-    assert account.home_networks == ["Home"]
+    assert account.local_url == "" and account.home_networks == []
     assert keyring.lookup(keyring.PASSWORD) == PASSWORD
-    # At "home" the local address is down, so the remote one is used.
     run_until(lambda: conn.state == "remote")
+    # The home network is offered after the sign-in instead (#71).
+    assert [t.get_button_label() for t in offered] == ["Set Up"]
+    shown = []
+    monkeypatch.setattr(PreferencesDialog, "present",
+                        lambda dialog, parent: shown.append(dialog))
+    offered[0].emit("button-clicked")
+    assert shown[0].get_visible_page() is shown[0].connection_page
 
     main = visible(window)
     albums = main.views["albums"]
@@ -147,6 +174,56 @@ def test_setup_sign_in_browse_and_play(app, mtls_demo, pki, trust, monkeypatch):
     dialog.close()
     window.player.clear()
     window.destroy()
+
+
+def test_setup_menu_and_saved_home_network(app, demo, monkeypatch):
+    """Back on the setup page after a sign-out, a saved local address
+    stays in sight: it is checked with Connect. The header bar's menu
+    reaches Report a Problem and About without an account (#71)."""
+    from nauta.window import Window
+    monkeypatch.setattr(router.network, "current_ssids", lambda: None)
+    monkeypatch.setattr(connection_form.network, "current_ssids", lambda: None)
+    store = settings.Store()
+    account = store.load()
+    account.remote_url = demo.url
+    account.local_url = "http://127.0.0.1:9"
+    account.home_networks = ["Home"]
+    store.save(account)
+    conn = connection.Connection(store, watch=False)
+    window = Window(app, conn)
+    window.present()
+    page = visible(window)
+    assert isinstance(page, setup.SetupPage)
+    # No field has the focus: the on-screen keyboard stays closed.
+    run_until(lambda: page.get_mapped())
+    run_until(lambda: not isinstance(window.get_focus(), Gtk.Editable))
+    assert page.form.home.get_parent() is not None
+    assert page.button.get_sensitive()
+    menu = next(w for w in _descendants(page) if isinstance(w, Gtk.MenuButton))
+    model = menu.get_menu_model()
+    actions = [model.get_item_attribute_value(i, "action").unpack()
+               for i in range(model.get_n_items())]
+    assert actions == ["app.report-problem", "app.about"]
+    assert all(window.get_application().lookup_action(a.split(".")[1])
+               for a in actions)
+    # A local address alone is enough (an account used only at home).
+    page.form.remote.set_text(" ")
+    assert page.button.get_sensitive()
+    # Enter in an empty address does nothing: Connect is off.
+    page.form.local.set_text("")
+    assert not page.button.get_sensitive()
+    page.form.remote.emit("entry-activated")
+    page.form.local.emit("entry-activated")
+    assert not page.busy
+    window.destroy()
+
+
+def _descendants(widget):
+    child = widget.get_first_child()
+    while child is not None:
+        yield child
+        yield from _descendants(child)
+        child = child.get_next_sibling()
 
 
 def test_server_rejecting_the_password_shows_setup(app, demo, monkeypatch):
@@ -284,7 +361,8 @@ def test_closing_quits_without_play_in_background(app, demo, monkeypatch):
     window.destroy()
 
 
-def test_find_and_download_new_music(app, demo, mtls_metube, pki, trust, monkeypatch):
+def test_find_and_download_new_music(app, demo, mtls_metube, youtube_music, pki, trust,
+                                     monkeypatch):
     """From a search without results to MeTube's setup behind mutual TLS,
     a search, a download and its end, the list of downloads and the
     preferences (docs/downloads.md)."""
@@ -309,6 +387,7 @@ def test_find_and_download_new_music(app, demo, mtls_metube, pki, trust, monkeyp
     conn = connection.Connection(store, watch=False)
     dl = downloads.Downloads(watch=False)
     dl.api.http.tls_database = trust
+    dl.youtube_music.base_url = youtube_music.url
     window = Window(app, conn, dl)
     window.present()
     toasts = []
@@ -323,7 +402,6 @@ def test_find_and_download_new_music(app, demo, mtls_metube, pki, trust, monkeyp
     setup_page = visible(window)
     assert isinstance(setup_page, find.DownloadSetupPage)
 
-    setup_page.form.toast = window.toast
     setup_page.form.remote.set_text(mtls_metube.url)
     setup_page.form.choose_data((pki / "client.p12").read_bytes(), "client.p12")
     setup_page.form.password.set_text(P12_PASSWORD)
@@ -340,6 +418,8 @@ def test_find_and_download_new_music(app, demo, mtls_metube, pki, trust, monkeyp
     box = results.get_child().get_child().get_child()
     row = box.get_row_at_index(0)
     assert row.get_title() == "Pine Smoke"
+    # Who sings it and on which album (#67).
+    assert row.get_subtitle() == "Juniper Vale • Pine Smoke • 3:05"
 
     page.source_buttons["youtube"].set_active(True)
     assert settings.DownloadStore().load().source == "youtube"
@@ -386,14 +466,12 @@ def test_setup_with_the_proxy_basic_auth(app, demo, monkeypatch):
     demo.proxy_basic = "phone:s3cret"
     conn = connection.Connection(watch=False)
     window = Window(app, conn)
-    toasts = []
-    monkeypatch.setattr(window, "toast", toasts.append)
     page = visible(window)
-    page.form.toast = window.toast
     page.form.remote.set_text(demo.url)
     page.button.emit("clicked")
-    run_until(lambda: page.button.get_sensitive() and toasts)
-    assert "Proxy Login" in toasts[-1] and page.form.proxy.get_expanded()
+    run_until(lambda: page.button.get_sensitive() and page.form.server_message.text)
+    assert "Proxy Login" in page.form.server_message.text
+    assert page.form.proxy.get_expanded()
     page.form.proxy_user.set_text("phone")
     page.form.proxy_password.set_text("s3cret")
     page.button.emit("clicked")
@@ -418,8 +496,6 @@ def test_sign_in_with_an_api_key(app, demo, monkeypatch):
     monkeypatch.setattr(connection_form.network, "current_ssids", lambda: None)
     conn = connection.Connection(watch=False)
     window = Window(app, conn)
-    toasts = []
-    monkeypatch.setattr(window, "toast", toasts.append)
     page = visible(window)
     page.form.remote.set_text(demo.url)
     page.button.emit("clicked")
@@ -431,8 +507,8 @@ def test_sign_in_with_an_api_key(app, demo, monkeypatch):
     sign_in.user.set_text("robin")
     sign_in.password.set_text("nds_wrong")
     sign_in.button.emit("clicked")
-    run_until(lambda: sign_in.button.get_sensitive() and toasts)
-    assert toasts[-1] == "Wrong API key"
+    run_until(lambda: sign_in.button.get_sensitive() and sign_in.message.text)
+    assert sign_in.message.text == "Wrong API key"
     sign_in.password.set_text(API_KEY + "\n")
     sign_in.button.emit("clicked")
     run_until(lambda: window.main is not None)
@@ -505,7 +581,11 @@ def test_find_albums_and_playlists(app, demo, metube, youtube_music, monkeypatch
     assert isinstance(page, find.FindMusicPage)
     assert page.kinds.get_reveal_child()
     run_until(lambda: page.stack.get_visible_child_name() == "results")
-    assert _rows(page, "results")[0].get_title() == "Northern Tide"
+    rows = _rows(page, "results")
+    assert [(r.get_title(), r.get_subtitle()) for r in rows[:2]] == [
+        ("Northern Tide", "Harbour Lights • Saltwater Letters • 3:48"),
+        ("Lanterns on the Pier", "Harbour Lights • Saltwater Letters • 4:12")]
+    assert "Harbour Lights • Live at the Pier • 5:26" in [r.get_subtitle() for r in rows]
 
     page.kind_buttons["albums"].set_active(True)
     assert settings.DownloadStore().load().kind == "albums"

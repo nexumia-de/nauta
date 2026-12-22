@@ -11,6 +11,7 @@ from phosh_toolkit.media import Media
 from phosh_toolkit.router import OFFLINE
 
 from nauta import loudness
+from nauta.local_library import is_local
 
 log = logging.getLogger("nauta.player")
 
@@ -211,16 +212,19 @@ class Player(GObject.Object):
         self.emit("queue-changed")
 
     def clear_upcoming(self):
-        """Remove every song after the current one."""
+        """Remove every song after the current one; returns them (for
+        Undo: play_next puts them back)."""
         if self.remote is not None and self.remote.handle("clear_upcoming"):
-            return
-        if self.upcoming:
+            return []
+        removed = self.upcoming
+        if removed:
             kept = self.queue[:self.index + 1]
             if self._unshuffled is not None:
                 self._unshuffled = [s for s in self._unshuffled
                                     if any(s is k for k in kept)]
             self.queue = kept
             self.emit("queue-changed")
+        return removed
 
     def set_shuffle(self, shuffle):
         """Shuffle the songs after the current one, or put the queue back
@@ -386,10 +390,12 @@ class Player(GObject.Object):
         return None
 
     def _local_file(self, song):
-        """The file:// URI of a downloaded song, or None."""
+        """The file:// URI of a downloaded or cached song, or None."""
         if self.offline is None or song is None:
             return None
-        return self.offline.uri(song["id"])
+        # Offline any cached quality will do.
+        return self.offline.uri(
+            song["id"], None if self.connection.state == OFFLINE else self.bitrate())
 
     def _start(self):
         song = self.song
@@ -406,6 +412,8 @@ class Player(GObject.Object):
         self._scrobble(song, False)
 
     def _scrobble(self, song, submission):
+        if is_local(song["id"]):
+            return      # a file on the phone: the server doesn't know it
         if submission and self.offline is not None:
             self.offline.played(song)       # the smart downloads' history
         if submission and self.sender is not None:

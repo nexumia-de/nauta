@@ -2,6 +2,7 @@
 form) and the account, the download server (docs/downloads.md) and the
 sync service for other devices (docs/connect.md)."""
 from gi.repository import Adw, GLib, Gtk
+from phosh_toolkit.folder_group import FolderGroup
 from phosh_toolkit.style import style_row
 
 from nauta import loudness, settings
@@ -42,9 +43,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
         playback = Adw.PreferencesGroup(title="Playback")
         modes = [value for value, _ in loudness.MODES]
         self.loudness_row = Adw.ComboRow(
-            title="Volume Normalisation",
-            subtitle="Uses the songs' ReplayGain tags; takes effect with the "
-                     "next song",
+            title="Volume Normalization",
+            subtitle="Uses ReplayGain tags",
             model=Gtk.StringList.new([name for _, name in loudness.MODES]))
         self.loudness_row.set_selected(modes.index(account.replay_gain)
                                        if account.replay_gain in modes else 0)
@@ -58,11 +58,14 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.background_row.connect("notify::active", self._on_background)
         playback.add(self.background_row)
         general.add(playback)
+        self.music = self._music_group()
+        if self.music is not None:
+            general.add(self.music)
         self.add(general)
 
-        connection_page = Adw.PreferencesPage(
+        self.connection_page = connection_page = Adw.PreferencesPage(
             title="Connection", icon_name="network-server-symbolic")
-        self.form = connection_form(window, account, toast=self.toast)
+        self.form = connection_form(window, account)
         for group in self.form.groups:
             connection_page.add(group)
         actions = Adw.PreferencesGroup()
@@ -102,6 +105,28 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.devices_page = DevicesPage(window, self.toast)
         self.add(self.devices_page)
 
+    def _music_group(self):
+        """Music Folders (docs/local-music.md): ~/Music and the folders
+        the user added; the songs in them join the library."""
+        local = self.window.local
+        if local is None:
+            return None
+        group = FolderGroup(
+            local.folders, "Music Folders",
+            "Songs in these folders appear in the library with the "
+            "music of your server.")
+        group.connect("changed", lambda g: self._on_folders(local))
+        return group
+
+    def _on_folders(self, local):
+        local.folders_changed()
+        self.window.connection.save()
+
+    def show_connection(self):
+        """Open on Connection (the home network, offered after the first
+        sign-in)."""
+        self.set_visible_page(self.connection_page)
+
     def show_offline(self, downloaded=False):
         """Open on Offline, or on its list of downloaded music."""
         self.set_visible_page(self.offline_page)
@@ -131,8 +156,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
                         "songs with your own MeTube server.")
         options.add(format_row(dl.account, self._on_format))
         page.add(options)
-        self.download_form = download_form(self.window, dl.account,
-                                           toast=self.toast)
+        self.download_form = download_form(self.window, dl.account)
         for group in self.download_form.groups:
             page.add(group)
         actions = Adw.PreferencesGroup()

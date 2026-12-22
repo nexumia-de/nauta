@@ -38,8 +38,13 @@ def window(app, demo, monkeypatch):
     store.save(account)
     keyring.store(keyring.PASSWORD, PASSWORD)
     win = Window(app, connection.Connection(store, watch=False))
-    win.toasts_seen = []
-    monkeypatch.setattr(win, "toast", win.toasts_seen.append)
+    win.toasts_seen, win.undos = [], {}
+
+    def toast(message, undo=None):
+        win.toasts_seen.append(message)
+        if undo is not None:
+            win.undos[message] = undo
+    monkeypatch.setattr(win, "toast", toast)
     win.present()
     run_until(lambda: win.favourites.loaded, 10)
     yield win
@@ -66,6 +71,8 @@ def test_song_menu_queue_like_and_go_to(window, demo):
     songs = page.album["song"]
     first = page.list.get_row_at_index(0)
     assert first.more.get_tooltip_text() == "More"   # "⋮" on every row
+    # The album's own artist is not repeated under every song (#73).
+    assert not first.title_label.get_next_sibling().get_visible()
     page.list.emit("row-activated", first)
     run_until(lambda: window.player.song is not None)
 
@@ -87,9 +94,39 @@ def test_song_menu_queue_like_and_go_to(window, demo):
     menu, group = window_actions(window).song_menu(song, 5)
     texts = all_labels(menu)
     assert "Remove from Liked Songs" in texts and "Go to Artist" in texts
+    # On its album's page the menu does not offer that page (#73).
+    assert "Go to Album" in texts
+    assert "Go to Album" not in all_labels(page.song_actions.song_menu(song, 5)[0])
+    activate(group, "like")
+    run_until(lambda: song["id"] not in demo.starred)
+    assert window.toasts_seen[-1] == "Removed from Likes"
+    window.undos.pop("Removed from Likes")()
+    run_until(lambda: song["id"] in demo.starred)
+    assert window.favourites.liked(song)
     activate(group, "artist")
     from nauta.artist import ArtistPage
     assert isinstance(visible(window), ArtistPage)
+
+
+def test_album_artist_shows_it_opens_the_artist(window):
+    """A chevron and the accent colour, not only a flat button that looks
+    like a heading (#73)."""
+    from nauta.artist import ArtistPage
+    page = open_album(window)
+    link = page.header.get_first_child().get_next_sibling().get_next_sibling()
+    label = link.get_child().get_first_child()
+    assert label.get_label() == "Harbour Lights" and label.has_css_class("accent")
+    assert label.get_next_sibling().get_icon_name() == "go-next-symbolic"
+    link.emit("clicked")
+    assert isinstance(visible(window), ArtistPage)
+
+
+def test_new_playlist_asks_and_has_no_chevron(window):
+    window.show_view(2)
+    playlists = window.main.views["playlists"]
+    run_until(lambda: playlists.get_visible_child_name() == "content")
+    row = playlists.top.get_last_child()
+    assert row.get_title() == "New Playlist…"
 
 
 def window_actions(window):
@@ -138,16 +175,30 @@ def test_album_like_and_collection_menu(window, demo):
     page.like.emit("clicked")
     run_until(lambda: ALBUM not in demo.starred)
     assert page.like.get_icon_name() == "non-starred-symbolic"
+    # Unliking acts at once; Undo in the toast likes it again (#69).
+    window.undos.pop("Removed from Likes")()
+    run_until(lambda: ALBUM in demo.starred)
+    assert page.like.get_icon_name() == "starred-symbolic"
     from nauta.actions import collection_menu
     from nauta.favourites import ALBUM as KIND
     menu, group = collection_menu(window, page.album["song"], KIND, page.album)
-    assert {"Play Next", "Add to Queue", "Add to Playlist…", "Radio",
+    assert {"Play Next", "Add to Queue", "Add to Playlist…", "Album Radio",
             "Go to Artist"} <= set(all_labels(menu))
     activate(group, "add-to-queue")
     assert len(window.player.queue) == len(page.album["song"])
     activate(group, "radio")
     run_until(lambda: window.toasts_seen[-1] == "Radio started")
     assert all(s["albumId"] != ALBUM for s in window.player.queue)
+
+
+def test_a_toast_with_undo(window):
+    from nauta.window import Window
+    undone = []
+    toast = Window.toast(window, "Cleared Next Up", undo=lambda: undone.append(1))
+    assert toast.get_button_label() == "Undo"
+    toast.emit("button-clicked")
+    assert undone == [1]
+    assert Window.toast(window, "Plays next").get_button_label() is None
 
 
 def wait_for_list(dialog):
@@ -197,9 +248,23 @@ def test_playlists_new_add_rename_reorder_remove_delete(window, demo):
     page._move(0, 1)
     run_until(lambda: demo._find_playlist(playlist["id"])["entries"][:2]
               == [songs[1]["id"], songs[0]["id"]])
-    # The page shows the new order before a row is removed.
+    # The page shows the new order at once, then the saved version from
+    # the server, before a row is removed.
+    assert [s["id"] for s in page.songs][:2] == [songs[1]["id"], songs[0]["id"]]
     run_until(lambda: page.stack.get_visible_child_name() == "content"
-              and [s["id"] for s in page.songs][:2] == [songs[1]["id"], songs[0]["id"]])
+              and [s["id"] for s in page.server_playlist["entry"]][:2]
+              == [songs[1]["id"], songs[0]["id"]])
+    page._remove(1)
+    run_until(lambda: demo._find_playlist(playlist["id"])["entries"]
+              == [songs[1]["id"], songs[2]["id"]])
+    # Undo puts it back at its place (#69), and the page shows it.
+    removed = f"Removed “{songs[0]['title']}”"
+    run_until(lambda: removed in window.undos)
+    window.undos.pop(removed)()
+    run_until(lambda: demo._find_playlist(playlist["id"])["entries"]
+              == [songs[1]["id"], songs[0]["id"], songs[2]["id"]])
+    run_until(lambda: page.stack.get_visible_child_name() == "content"
+              and len(page.songs) == 3)
     page._remove(0)
     run_until(lambda: demo._find_playlist(playlist["id"])["entries"]
               == [songs[0]["id"], songs[2]["id"]])
@@ -291,6 +356,12 @@ def test_artist_page_popular_radio_and_similar(window):
     assert isinstance(page, ArtistPage)
     run_until(lambda: page.stack.get_visible_child_name() == "content")
     assert len(page.top) == 5
+    # Popular songs name only their album, and their menu does not offer
+    # this artist again (#73).
+    row = page.top_list.get_row_at_index(0)
+    assert row.title_label.get_next_sibling().get_label() == page.top[0]["album"]
+    texts = all_labels(page.top_actions.song_menu(page.top[0], 0)[0])
+    assert "Go to Album" in texts and "Go to Artist" not in texts
     assert [a["name"] for a in page.similar] == ["The Copper Gulls", "Juniper Vale"]
     page.radio.emit("clicked")
     run_until(lambda: window.player.song is not None)
@@ -368,8 +439,14 @@ def test_now_playing_queue_repeat_shuffle_sleep_and_lyrics(window, demo):
     assert window.player.repeat == "all" and now.repeat.has_css_class("accent")
     now.shuffle.set_active(True)
     assert window.player.shuffled
+    upcoming = list(window.player.upcoming)
     now.queue.clear.emit("clicked")
     assert window.player.upcoming == [] and not now.queue.get_visible()
+    # Undo puts them back after the current song (#69).
+    window.undos.pop("Cleared Next Up")()
+    assert window.player.upcoming == upcoming and now.queue.get_visible()
+    now.queue.clear.emit("clicked")
+    assert window.player.upcoming == []
 
     menu, group = now._menu()
     assert "Sleep Timer" in all_labels(menu)
