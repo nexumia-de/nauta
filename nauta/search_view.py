@@ -117,7 +117,7 @@ class SearchView(Gtk.Box):
         row = self._find_row
         row.set_sensitive(not self._offline)
         row.set_subtitle(NOT_OFFLINE if self._offline
-                         else widgets.escape(f"Look for “{self._query}” to download"))
+                         else widgets.escape(f"Look for “{self._query}” to add to your library"))
 
     def _on_results(self, query, search, found, error):
         if search != self._searches:
@@ -158,11 +158,11 @@ class SearchView(Gtk.Box):
                 row.connect("activated", lambda r, a=album: self.window.show_album(a))
                 box.append(row)
             body.append(widgets.section("Albums", box))
-        # Found the artist but not the album: one tap to download it.
+        # Found the artist but not the album: one tap to add it to the library.
         box = _list()
         self._find_row = Adw.ActionRow(title="Find New Music", activatable=True)
         self._find_row.set_subtitle_lines(1)
-        self._find_row.add_prefix(Gtk.Image(icon_name="folder-download-symbolic"))
+        self._find_row.add_prefix(Gtk.Image(icon_name="system-search-symbolic"))
         self._find_row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
         self._find_row.connect("activated", lambda *_: self._find_music())
         self._set_find_row()

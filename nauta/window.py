@@ -134,9 +134,9 @@ class Window(Adw.ApplicationWindow):
         connection.connect("proxy-login", self._on_proxy_login)
         self.downloads.connect("proxy-login", self._on_downloads_proxy_login)
         self.downloads.connect("finished", lambda d, title: self.toast(
-            f"Downloaded “{title}”. Navidrome adds it at its next scan."))
+            f"Added to Library: “{title}”"))
         self.downloads.connect("failed", lambda d, title, message: self.toast(
-            f"Can't download “{title}”: {message}"))
+            f"Can't add “{title}”: {message}"))
         self.connect("close-request", self._on_close)
         self.downloads.set_quiet(connection.account.offline_mode)
         self.musicbrainz.quiet = connection.account.offline_mode
@@ -391,7 +391,7 @@ class Window(Adw.ApplicationWindow):
                                 on_basic=lambda: self.toast(
                                     "MeTube's proxy didn't accept its user name "
                                     "and password. Check Proxy Login in "
-                                    "Preferences → Downloads."))
+                                    "Preferences → New Music."))
 
     def _on_route(self, *_):
         """Finding new music needs the network: off while offline."""

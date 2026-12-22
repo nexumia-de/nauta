@@ -20,6 +20,33 @@ Light and dark follow the system; Preferences → General → Style offers
 Follow System / Light / Dark (`phosh_toolkit.style`). The metainfo
 branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 
+# Words: Download and Add to Library (#68)
+
+One meaning per term and icon (HIG):
+
+- **Download** (`folder-download-symbolic`) means keeping music on
+  this phone for offline listening ([offline](offline.md)): Download,
+  Downloaded, Remove from This Phone. The Downloaded filter has its own
+  icon (`drive-harddisk-symbolic`, #128).
+- **Add to Library** (`list-add-symbolic`) means sending a song, album
+  or playlist to MeTube, which saves it on the server for Navidrome
+  ([finding new music](downloads.md)): the row buttons, "Add All to
+  Library", the release page's button; after a tap
+  `object-select-symbolic` / "Adding to Library". MeTube's list is
+  **Library Requests** (`document-send-symbolic`), its running items
+  "In Progress" with "Fetching · 42 %". Toasts put the meaning first,
+  because AdwToast cuts its title off after about 33 characters at
+  360 px: "Adding to Library: “…”", "Added to Library: “…”" (MeTube
+  saved it in Navidrome's music folder; it shows up after Navidrome's
+  next scan, as the setup page says), "Can't add “…”: …". Preferences
+  → **New Music** (`system-search-symbolic`) holds the MeTube server.
+- Find New Music's empty page, its setup page and the Search view's
+  Find New Music row ("Look for “…” to add to your library") use
+  `system-search-symbolic`, not the download arrow.
+
+Code names stay (`downloads.py`, `DownloadsPage`, `row.download`):
+MeTube does download, on the server.
+
 # Screens
 
 | Screen | Narrow (≤ 700 sp) | Wide |
@@ -39,10 +66,10 @@ branding colours are `#9fdde6` (light) and `#0d4f59` (dark).
 | Now Playing | cover, title and artist left-aligned with the star, slider, shuffle / previous / play / next / repeat (active modes in the accent colour), sleep timer note, Next Up with Clear; Lyrics and "⋮" in the header | from 900 sp (`AdwBreakpointBin`) Next Up in a column of its own beside the player, which is centred in the height (#73); while Next Up is empty that column is hidden and the player is centred in the window; below that one column clamped to 600 px |
 | Lyrics | lines as `title-4`, dimmed; the current line in the accent colour | clamped to 700 px |
 | Add to Playlist | `AdwDialog` (bottom sheet on phones): New Playlist…, the editable playlists | 420×520 |
-| Find New Music | search entry in the header (placeholder "Search YouTube", short enough for 360 px, #73), YouTube Music / YouTube toggle and, for YouTube Music, Songs / Albums / Playlists (linked buttons, the second row in a revealer); songs with a download button, albums and playlists as rows that open their page; Downloads button in the header | clamped to 800 px |
-| Album or playlist | title (`title-2`), details and song count (`dimmed`), "Download All" pill (`suggested-action`), songs with a download button each | clamped to 800 px |
-| Downloads | MeTube's running and finished downloads with cancel / remove | clamped to 800 px |
-| Set Up Downloads | intro, the connection form for MeTube, audio format, Connect | same |
+| Find New Music | search entry in the header (placeholder "Search YouTube", short enough for 360 px, #73), YouTube Music / YouTube toggle and, for YouTube Music, Songs / Albums / Playlists (linked buttons, the second row in a revealer); songs with an Add to Library button, albums and playlists as rows that open their page; Library Requests button in the header | clamped to 800 px |
+| Album or playlist | title (`title-2`), details and song count (`dimmed`), "Add All to Library" pill (`suggested-action`), songs with an Add to Library button each | clamped to 800 px |
+| Library Requests | MeTube's running ("In Progress") and finished downloads to the server with cancel / remove | clamped to 800 px |
+| Set Up MeTube | intro, the connection form for MeTube, audio format, Connect | same |
 | Devices | `AdwDialog` (bottom sheet on phones): Play On (this device, the account's other devices, a check where it plays), the volume there while this device is the remote, Listen Together (Start a Session, Join with Code); in a session the code (`title-1`), who listens, Leave or End Session ([devices](connect.md)) | 420×600 |
 
 Every page is pushed onto one `AdwNavigationView`, so the swipe back

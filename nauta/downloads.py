@@ -12,7 +12,7 @@ from phosh_toolkit.router import Router
 
 from nauta import keyring, settings
 from nauta.keyring import CREDENTIALS
-from nauta.metube import ACTIVE, YOUTUBE, MeTube, matches
+from nauta.metube import ACTIVE, NO_REASON, YOUTUBE, MeTube, matches
 from nauta.quiet import Quiet
 from nauta.ytmusic import YouTubeMusic
 
@@ -113,7 +113,7 @@ class Downloads(Quiet, Router):
     def resolve(self, done=None):
         if not self.configured:
             if done:
-                done(HttpError(NETWORK, "No download server"))
+                done(HttpError(NETWORK, "No MeTube server"))
             return
         super().resolve(done)
 
@@ -241,7 +241,7 @@ class Downloads(Quiet, Router):
                     self._report(group, title, None)
                 else:
                     self._report(group, title, item.get("msg") or
-                                 item.get("error") or "Download failed")
+                                 item.get("error") or NO_REASON)
                 return
         active = any(matches(i, url) for k in ("queue", "pending")
                      for i in history[k])
