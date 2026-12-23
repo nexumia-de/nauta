@@ -255,6 +255,9 @@ Songs are queued with one `add_many()`, which writes the queue file once
 the window for half a minute, #175). It queues nothing when one target is
 refused, so `offline_jobs` then leaves out that song (a symbolic link in
 the user's folder that leads out of it) and queues the others.
+In a converted quality the index is saved once as well, after the format
+and place of every song are set and before the jobs are queued
+(`Store.plan()` does not save; #199).
 It never sees an address or credentials: `offline_fetch.Source.open`
 makes the request through the account's connection and passes the engine's
 `cancellable` on to `Client.open()`, so stop, pause, cancel and network off
