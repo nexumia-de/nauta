@@ -57,5 +57,5 @@ python=/usr/bin/$(sed -n 's/^default-version = //p' /usr/share/python3/debian_de
 # Checks
 "$toolkit/scripts/precheck.sh"
 PYTHONPATH=$toolkit/lib PHOSH_TOOLKIT_TEST_KEYRING=memory \
-  dbus-run-session -- xvfb-run -a "$python" -m pytest -v "$@"
+  "$toolkit/scripts/test-session.sh" "$python" -m pytest -v "$@"
 echo "check: passed."
