@@ -137,6 +137,19 @@ load; the placeholder is a symbolic icon with the `dimmed` class (not a
 hand-set opacity, so high contrast can override it). No Navidrome
 branding.
 
+# Rotating keeps the place (#168)
+
+When the breakpoint applies or unapplies, `AdwBreakpointBin` hides the
+window's content for a frame and GTK gives the lost focus to the next
+widget in the tab order. A list that gets it scrolls to its focused row:
+the Artists list was at its top after every turn back to portrait (the
+Albums grid was spared because its sort button comes first). So the content
+takes no focus until it is shown again (`nauta/layout_focus.py`,
+`LayoutFocus`), and nothing is focused after a rotation. Only a text field
+gets the focus back, with its cursor, so typing a search goes on.
+Measured with GTK 4.14.5 and libadwaita 1.5; libadwaita 1.10 hides the
+content in the same way (read in `src/adw-breakpoint-bin.c`, not run).
+
 # Review checklist
 
 Run the toolkit's checklist; for Nauta also: no horizontal scrolling at

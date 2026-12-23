@@ -349,6 +349,8 @@ On the phone, with the Flatpak from the first release with #116:
   how long that takes with your library.
 - [ ] While they join, scroll through Albums: the list does not jump. Main
   menu → Refresh Library shows a file just copied into `~/Music`.
+- [ ] Scroll Artists and Albums, rotate the phone and rotate it back: both
+  lists are where they were (#168).
 - [ ] Without a server (#132; Sign Out first, or the Nightly app): Use Without a
   Server shows your `~/Music`, plays in flight mode and is still there after a
   restart; Preferences → General → Connect to a Server… and signing in adds the
