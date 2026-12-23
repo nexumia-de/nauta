@@ -108,7 +108,7 @@ class Sender(GObject.Object):
     it; "problem" (message) for the user; "playlists-changed" after
     playlist edits were sent or dropped. For the open pages of a playlist:
     "playlist-edited" (playlist id) when edited() gives something else,
-    "playlist-saved" (playlist id, edit) for each edit the server took,
+    "playlist-saved" (playlist id, [edits]) for the edits the server took,
     which edited() no longer applies."""
     __gsignals__ = {
         "star-sent": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
@@ -265,7 +265,7 @@ class Sender(GObject.Object):
         def answer(result, error):
             del self._edits[playlist["id"]]
             if error is None:
-                self._tell("playlist-saved", playlist["id"], op)
+                self._tell("playlist-saved", playlist["id"], [op])
                 done(None, False)
             elif self.queue_after(error):
                 # Edits kept while this one was on its way come after it.
@@ -353,8 +353,8 @@ class Sender(GObject.Object):
         if kind == PLAYLIST:
             sent = entries[0]["ops"][:len(progress)]
             outbox.progress(entries[0], len(progress))
-            for op in sent:
-                self._tell("playlist-saved", entries[0]["playlist"], op)
+            if sent:
+                self._tell("playlist-saved", entries[0]["playlist"], sent)
         if error is None:
             outbox.finish(entries)
             self._delay = FIRST_RETRY

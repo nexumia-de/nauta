@@ -12,7 +12,7 @@ from nauta.local_library import is_local
 from nauta.local_merge import has_merged
 from nauta.local_state import ENTRY
 from nauta.offline_store import ALBUM, PLAYLIST
-from nauta.outbox import apply
+from nauta.outbox import applied, replaced
 from nauta.phone_playlists import is_phone
 
 COVER = 200
@@ -227,16 +227,6 @@ class AlbumPage(LoadingPage):
         return page(body)
 
 
-def _changed(playlist, name, songs):
-    """`playlist` with another name and other songs."""
-    def length(entries):
-        return sum(s.get("duration") or 0 for s in entries)
-    duration = (playlist.get("duration") or 0) \
-        + length(songs) - length(playlist.get("entry") or [])
-    return {**playlist, "name": name, "entry": songs, "songCount": len(songs),
-            "duration": max(duration, 0)}
-
-
 def _outdate(playlist):
     """Forget the `changed` of `playlist`: it is from before an edit of the
     user's own, which must not count as somebody else's (docs/outbox.md).
@@ -313,13 +303,11 @@ class PlaylistPage(LoadingPage):
                 or _places(self._with_local(playlist)) != _places(self.songs):
             self.loaded(playlist, None)
 
-    def edit_saved(self, op):
-        """The server took the edit: it is part of its version now, whose
-        `changed` is not known until the page has read it."""
+    def edits_saved(self, ops):
+        """The server took the edits: they are part of its version now,
+        whose `changed` is not known until the page has read it."""
         if self.server_playlist is not None:
-            self.server_playlist = _changed(self.server_playlist, *apply(
-                op, self.server_playlist.get("name") or "",
-                self.server_playlist.get("entry") or []))
+            self.server_playlist = applied(ops, self.server_playlist)
         held = self._held[0] if self._held is not None else None
         for playlist in (self.server_playlist, self.playlist, held):
             if playlist is not None:
@@ -407,7 +395,7 @@ class PlaylistPage(LoadingPage):
 
     def _with_edits(self, playlist):
         """The playlist with the edits the server does not have yet."""
-        return _changed(playlist, *self.window.sender.edited(playlist))
+        return replaced(playlist, *self.window.sender.edited(playlist))
 
     def build(self, playlist):
         self.playlist = playlist
@@ -439,7 +427,10 @@ class PlaylistPage(LoadingPage):
                           window, playlist, self._deleted))]
         self.menu = actions.menu_button(lambda: actions.collection_menu(
             window, songs, extras=extras, select=self.song_actions))
-        self.download = offline_button.playlist_button(window, playlist, server)
+        # The server's version, without the edits it lacks: the download
+        # gets each of them when the server has taken it.
+        self.download = offline_button.playlist_button(
+            window, playlist, lambda: self.server_playlist or playlist)
         body.append(header(window, playlist.get("coverArt"),
                            playlist.get("name") or "", None, details, songs,
                            start=self.download, end=self.menu,

@@ -8,7 +8,7 @@ import threading
 from phosh_toolkit.http import NETWORK, SERVER, HttpError
 
 from nauta.local_library import Matcher, is_local, matches
-from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST, key
+from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST, key, listed
 
 NOT_HERE = "Not on this phone"
 
@@ -161,11 +161,7 @@ class Stored:
         for collection_key, record in index.collections.items():
             if record["kind"] != PLAYLIST:
                 continue
-            data = index.snapshots.get(collection_key) or {}
-            found.append({**{k: v for k, v in data.items() if k != "entry"},
-                          "id": record["id"], "name": record["name"],
-                          "changed": record.get("changed"),
-                          "songCount": len(record["songs"])})
+            found.append(listed(record, index.snapshots.get(collection_key) or {}))
         return sorted(found, key=lambda p: (p.get("name") or "").casefold())
 
     def playlist(self, playlist_id):

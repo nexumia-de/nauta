@@ -13,7 +13,7 @@ from phosh_toolkit import download_storage
 from nauta.offline_entries import (Removal, entry_target,  # noqa: F401
                                    entry_targets, job_target, old_target,
                                    target_for, written)
-from nauta import offline_names
+from nauta import offline_names, outbox
 from nauta.offline_places import Places
 from nauta.offline_quality import ORIGINAL
 from nauta.offline_requality import Requality, forget_place
@@ -31,6 +31,17 @@ SMART_ID = "smart"
 
 def key(kind, item_id):
     return f"{kind}:{item_id}"
+
+
+def listed(record, data):
+    """A downloaded playlist as a list of playlists shows it, from its
+    record and page data. The record's songs are those to keep on the
+    phone, which follow an edit only with the next sync."""
+    songs = data.get("entry")
+    return {**{k: v for k, v in data.items() if k != "entry"},
+            "id": record["id"], "name": record["name"],
+            "changed": record.get("changed"),
+            "songCount": len(record["songs"] if songs is None else songs)}
 
 
 class Store(Places, Requality):
@@ -169,13 +180,25 @@ class Store(Places, Requality):
         self.save()
         return [i for i in ids if not self.songs[i]["done"]], dropped
 
-    def outdate(self, kind, item_id):
-        """The server took an edit of the user's own: the collection's
-        `changed` is from before it, unknown until the next sync."""
-        record = self.get(kind, item_id)
-        if record is not None and record["changed"]:
-            record["changed"] = ""
+    def edit_playlist(self, playlist_id, ops):
+        """The server took edits of the user's own (nauta.outbox): the
+        playlist's name and page data get them. Its `changed` is from
+        before them, unknown until the next sync, which also brings the
+        songs to keep up to date. False when it is not downloaded."""
+        record = self.get(PLAYLIST, playlist_id)
+        if record is None:
+            return False
+        collection_key = key(PLAYLIST, playlist_id)
+        data = self.snapshot(collection_key)
+        if data is not None:
+            data = outbox.applied(ops, data)
+        name = data["name"] if data else record["name"]
+        if record["changed"] or record["name"] != name:
+            record["changed"], record["name"] = "", name
             self.save()
+        if data is not None:
+            self._write_snapshot(collection_key, data)
+        return True
 
     def _update(self, song_id, entry, song, quality, discs=1):
         """The server's description of a song wins; a file the server

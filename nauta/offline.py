@@ -22,7 +22,7 @@ from nauta.offline_jobs import Jobs, unlink
 from nauta.offline_move import Move
 from nauta.offline_manage import (FAILING, FINISHED, FULL, NONE, PAUSE, WAITING,  # noqa: F401
                                   WORKING, Manage)
-from nauta.offline_store import LIKED, LIKED_ID, Store
+from nauta.offline_store import LIKED, LIKED_ID, PLAYLIST, Store
 from nauta.offline_updates import Updates
 from nauta.play_cache import PlayCache
 from nauta.smart import Smart
@@ -92,6 +92,8 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         # nauta.local_music.LocalMusic, set by the window: songs from
         # folders on the phone.
         self.local = None
+        # nauta.outbox_sender.Sender, set by the window: the user's edits.
+        self.sender = None
         self.cache = PlayCache(
             self.root.parent / "plays" if hasattr(connection, "offline_root")
             else settings.cache_dir() / "plays" / self.root.name,
@@ -252,10 +254,12 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         if not self._closed:
             self.updates.sync(kinds)
 
-    def outdate(self, kind, item_id):
-        """The server took an edit of the user's own of this collection."""
-        self.store.outdate(kind, item_id)
-        self.updates.outdate(kind, item_id)
+    def playlist_edited(self, playlist_id, ops):
+        """The server took edits of the user's own of this playlist: the
+        phone's copy shows them at once (docs/outbox.md)."""
+        self.updates.outdate(PLAYLIST, playlist_id)
+        if self.store.edit_playlist(playlist_id, ops):
+            self.emit("changed")
 
     def _synced(self):
         self._resume_queue()
@@ -265,12 +269,26 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
     def _apply(self, record, fresh):
         if self._closed or self.store.get(record["kind"], record["id"]) is None:
             return      # removed while the answer was on its way
+        if self._wait_for_edit(record):
+            return
         wanted, dropped = self.store.set_collection(
             record["kind"], record["id"], fresh.name, fresh.songs, fresh.changed,
             fresh.snapshot, self.quality.key)
         self._discard(dropped)
         self._enqueue(wanted)
         self.emit("changed")
+
+    def _wait_for_edit(self, record):
+        """Whether an edit of the playlist is on its way: the version just
+        read may have it, and playlist_edited() would apply it twice. Read
+        again once the edit is answered; offline, when the server is back."""
+        sender, item_id = self.sender, record["id"]
+        if record["kind"] != PLAYLIST or sender is None \
+                or not sender.on_its_way(item_id):
+            return False
+        if not sender.offline:
+            sender.when_settled(item_id, lambda: self.sync((PLAYLIST,)))
+        return True
 
     def played(self, song, at=None):
         """The player counted a song as played (smart downloads). A local

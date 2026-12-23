@@ -142,8 +142,8 @@ its own temporary folder, like its downloads.
   server's `changed` from our own sent edits would count as a conflict.
 - When the server takes an edit, every `changed` held here is from before
   it, so it is forgotten until the playlist is read again (#205):
-  `PlaylistPage.edit_saved` for the open pages (also a version held back by
-  a drag), `Store.outdate` for a downloaded playlist, also across a
+  `PlaylistPage.edits_saved` for the open pages (also a version held back by
+  a drag), `Store.edit_playlist` for a downloaded playlist, also across a
   restart; a sync's answer that may be from before the edit is not taken
   (`Updates.outdate`). An edit made offline before that read has no base
   and is sent without a conflict check. If another device changed the
@@ -151,6 +151,14 @@ its own temporary folder, like its downloads.
   winning (of two renames the later sent). A page that could not read the
   playlist after the edit does so when the server is there again
   (`PlaylistPage.reconnected`), so the gap ends there.
+- A downloaded playlist gets an edit as soon as the server has it (#208):
+  `Offline.playlist_edited` applies it to the page data and the name, so
+  the playlist opened without a connection shows it. The songs to download
+  or delete follow with the next sync, which every edit starts, a moved row
+  too. So that no edit is applied twice, a sync takes no version of a
+  playlist that arrives while an edit of it is on its way and reads it
+  again afterwards, and Download on the page keeps the server's version,
+  without the edits it lacks.
 - A playlist page reads no version while an edit of its playlist is on its
   way, direct or from the outbox (`Sender.when_settled`, #167): the answer
   could be from before or after the edit, so the page would lack a song
@@ -182,7 +190,8 @@ offline. `tests/test_playlist_edits_ui.py`: an open page shows direct edits
 before the server answers, the server's version after a refusal, and an
 offline edit right after an own one that is sent (also with a sync's old
 answer, a Rename dialog or a download in between), while one made elsewhere
-still wins, also after the connection was lost and came back.
+still wins, also after the connection was lost and came back; a downloaded
+playlist opened offline has the own edits, each once.
 
 # Not verified
 

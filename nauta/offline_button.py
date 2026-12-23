@@ -155,10 +155,11 @@ def album_button(window, album, songs):
     return button
 
 
-def playlist_button(window, playlist, songs):
+def playlist_button(window, playlist, current):
+    """`current()` gives the playlist as the server has it by then."""
     button = download_button(
         window, PLAYLIST, playlist["id"],
-        lambda: offline_sync.playlist({**playlist, "entry": songs}))
+        lambda: offline_sync.playlist(current()))
     # A playlist of the phone is on the phone already.
     button.set_visible(not is_phone(playlist["id"]))
     return button

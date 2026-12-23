@@ -254,6 +254,7 @@ class Window(Adw.ApplicationWindow):
             self.sender.connect("playlist-saved", self._on_playlist_saved)
             self.favourites.attach(self.sender)
             self.player.sender = self.sender
+        self.offline.sender = self.sender
 
     def _stop_sender(self):
         if self.sender is not None:
@@ -409,13 +410,13 @@ class Window(Adw.ApplicationWindow):
                 if isinstance(page, PlaylistPage)
                 and page.playlist["id"] == playlist_id]
 
-    def _on_playlist_saved(self, sender, playlist_id, op):
-        """The server took an edit: what the pages and the phone hold is
-        older than it until they are read again."""
+    def _on_playlist_saved(self, sender, playlist_id, ops):
+        """The server took edits: what the pages and the phone hold gets
+        them too, and is of an unknown time until it is read again."""
         for page in self._playlist_pages(playlist_id):
-            page.edit_saved(op)
+            page.edits_saved(ops)
         if self.offline is not None:
-            self.offline.outdate(PLAYLIST, playlist_id)
+            self.offline.playlist_edited(playlist_id, ops)
 
     def playlists_changed(self):
         """Playlists were edited here or the outbox sent or dropped edits:

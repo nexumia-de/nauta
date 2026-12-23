@@ -359,7 +359,8 @@ with the last one.
 
 - **Playlists**: `getPlaylist`; the songs are read only when its
   `changed` time or name differs from the stored one (always when the
-  server sends no `changed`). Editing a playlist in Nauta syncs the playlists at once.
+  server sends no `changed`). Editing a playlist in Nauta syncs the playlists at once;
+  the page data has the edit before that ([outbox](outbox.md#playlist-edits-and-the-conflict-rule)).
 - **Albums**: `getAlbum`; songs added, or replaced on the server (a new
   size or suffix), follow.
 - **Liked Songs**: `getStarred2`; liking or unliking a song in Nauta

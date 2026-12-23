@@ -1,6 +1,7 @@
 """The index of downloaded collections and songs (docs/offline.md):
 reference counts, undo, replaced files, a broken index, stray files."""
-from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST, Store, target_for
+from nauta.offline_store import (ALBUM, LIKED, LIKED_ID, PLAYLIST, Store, listed,
+                                 target_for)
 
 
 def song(song_id, size=100, suffix="flac", cover="c1"):
@@ -48,6 +49,27 @@ def test_the_server_replacing_a_file_downloads_it_again(tmp_path):
     assert wanted == []
     wanted, _ = store.set_collection(ALBUM, "al1", "Album", [song("a", size=120)])
     assert wanted == ["a"] and not store.is_done("a")
+
+
+def test_an_own_edit_changes_the_page_data_and_keeps_the_songs(tmp_path):
+    """#208: which songs to keep follows with the next sync."""
+    store = Store(tmp_path)
+    songs = [{**song(i), "duration": 60} for i in "aba"]
+    store.set_collection(PLAYLIST, "pl1", "List", songs, "t1", snapshot={
+        "id": "pl1", "name": "List", "entry": songs, "songCount": 3, "duration": 180})
+    store.finish("a")
+    assert store.edit_playlist("pl1", [
+        {"op": "remove-songs", "songs": [{"index": 0, "song": "a"}]},
+        {"op": "add", "songs": [song("c")]}, {"op": "rename", "name": "Tram"}])
+    store = Store(tmp_path)     # after a restart
+    record, data = store.get(PLAYLIST, "pl1"), store.snapshot("playlist:pl1")
+    assert [s["id"] for s in data["entry"]] == ["b", "a", "c"]
+    assert (data["name"], data["songCount"], data["duration"]) == ("Tram", 3, 120)
+    assert (record["name"], record["changed"]) == ("Tram", "")
+    assert record["songs"] == ["a", "b"] and store.is_done("a")
+    assert listed(record, data)["songCount"] == 3
+    # Not downloaded: nothing to change.
+    assert not store.edit_playlist("pl2", [{"op": "rename", "name": "Bus"}])
 
 
 def test_songs_leaving_a_playlist_are_dropped(tmp_path):

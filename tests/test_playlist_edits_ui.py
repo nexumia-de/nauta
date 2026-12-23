@@ -16,6 +16,7 @@ from phosh_toolkit.http import SERVER  # noqa: E402
 
 from nauta import offline_sync, playlist_edit  # noqa: E402
 from nauta.api import SubsonicError  # noqa: E402
+from nauta.offline_store import Store  # noqa: E402
 from nauta.pages import scrolled_to  # noqa: E402
 from test_library_ui import window  # noqa: E402,F401
 from test_local_ui import add_folder, folder, labels  # noqa: E402,F401
@@ -425,3 +426,143 @@ def test_a_sync_from_before_the_own_edit_is_read_again(
     answers[1].set()
     run_until(lambda: kept()["changed"] == changed(demo), 5)
     assert kept()["songs"] == now
+
+
+def download(window, demo):  # noqa: F811
+    window.offline.download("playlist", COMMUTE, offline_sync.playlist(
+        demo._playlist(demo._find_playlist(COMMUTE), True)))
+    run_until(lambda: not window.offline.updates.running, 10)
+
+
+def on_phone(window):  # noqa: F811
+    """The songs of the downloaded playlist, as a restart reads them."""
+    return ids(Store(window.offline.root).snapshot(f"playlist:{COMMUTE}")["entry"])
+
+
+def opened_offline(window):  # noqa: F811
+    """The playlist's page opened again, from the phone."""
+    window.connection._set_state(router.OFFLINE)
+    window.nav.pop()
+    (found,) = window.library.playlists()
+    window.show_playlist(found)
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content", 10)
+    return found, page
+
+
+@pytest.mark.parametrize("edit", ["remove", "add", "move", "rename"])
+def test_the_downloaded_playlist_has_the_own_edit(
+        window, demo, monkeypatch, edit):  # noqa: F811
+    """#208: the connection goes before a sync has read it again."""
+    page = open_playlist(window, demo)
+    start, extra, name = shown(page), other_song(demo, page), page.get_title()
+    download(window, demo)
+    window.library.playlists()      # read before the edit
+    monkeypatch.setattr(window.offline, "sync", lambda *args: None)
+    now = start
+    if edit == "remove":
+        page._remove(1)
+        now = [start[0], *start[2:]]
+    elif edit == "add":
+        playlist_edit.add_songs(window, page.playlist, [extra])
+        now = [*start, extra["id"]]
+    elif edit == "move":
+        page._move(0, 1)
+        now = [start[1], start[0], *start[2:]]
+    else:
+        name = "Tram"
+        window.sender.edit_playlist(
+            page.playlist, {"op": "rename", "name": name}, lambda *args: None)
+    run_until(lambda: settled(window), 10)
+    assert demo._find_playlist(COMMUTE)["entries"] == now
+    assert demo._find_playlist(COMMUTE)["name"] == name
+    found, page = opened_offline(window)
+    assert (found["name"], found["songCount"]) == (name, len(now))
+    assert (page.get_title(), shown(page)) == (name, now)
+    assert on_phone(window) == now
+
+
+def test_the_downloaded_playlist_has_edits_sent_from_the_outbox(
+        window, demo, monkeypatch):  # noqa: F811
+    page = open_playlist(window, demo)
+    start, state = shown(page), window.connection.state
+    download(window, demo)
+    monkeypatch.setattr(window.offline, "sync", lambda *args: None)
+    window.connection._set_state(router.OFFLINE)
+    page._remove(0)
+    page._remove(0)
+    assert on_phone(window) == start    # the server has none of them yet
+    window.connection._set_state(state)
+    run_until(lambda: settled(window), 10)
+    assert demo._find_playlist(COMMUTE)["entries"] == start[2:]
+    _, page = opened_offline(window)
+    assert shown(page) == start[2:]
+
+
+def test_a_moved_row_starts_a_sync(window, demo):  # noqa: F811
+    page = open_playlist(window, demo)
+    start = shown(page)
+    download(window, demo)
+    page._move(0, 1)
+    now = [start[1], start[0], *start[2:]]
+    run_until(lambda: has(demo, window, now), 10)
+    record = lambda: window.offline.store.get("playlist", COMMUTE)  # noqa: E731
+    run_until(lambda: record()["changed"] == changed(demo), 5)
+    assert record()["songs"] == now
+
+
+class LateAnswer:
+    """The server takes an edit, whose answer comes with go()."""
+
+    def __init__(self, monkeypatch, api):
+        self.taken, self.go, real = threading.Event(), threading.Event(), \
+            api.update_playlist
+
+        def call(*args, **kwargs):
+            result = real(*args, **kwargs)
+            self.taken.set()
+            self.go.wait(15)
+            return result
+        monkeypatch.setattr(api, "update_playlist", call)
+
+
+def test_a_sync_that_read_the_edit_before_its_answer_does_not_double_it(
+        window, demo, monkeypatch):  # noqa: F811
+    page = open_playlist(window, demo)
+    start, extra = shown(page), other_song(demo, page)
+    download(window, demo)
+    late = LateAnswer(monkeypatch, window.connection.api)
+    reads, real = [], offline_sync.fetch
+    monkeypatch.setattr(offline_sync, "fetch", lambda *args: (
+        reads.append(1), real(*args))[1])
+    try:
+        playlist_edit.add_songs(window, page.playlist, [extra])
+        run_until(late.taken.is_set, 5)
+        window.offline.sync(("playlist",))
+        run_until(lambda: reads and not window.offline.updates.running, 5)
+        # The sync asks again once the edit is answered, not before.
+        assert len(reads) == 1
+        with monkeypatch.context() as m:
+            m.setattr(window.offline, "sync", lambda *args: None)
+            late.go.set()
+            run_until(lambda: settled(window), 10)
+            assert on_phone(window) == [*start, extra["id"]]
+    finally:
+        late.go.set()
+
+
+def test_a_download_while_an_edit_is_on_its_way_does_not_double_it(
+        window, demo, monkeypatch):  # noqa: F811
+    page = open_playlist(window, demo)
+    start, extra = shown(page), other_song(demo, page)
+    late = LateAnswer(monkeypatch, window.connection.api)
+    monkeypatch.setattr(window.offline, "sync", lambda *args: None)
+    try:
+        playlist_edit.add_songs(window, page.playlist, [extra])
+        run_until(lambda: late.taken.is_set() and extra["id"] in shown(page), 5)
+        page.download.emit("clicked")
+        late.go.set()
+        run_until(lambda: settled(window), 10)
+        assert on_phone(window) == [*start, extra["id"]]
+    finally:
+        late.go.set()

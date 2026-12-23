@@ -10,7 +10,7 @@ from nauta import closing, phone_playlist_edit, text, widgets
 from nauta.local_library import is_local
 from nauta.local_state import END
 from nauta.offline_button import phone_mark
-from nauta.offline_store import PLAYLIST
+from nauta.offline_store import PLAYLIST, key, listed
 from nauta.phone_playlist_edit import LATER
 from nauta.phone_playlists import is_phone
 
@@ -157,11 +157,7 @@ def downloaded_playlists(window):
     for record in (store.collections.values() if store else ()):
         if record["kind"] != PLAYLIST:
             continue
-        snapshot = store.snapshot(f"{PLAYLIST}:{record['id']}") or {}
-        found.append({**{k: v for k, v in snapshot.items() if k != "entry"},
-                      "id": record["id"], "name": record["name"],
-                      "changed": record.get("changed"),
-                      "songCount": len(record["songs"])})
+        found.append(listed(record, store.snapshot(key(PLAYLIST, record["id"])) or {}))
     return found
 
 
@@ -284,6 +280,9 @@ def save_order(window, playlist, songs, done=None):
             window.toast(f"Can't save the order: {error}")
         elif queued is True:
             window.toast(f"Order saved. {LATER}")
+        elif queued is False and window.offline is not None:
+            # A queued edit has the playlists read again when it is sent.
+            window.offline.sync((PLAYLIST,))
         if done:
             done()
     window.sender.edit_playlist(
