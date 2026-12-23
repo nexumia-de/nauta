@@ -218,8 +218,9 @@ class Manage:
     def retry_unpaused(self):
         """Run the failed and waiting songs again at once and clear
         `blocked`, but leave the songs the user paused."""
-        self.downloader.resume_many(
-            job.id for job in self.downloader.jobs() if job.state != PAUSED)
+        ids = [job.id for job in self.downloader.jobs() if job.state != PAUSED]
+        # As in Uploads.resume_unpaused(): an empty list leaves `blocked`.
+        self.downloader.resume_many(ids or [""])
 
     def _jobs_of(self, kind, item_id):
         """The ids of the collection's songs that are in the queue."""
