@@ -53,9 +53,9 @@ class Folder:
         space limit: the app's own directory (index, covers, lyrics,
         songs kept there) and the songs and unfinished files in the
         user's folder, but never the user's other files. A song counts
-        from the moment its file has its name, once: as its part, as the
-        published file, then through the index. Runs in the engine's
-        workers."""
+        once: as its part, as the published file when its job has ended
+        (until then the engine reserves its room), then through the
+        index. Runs in the engine's workers."""
         # The index first, each entry as it is now: a song that finishes
         # during the count is still the unfinished one here.
         entries = {i: dict(e) for i, e in list(self.store.songs.items())}
@@ -81,14 +81,17 @@ class Folder:
 
     def _published(self, song_id, entry):
         """Whether a file at the name of this unfinished song, which the
-        engine began and which has no part, is the engine's: its job says
-        so, or has left the queue while _on_job() has not seen it yet.
-        Any other file there is the user's."""
+        engine began and which has no part, is the engine's and needs
+        counting: its job has left the queue while _on_job() has not seen
+        it yet, or waits after an earlier run published it. A running job
+        still reserves the room of its whole file until it leaves the
+        queue (toolkit v0.24.0), so counting its file as well would
+        refuse a song that fits. Any other file there is the user's."""
         if not entry.get("path") or entry.get("dir") != self.store.folder:
             return False
         # Asked now: the part may have become the file since jobs().
         job = self.downloader.get(song_id)
-        return job is None or job.published
+        return job is None or (job.published and job.state != RUNNING)
 
     def apply_folder(self):
         """The account's download folder is in force from now on, for
