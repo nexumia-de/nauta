@@ -90,7 +90,8 @@ its own temporary folder, like its downloads.
   compared), any difference counts as later.
 - A kept removal is checked against the server's list just before it is
   sent (`removal()`; the list is read once per entry, with the conflict
-  check, and kept up to date with the edits sent): the server removes by index only, so the removal
+  check, kept up to date with every edit sent, and read again after an
+  `order`): the server removes by index only, so the removal
   goes to its song's index there and is skipped when the song is gone,
   instead of taking out whatever song now has the old index.
 - Removing and putting back several songs are one edit each

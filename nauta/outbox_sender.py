@@ -56,24 +56,26 @@ def send_playlist(api, entry, progress):
     """The edits of a playlist entry in order, unless the playlist changed
     on the server since the user saw it (CONFLICT). `progress` gets each
     edit that went through, so a retry goes on where this stopped."""
-    server = None
+    # The server's songs, read when first needed and kept up to date here with
+    # every edit sent, for the places of kept removals and moved rows.
+    songs = None
     if not progress and entry.get("base"):
         server = api.playlist(entry["playlist"])
         if newer(server.get("changed"), entry["base"]):
             return CONFLICT
-    # The server's songs, read once and kept up to date here, for the
-    # places of kept removals and moved rows.
-    songs = None
+        songs = server.get("entry") or []
     for op in entry["ops"][len(progress):]:
         if op["op"] in ("remove", "insert", "remove-songs", "insert-songs",
                         "reorder"):
             if songs is None:
-                songs = (server or api.playlist(entry["playlist"])).get("entry") or []
+                songs = api.playlist(entry["playlist"]).get("entry") or []
             if op["op"] == "remove":
                 op = removal(songs, op)
         if op is not None:
             send_op(api, entry["playlist"], op, songs)
-            if songs is not None:
+            if op["op"] == "order":
+                songs = None    # may name songs not in the list: read again
+            elif songs is not None:
                 songs = apply(op, "", songs)[1]
         progress.append(op)
     return None

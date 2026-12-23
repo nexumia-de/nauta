@@ -444,6 +444,25 @@ def test_a_moved_row_keeps_what_others_did_to_the_playlist(conn, sender, demo,
     assert done == [(None, False)] * 2
 
 
+@pytest.mark.parametrize("first", ["add", "order"])
+def test_a_row_moved_offline_after_a_song_was_added(conn, sender, demo, first):
+    """The list read for the conflict check is from before the kept edits:
+    the move is made on the one with the song that was added."""
+    before = playlist(demo)
+    start = [e["id"] for e in before["entry"]]
+    extra = next(s for s in demo.library["songs"] if s["id"] not in start)
+    go_offline(conn)
+    order = [start[-1], extra["id"]] + start[:-1]
+    for op in ({"op": "add", "songs": [extra]} if first == "add" else
+               {"op": "order", "songs": start + [extra["id"]]},
+               {"op": "reorder", "songs": order}):
+        sender.edit_playlist(before, op, lambda *_: None)
+    go_online(conn)
+    run_until(lambda: not sender.outbox.entries, 10)
+    assert demo._find_playlist(PLAYLIST_ID)["entries"] == order
+    assert sender.problems == []
+
+
 def test_several_songs_are_removed_where_they_are_now(conn, sender, demo):
     """The server removes by index: each selected song goes from its place
     in the server's list, a song that is there twice only as often as it
