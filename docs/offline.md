@@ -358,7 +358,8 @@ Preferences → **Offline** (`offline_preferences.py`)[^nauta-55]:
   button that removes a collection with an Undo toast. Pause, resume and
   retry act on the songs of one collection; a sync or a network that comes
   back retries failed songs but leaves paused ones paused
-  (`retry_unpaused`).
+  (`retry_unpaused`, which clears the engine's `blocked` even when every
+  song is paused).
 
 # What the server is asked
 

@@ -522,6 +522,13 @@ def test_a_retry_after_a_block_is_one_write_and_leaves_what_the_user_paused(
     assert [job.id for job in manager.downloader.jobs()
             if job.state == PAUSED] == ids[:10]
     assert {job.state for job in manager.downloader.jobs()} == {PAUSED, QUEUED}
+    # With every song paused only the block goes.
+    manager.downloader.pause_many(ids)
+    manager.downloader._blocked = HttpError(AUTH, "signed out")
+    writes.clear()
+    manager.retry_unpaused()
+    assert writes == [] and manager.downloader.blocked is None
+    assert {job.state for job in manager.downloader.jobs()} == {PAUSED}
 
 
 @pytest.mark.parametrize("change", [{"suffix": "ogg"}, {"size": 12345}])

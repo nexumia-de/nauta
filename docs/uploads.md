@@ -68,7 +68,10 @@ sources:
   playlist is queued once; all songs are queued with one write of the
   queue file (`Uploader.add_many()`), and leave it with one
   (`cancel_many()`); so do Pause, Resume and Try Again (`pause_many()`,
-  `resume_many()`), which change only the songs of their album. A file of the same
+  `resume_many()`), which change only the songs of their album. When what stopped
+  the uploads is repaired (a new upload folder, the proxy's login, more
+  songs to upload), `resume_unpaused()` runs the queue again and leaves
+  the paused songs paused. A file of the same
   name and length on the server counts as sent, another file of that name
   is never replaced ("Another file with this name is on the server").
 - **Path**: `<Album Artist>/<Album>/<disc>-<track> <Title>.<ext>`, each

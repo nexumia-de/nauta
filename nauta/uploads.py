@@ -170,7 +170,7 @@ class Uploads(GObject.Object):
             self.uploader.send = self._no_folder
         self._update()
         if self.uploader.blocked is not None:
-            self.uploader.resume()
+            self.resume_unpaused()
         self._changed()
 
     @staticmethod
@@ -185,7 +185,7 @@ class Uploads(GObject.Object):
         # The proxy's login was renewed, or is asked for again.
         blocked = self.uploader.blocked
         if self._online() and blocked is not None and blocked.kind == PROXY_LOGIN:
-            self.uploader.resume()
+            self.resume_unpaused()
         self._watch()
 
     def _online(self):
@@ -233,6 +233,15 @@ class Uploads(GObject.Object):
         """Run its paused and failed songs again, which also clears
         `blocked`; what the user paused in other albums stays paused."""
         self.uploader.resume_many(batch.ids)
+
+    def resume_unpaused(self):
+        """What stopped the uploads may be repaired: clear `blocked` and
+        run the waiting and failed songs again, but leave the songs the
+        user paused."""
+        ids = [job.id for job in self.uploader.jobs() if job.state != PAUSED]
+        # An empty list would leave `blocked`; an id that is not in the
+        # queue only clears it.
+        self.uploader.resume_many(ids or [""])
 
     def pause(self, batch):
         self.uploader.pause_many(batch.ids)

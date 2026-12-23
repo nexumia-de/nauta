@@ -15,10 +15,10 @@ if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
 
 # The toolkit's own test server, from the same checkout as the package.
 sys.path.append(str(Path(phosh_toolkit.__file__).resolve().parents[2] / "tests/lib"))
-from phosh_toolkit.http import AUTH, HttpError  # noqa: E402
+from phosh_toolkit.http import AUTH, PROXY_LOGIN, HttpError  # noqa: E402
 from webdav_server import WebDavServer  # noqa: E402
 
-from nauta import offline, upload_scan, uploads  # noqa: E402
+from nauta import offline, upload_scan, upload_ui, uploads  # noqa: E402
 from nauta.actions import SongActions, collection_menu  # noqa: E402
 from nauta.offline_list import DownloadedPage  # noqa: E402
 from nauta.preferences import PreferencesDialog  # noqa: E402
@@ -240,6 +240,56 @@ def test_trying_one_album_again_leaves_the_other_paused(ready):
     window.uploads.retry(one)
     assert uploader.blocked is None
     assert [b.state for b in window.uploads.batches()] == [uploads.WAITING, uploads.PAUSE]
+
+
+def new_folder(window):
+    window.uploads.configure()
+
+
+def proxy_login_renewed(window):
+    window.connection.emit("state-changed")
+
+
+def more_songs(window):
+    upload_ui._queue(window.uploads, local_songs(window))
+
+
+@pytest.mark.parametrize("repair, kind, added", [
+    (new_folder, AUTH, []), (proxy_login_renewed, PROXY_LOGIN, []),
+    (more_songs, AUTH, [uploads.WAITING])])
+@pytest.mark.parametrize("paused", [["two"], ["one", "two"]])
+def test_a_repaired_block_leaves_paused_albums_paused(ready, repair, kind, added, paused):
+    window = ready
+    window.connection.account.download_on = "home"      # nothing runs
+    window.offline.update_network()
+    uploader = window.uploads.uploader
+    uploader.add_many([uploads.UploadJob(i, f"/nowhere/{i}", f"Band/{i}/1 Song.flac", 1)
+                       for i in ("one", "two")])
+    uploader.pause_many(paused)
+    uploader._blocked = HttpError(kind, "refused")
+    repair(window)
+    assert uploader.blocked is None
+    assert [b.state for b in window.uploads.batches()] == [
+        uploads.PAUSE if i in paused else uploads.WAITING for i in ("one", "two")] + added
+
+
+def test_after_the_repair_only_the_album_not_paused_is_sent(ready, dav, tmp_path):
+    from phosh_toolkit.http import basic_auth
+    window = ready
+    dav.auth = basic_auth("robin", "secret")
+    source = tmp_path / "song.flac"
+    source.write_bytes(b"music")
+    uploader = window.uploads.uploader
+    uploader.add_many([uploads.UploadJob(i, str(source), f"Band/{i}/1 Song.flac", 5)
+                       for i in ("one", "two")])
+    uploader.pause("two")
+    run_until(lambda: uploader.blocked is not None, 15)
+    dav.auth = None
+    window.uploads.configure()
+    run_until(lambda: "one" in window.uploads.sent.songs, 15)
+    run_until(lambda: not window.uploads._busy(), 15)
+    assert [(j.id, j.state) for j in uploader.jobs()] == [("two", "paused")]
+    assert [p.parent.name for p in dav.root.rglob("*.flac")] == ["one"]
 
 
 def button(widget, tooltip):

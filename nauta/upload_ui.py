@@ -78,7 +78,7 @@ def _queue(uploads, songs):
     """Queue the songs; what the toast says."""
     count = uploads.add(songs)
     if uploads.uploader.blocked is not None:
-        uploads.uploader.resume()       # the user asked: try again
+        uploads.resume_unpaused()       # the user asked: try again
     if not count:
         return "Already on the server"
     if not uploads.uploader.allowed:
