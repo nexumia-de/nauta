@@ -35,6 +35,8 @@ class Favourites(GObject.Object):
         # the server took meanwhile: a list may be from before it.
         self._loading = 0
         self._taken = {}
+        # {item id: liked} sent at once, the answer not there yet.
+        self._direct = {}
         # nauta.outbox_sender.Sender: likes made offline wait there.
         self.sender = None
         # nauta.local_state.LocalState: likes of songs only on this phone.
@@ -48,7 +50,7 @@ class Favourites(GObject.Object):
         self.detach()
         self.sender = sender
         self.ids, self.unliked, self.loaded = set(), set(), False
-        self._taken = {}
+        self._taken, self._direct = {}, {}
         self._mark(sender.outbox.waiting_stars())
         self._handlers = [
             sender.connect("star-sent", self._sent),
@@ -88,6 +90,7 @@ class Favourites(GObject.Object):
                             for item in found[kind]}
                 self.unliked = set()
                 self._mark(self._taken)
+                self._mark(self._direct)
                 if self.sender is not None:
                     self._mark(self.sender.outbox.waiting_stars())
                 self.loaded = True
@@ -146,7 +149,11 @@ class Favourites(GObject.Object):
                 done(None)
             return
 
+        self._direct.update(dict.fromkeys(direct, liked))
+
         def answer(result, error):
+            for item_id in direct:
+                self._direct.pop(item_id, None)
             # A later like or unlike of an item went to the outbox
             # meanwhile (always, while this one was on its way): that one
             # is what the user wants now.

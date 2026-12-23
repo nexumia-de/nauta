@@ -335,6 +335,23 @@ def test_a_like_sent_while_the_list_is_read_stays(conn, sender, demo, monkeypatc
     assert favourites.ids == set()
 
 
+@pytest.mark.parametrize("error", [None, HttpError(NETWORK, "Connection lost")])
+def test_a_like_on_its_way_stays_when_the_list_comes(conn, sender, monkeypatch, error):
+    """The list is there before the like's answer, which takes it or sends
+    it to the outbox."""
+    favourites = Favourites(conn)
+    favourites.attach(sender)
+    held = held_calls(conn, monkeypatch)
+    favourites.load()
+    favourites.set_liked("song", {"id": "a"}, True)
+    before = {"song": [], "album": [], "artist": []}
+    held[0](before, None)
+    assert favourites.ids == {"a"}
+    held[1](None, error)
+    assert favourites.ids == {"a"}
+    assert sender.outbox.waiting_stars() == ({"a": True} if error else {})
+
+
 def test_a_refused_unlike_shows_the_like_again(conn, sender, monkeypatch):
     old = {"id": "b", "starred": "2026-12-01T10:00:00Z"}
     favourites = Favourites(conn)
