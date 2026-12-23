@@ -9,7 +9,7 @@ from phosh_toolkit.download_fetch import SPACE
 from phosh_toolkit.download_queue import FAILED, PAUSED, RUNNING
 
 from nauta import offline_quality, settings
-from nauta.offline_store import SMART, SMART_ID
+from nauta.offline_store import LIKED, PLAYLIST, SMART, SMART_ID
 
 # Download states of a collection, for the Download button: waiting for
 # a network, for room (FULL), paused by the user, or failing.
@@ -171,6 +171,10 @@ class Manage:
             self.store.restore(removal)
         self._resume_queue()
         self.emit("changed")
+        # What the user edits may have changed since; no sync read it.
+        kinds = {r.record["kind"] for r in removals} & {PLAYLIST, LIKED}
+        if kinds:
+            self.sync(kinds)
 
     def finish_all(self, removals):
         for removal in removals:

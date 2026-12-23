@@ -137,6 +137,28 @@ def test_removing_acts_at_once_and_can_be_undone(manager, conn):
     assert not path.exists()
 
 
+@pytest.mark.parametrize("every", [False, True])
+@pytest.mark.parametrize("kind, item_id", [(PLAYLIST, PLAYLIST_ID), (LIKED, LIKED_ID)])
+def test_undo_reads_what_changed_since_the_removal(
+        manager, conn, demo, kind, item_id, every):
+    """#209: no sync reads a collection while its toast offers Undo."""
+    manager.download(kind, item_id, fetch(conn, kind, item_id))
+    songs = manager.store.get(kind, item_id)["songs"]
+    new = next(s for s in demo.songs if s not in songs)
+    removals = manager.remove_all() if every else [manager.remove(kind, item_id)]
+    if kind == PLAYLIST:
+        conn.api.update_playlist(PLAYLIST_ID, add=[new])
+    else:
+        demo.starred.add(new)
+    manager.sync()
+    if every:
+        manager.undo_all(removals)
+    else:
+        manager.undo(removals[0])
+    run_until(lambda: new in manager.store.get(kind, item_id)["songs"], 10)
+    run_until(lambda: manager.downloaded(new), 30)
+
+
 def test_a_changed_playlist_adds_and_removes_songs(manager, conn, demo):
     manager.download(PLAYLIST, PLAYLIST_ID, fetch(conn, PLAYLIST, PLAYLIST_ID))
     run_until(finished(manager, PLAYLIST, PLAYLIST_ID), 30)

@@ -137,3 +137,39 @@ def test_undo_after_downloading_again_keeps_the_new_download(tmp_path):
     store.restore(removal)      # the toast of the first removal was still there
     assert store.get(PLAYLIST, "pl1")["songs"] == ["a", "b"]
     assert sorted(store.songs) == ["a", "b"]
+
+
+def test_undo_brings_a_playlist_back_with_the_edits_made_meanwhile(tmp_path):
+    """#209: the page data has them, `changed` is from before them."""
+    store = Store(tmp_path)
+    songs = [song("a"), song("b")]
+    store.set_collection(PLAYLIST, "pl1", "List", songs, "t1", snapshot={
+        "id": "pl1", "name": "List", "entry": songs, "songCount": 2})
+    store.set_collection(PLAYLIST, "pl2", "Other", songs, "t1", snapshot={
+        "id": "pl2", "name": "Other", "entry": songs, "songCount": 2})
+    first, other = (store.remove_collection(PLAYLIST, i) for i in ("pl1", "pl2"))
+    # Not on the phone now, so nothing shown changes.
+    assert not store.edit_playlist("pl1", [
+        {"op": "remove", "index": 0, "song": "a"}, {"op": "rename", "name": "Tram"}])
+    assert not store.edit_playlist("pl1", [{"op": "add", "songs": [song("c")]}])
+    store.restore(first)
+    store.restore(other)
+    store = Store(tmp_path)     # after a restart
+    record, data = store.get(PLAYLIST, "pl1"), store.snapshot("playlist:pl1")
+    assert [s["id"] for s in data["entry"]] == ["b", "c"]
+    assert (data["name"], record["name"], record["changed"]) == ("Tram", "Tram", "")
+    assert record["songs"] == ["a", "b"]        # until the next sync
+    # Another playlist's removal is left alone.
+    record, data = store.get(PLAYLIST, "pl2"), store.snapshot("playlist:pl2")
+    assert (record["name"], record["changed"]) == ("Other", "t1")
+    assert [s["id"] for s in data["entry"]] == ["a", "b"]
+
+
+def test_an_edit_after_undo_is_applied_once(tmp_path):
+    store = Store(tmp_path)
+    store.set_collection(PLAYLIST, "pl1", "List", [song("a")], "t1", snapshot={
+        "id": "pl1", "name": "List", "entry": [song("a")], "songCount": 1})
+    removal = store.remove_collection(PLAYLIST, "pl1")
+    store.restore(removal)
+    assert store.edit_playlist("pl1", [{"op": "add", "songs": [song("c")]}])
+    assert [s["id"] for s in store.snapshot("playlist:pl1")["entry"]] == ["a", "c"]

@@ -158,7 +158,8 @@ its own temporary folder, like its downloads.
   too. So that no edit is applied twice, a sync takes no version of a
   playlist that arrives while an edit of it is on its way and reads it
   again afterwards, and Download on the page keeps the server's version,
-  without the edits it lacks.
+  without the edits it lacks. A playlist just taken off the phone gets
+  the edits too while its toast offers Undo (#209), and Undo starts a sync.
 - A playlist page reads no version while an edit of its playlist is on its
   way, direct or from the outbox (`Sender.when_settled`, #167): the answer
   could be from before or after the edit, so the page would lack a song
@@ -191,7 +192,8 @@ before the server answers, the server's version after a refusal, and an
 offline edit right after an own one that is sent (also with a sync's old
 answer, a Rename dialog or a download in between), while one made elsewhere
 still wins, also after the connection was lost and came back; a downloaded
-playlist opened offline has the own edits, each once.
+playlist opened offline has the own edits, each once, also after Undo of its
+removal from the phone.
 
 # Not verified
 

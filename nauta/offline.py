@@ -235,9 +235,7 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         return removal
 
     def undo(self, removal):
-        self.store.restore(removal)
-        self._resume_queue()
-        self.emit("changed")
+        self.undo_all([removal])
 
     def finish_removal(self, removal):
         """The user can no longer undo: delete the files nobody holds."""
@@ -256,7 +254,8 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
 
     def playlist_edited(self, playlist_id, ops):
         """The server took edits of the user's own of this playlist: the
-        phone's copy shows them at once (docs/outbox.md)."""
+        phone's copy shows them at once, also one that Undo may still
+        bring back (docs/outbox.md)."""
         self.updates.outdate(PLAYLIST, playlist_id)
         if self.store.edit_playlist(playlist_id, ops):
             self.emit("changed")
