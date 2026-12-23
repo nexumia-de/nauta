@@ -163,6 +163,24 @@ to downloads and Smart Downloads alike[^nauta-117].
   (toolkit kind `folder`; the folder is never created on a card that is
   out). When the folder is back the waiting downloads go on by
   themselves.
+- **Closed or killed as a song finishes** (#220, `offline_finished.py`):
+  the engine takes a finished job out of `queue.json` before the main loop
+  puts the song in the index, and a restart in between knew neither, so it
+  downloaded the song again as `… (2)`. `FolderQueue.remove()` now writes
+  the job, its folder and the file's length to `finished.json` *before*
+  the job leaves the queue file; `Offline._on_job` drops it once the index
+  has the song. What is still in it at the next start (or when the folder
+  changes) goes into the index without a request, if a regular file of
+  that length is at the name; with the folder away the record is believed,
+  as the index is for every other song there. A file without a record is
+  the user's, whatever its size; one the user put in the place of the
+  recorded file is taken for the song only if it has exactly its length. A
+  recorded file nobody wants any more is deleted. The index is also saved
+  when songs get their place, so that a job killed between its file's name
+  and the end of the job (the engine's `published`) is the same job after
+  the restart. It relies on the engine ending a finished job with
+  `Queue.remove()`; `tests/test_offline_finished.py` fails if a toolkit
+  release changes that.
 - Files carry their tags as the server sent them; no retagging.
 - A name is chosen when the song is queued (never one that is taken). If
   the user's file appears at it before the download ends, the toolkit
@@ -240,6 +258,7 @@ no song is fetched twice.
 | `offline_names` | The readable path of a song in the download folder. Pure |
 | `offline_places` | Where a song is (app directory or user's folder), naming, moving. A mixin of the store |
 | `offline_folder` | The engine for the folder, is the folder there, `apply_folder`. A mixin of `Offline` |
+| `offline_finished` | The record of songs that finished but are not in the index yet, and what the next start does with it. A mixin of `Offline` |
 | `offline_move` | Move Downloads. A mixin of `Offline` |
 | `offline_folder_ui` | Preferences → Offline → Download Folder and the move dialog |
 | `offline_extras` | Cover and lyrics saved with each finished song, one song at a time |
@@ -505,6 +524,10 @@ screenshots (`release.toml` shot `downloaded-album`); `app.offline-mode` switche
 Offline Mode, `app.go-offline-with('<album id>')` downloads an album and
 then switches it on (shot `offline`).
 
+- `tests/test_offline_finished.py`: closed or killed as a song finishes
+  (the files as they are at every write of the queue file, copied and
+  started again; no real kill, no power cut), the user's file at the name,
+  the card out, a folder change, a broken record.
 - `tests/test_offline_folder.py`: names, collisions, the index of an
   older version, an album and Smart Downloads in a folder, removal that
   keeps the user's files, a missing folder and its return, a download that

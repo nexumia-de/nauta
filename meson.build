@@ -57,6 +57,7 @@ python.install_sources(
   'nauta/offline_entries.py',
   'nauta/offline_extras.py',
   'nauta/offline_fetch.py',
+  'nauta/offline_finished.py',
   'nauta/offline_folder.py',
   'nauta/offline_folder_ui.py',
   'nauta/offline_jobs.py',

@@ -12,6 +12,7 @@ from phosh_toolkit.download_queue import RUNNING
 from phosh_toolkit.downloads import FOLDER, Downloader
 
 from nauta.offline_entries import entry_target, external_bytes
+from nauta.offline_finished import FolderQueue
 from nauta.offline_places import where
 
 log = logging.getLogger("nauta.offline")
@@ -46,7 +47,9 @@ class Folder:
         return Downloader(
             Path(folder) if folder else self.root, self._source.open,
             notify=notify, workers=workers, state_dir=self.root,
-            external=bool(folder), used=self._used if folder else None)
+            external=bool(folder), used=self._used if folder else None,
+            queue=FolderQueue(self.root / "queue.json", self.finished, folder)
+            if folder else None)
 
     def _used(self):
         """What the downloads take, counted by the engine against the
@@ -105,6 +108,8 @@ class Folder:
         # What the old engine started is cancelled with its part files.
         old.cancel_all()
         old.stop()
+        # Before the songs still to come are placed in the new folder.
+        self._take_finished()
         self.store.folder = folder
         self.downloader = self._make_downloader(old.workers)
         self.downloader.limit = old.limit

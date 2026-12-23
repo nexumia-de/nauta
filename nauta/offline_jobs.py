@@ -24,7 +24,7 @@ log = logging.getLogger("nauta.offline")
 class Jobs:
     def _enqueue(self, song_ids):
         names = self.store.names() if self.store.folder else None
-        jobs, outdated, planned = [], [], False
+        jobs, outdated, changed = [], [], False
         for song_id in song_ids:
             entry = self.store.songs.get(song_id)
             if entry is None:
@@ -38,14 +38,14 @@ class Jobs:
                         outdated.append(song_id)
                         continue
                     self.store.plan(song_id, self._codec)
-                    planned = True
+                    changed = True
                 size, resumable = None, False
                 codec = "opus" if entry["ext"] == "opus" else "mp3"
                 self._source.formats[song_id] = (codec, quality.bitrate)
             else:
                 size, resumable = entry["size"] or None, True
                 self._source.formats.pop(song_id, None)
-            self.store.place(song_id, names)
+            changed = self.store.place(song_id, names) or changed
             job = Job(song_id, self.store.job_target(song_id), size=size,
                       estimate=quality.estimate(entry.get("duration")) or None,
                       resumable=resumable)
@@ -58,8 +58,9 @@ class Jobs:
             jobs.append(job)
         # Before the new jobs come: the queue takes no id twice.
         self.downloader.cancel_many(outdated)
-        if planned:
-            # Once for all songs: it writes the whole index (#199).
+        if changed:
+            # Once for all songs: it writes the whole index (#199). After
+            # a restart a file at its name is only known by its place.
             self.store.save()
         self._add(jobs)
         self._unlink_stale()

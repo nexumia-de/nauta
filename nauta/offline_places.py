@@ -67,23 +67,26 @@ class Places:
         user's folder under a readable name (not one that is taken, by
         another song or by a file of the user's), else under the
         offline root. A converted song waits for its format (plan()).
-        `names` is names() when many songs are placed in a row."""
+        `names` is names() when many songs are placed in a row. True when
+        the song got a place in the folder: the caller saves the index,
+        once for all songs it places."""
         entry = self.songs[song_id]
         if entry["done"]:
-            return
+            return False
         folder = self.folder or ""
         if where(entry) == folder and (not folder or entry.get("path")):
-            return
+            return False
         forget_place(entry)
         if not folder:
-            return
+            return False
         quality = entry.get("quality") or ORIGINAL
         ext = entry.get("ext") or (entry["suffix"] if quality == ORIGINAL else "")
         if not ext:
-            return
+            return False
         entry["path"] = self._free_path(
             entry, ext, folder, self.names() if names is None else names)
         entry["dir"] = folder
+        return True
 
     # --- moving finished songs ------------------------------------------------
 
