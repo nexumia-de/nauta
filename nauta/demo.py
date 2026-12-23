@@ -35,11 +35,18 @@ AUDIO_SECONDS = 20
 AUDIO_BYTES = 44 + AUDIO_SECONDS * 8000 * 2
 
 
+def _sorted_by(item):
+    """The name Navidrome sorts an artist or album by (`sortName`)."""
+    return item["name"].lower().removeprefix("the ")
+
+
 class DemoServer:
     def __init__(self, directory, tls=None):
         """tls: (server cert file, key file, CA file for client
         certificates) for HTTPS that requires a client certificate."""
         self.library = json.loads((Path(directory) / "library.json").read_text())
+        for item in self.library["albums"] + self.library["artists"]:
+            item["sortName"] = _sorted_by(item)
         self.albums = {a["id"]: a for a in self.library["albums"]}
         for song in self.library["songs"]:
             song["size"] = AUDIO_BYTES
@@ -121,6 +128,7 @@ class DemoServer:
 
     def add(self, album, songs):
         """An album a scan found."""
+        album.setdefault("sortName", _sorted_by(album))
         self.library["albums"].append(album)
         self.albums[album["id"]] = album
         for song in songs:
@@ -179,15 +187,15 @@ class DemoServer:
             elif kind == "frequent":
                 albums.sort(key=lambda a: a["playCount"], reverse=True)
             elif kind == "alphabeticalByArtist":
-                albums.sort(key=lambda a: (a["artist"].lower(), a["name"].lower()))
+                albums.sort(key=lambda a: (_sorted_by({"name": a["artist"]}), a["sortName"]))
             else:
-                albums.sort(key=lambda a: a["name"].lower())
+                albums.sort(key=lambda a: a["sortName"])
             offset, size = int(form.get("offset", 0)), int(form.get("size", 10))
             return self.response(albumList2={"album": albums[offset:offset + size]})
         if method == "getArtists":
             index = {}
-            for artist in sorted(lib["artists"], key=lambda a: a["name"].lower()):
-                index.setdefault(artist["name"][0].upper(), []).append(artist)
+            for artist in sorted(lib["artists"], key=lambda a: a["sortName"]):
+                index.setdefault(artist["sortName"][0].upper(), []).append(artist)
             return self.response(artists={"ignoredArticles": "The", "index": [
                 {"name": k, "artist": v} for k, v in index.items()]})
         if method == "getArtist":

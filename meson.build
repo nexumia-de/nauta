@@ -92,6 +92,7 @@ python.install_sources(
   'nauta/reorder.py',
   'nauta/resume.py',
   'nauta/search_view.py',
+  'nauta/server_order.py',
   'nauta/settings.py',
   'nauta/setup.py',
   'nauta/sleep.py',

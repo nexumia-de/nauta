@@ -4,6 +4,7 @@ server's album list, artists, artist and album pages and search, and the
 server's songs that are also a file (`aliases`, they play from the file).
 Pure functions. No GTK."""
 from nauta.local_library import Matcher, is_local, matches, norm
+from nauta.server_order import Order
 
 # Set on the local items added to a server answer: the albums view pages
 # through the server's albums without them.
@@ -33,19 +34,6 @@ def album_keys(album):
     return keys
 
 
-def _by_name(album):
-    return (album.get("name") or "").casefold()
-
-
-def _by_artist(album):
-    return ((album.get("artist") or "").casefold(), _by_name(album))
-
-
-# The album orders local albums are sorted into; "newest" adds them at
-# the end. The server's play counts, likes and random order have none.
-SORT_KEYS = {"alphabeticalByName": _by_name, "alphabeticalByArtist": _by_artist}
-
-
 def _insert(server, added, sort):
     """`server` in its own order with `added` put before the first item
     that sorts after it."""
@@ -61,11 +49,13 @@ def _insert(server, added, sort):
 class Overlay:
     """The local library (`songs`, `albums`, `artists` of
     nauta.local_library.build) laid over the server's albums and artists
-    (all of them). `aliases` {server song id: local song id} is filled
-    as songs of the server pass through."""
+    (all of them); `articles` are the words the server leaves out when it
+    sorts names (`ignoredArticles`), `navidrome` whether it is one.
+    `aliases` {server song id: local song id} is filled as songs of the
+    server pass through."""
 
     def __init__(self, songs, albums, artists, server_albums, server_artists,
-                 aliases=None):
+                 articles="", navidrome=True, aliases=None):
         self.aliases = {} if aliases is None else aliases
         server_keys = {}
         for album in server_albums:
@@ -75,6 +65,12 @@ class Overlay:
         # Local artist id -> the server's artist of the same name.
         self.artist_ids = {i: names[norm(a.get("name"))]
                            for i, a in artists.items() if norm(a.get("name")) in names}
+        self._order = Order(server_artists, articles, self.artist_ids, navidrome)
+        # The album orders local albums are sorted into; "newest" adds
+        # them at the end. The server's play counts, likes and random
+        # order have none.
+        self._sorts = {"alphabeticalByName": self._order.by_name,
+                       "alphabeticalByArtist": self._order.by_artist}
         # Local album id -> the server's album; the others are local only
         # (only_albums, their artists only_artists and songs only_songs).
         self.album_ids, self.only_albums = {}, {}
@@ -122,8 +118,9 @@ class Overlay:
         into it; with "newest", all of them after the last page."""
         last = len(page) < size or offset + len(page) >= MAX_ALBUMS
         if kind == "newest":
-            return page + (sorted(self.only_albums.values(), key=_by_name) if last else [])
-        sort = SORT_KEYS.get(kind)
+            return page + (sorted(self.only_albums.values(),
+                                  key=self._order.by_name) if last else [])
+        sort = self._sorts.get(kind)
         if sort is None:
             return page
         after = self.ends.get((kind, offset)) if offset else None
@@ -133,8 +130,8 @@ class Overlay:
         else:
             low, inclusive = after, False
         high = None if last or not page else sort(page[-1])
-        # The server may sort otherwise (Navidrome drops "The" from
-        # artists): the ends only grow, so no album shows twice.
+        # The server may sort otherwise (natural sorting, or another
+        # server): the ends only grow, so no album shows twice.
         if high is not None and low is not None and high < low:
             high = low
         if page:
@@ -150,7 +147,7 @@ class Overlay:
 
     def artists(self, server):
         return _insert(server, list(self.only_artists.values()),
-                       lambda a: (a.get("name") or "").casefold())
+                       self._order.artist)
 
     def artist(self, server, artist_id=None):
         """The artist page with the local-only albums of the same

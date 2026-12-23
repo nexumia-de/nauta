@@ -62,8 +62,9 @@ def test_browse(demo):
     assert newest[0]["created"] >= newest[1]["created"]
     assert len(api.albums("alphabeticalByName", size=60)) == 10
     artists = api.artists()
-    assert [a["name"] for a in artists][:2] == ["Ada Lindqvist Trio", "Harbour Lights"]
-    artist = api.artist(artists[1]["id"])
+    assert [a["name"] for a in artists][:3] == [
+        "Ada Lindqvist Trio", "The Copper Gulls", "Harbour Lights"]
+    artist = api.artist(artists[2]["id"])
     assert len(artist["album"]) == 3
     album = api.album(artist["album"][0]["id"])
     assert album["song"][0]["track"] == 1
