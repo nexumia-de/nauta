@@ -52,13 +52,16 @@ scripts/check.sh
 The `test` job's command, to run before every push: installs missing
 packages, fetches phosh-toolkit at the commit the manifest pins into
 `.phosh-toolkit/`, validates the metadata and runs all tests, the sync
-service's (`server/tests`) included, in a D-Bus session of their own.
+service's (`server/tests`) included, in a session of their own
+(the pinned toolkit's `scripts/test-session.sh`: session bus, virtual
+display and an empty private `XDG_RUNTIME_DIR`), so it can also run
+inside a real desktop or Phosh session.
 Arguments go to pytest (`scripts/check.sh tests/test_ui.py -k header`).
 The whole run took six minutes in a cloud session (2026-12-23). Runs
-with different test files can go side by side. Do not run it inside a
-real desktop or Phosh session yet: its D-Bus session may unmount the
-real document portal (nexumia-de/phosh-toolkit#178). Shared description:
-[check command](../../phosh-toolkit/docs/check-command.md).
+with different test files can go side by side. Never start the tests
+with `dbus-run-session` alone inside a real session: it keeps the real
+runtime directory, and the user's document portal may be unmounted
+([why](../../phosh-toolkit/docs/check-command.md#the-session-of-the-tests)).
 
 # Run, test, screenshot
 
@@ -66,7 +69,7 @@ real document portal (nexumia-de/phosh-toolkit#178). Shared description:
 export PYTHONPATH=$PWD/../phosh-toolkit/lib                     # shared package
 NAUTA_DEMO=$PWD/tests/data/demo /usr/bin/python3.12 -m nauta     # demo library
 /usr/bin/python3.12 -m nauta                                      # real server
-dbus-run-session -- xvfb-run -a /usr/bin/python3.12 -m pytest    # tests against the sibling toolkit
+../phosh-toolkit/scripts/test-session.sh /usr/bin/python3.12 -m pytest    # tests against the sibling toolkit
 ../phosh-toolkit/scripts/screenshot.sh -i de.nexumia.Nauta -e NAUTA_DEMO=$PWD/tests/data/demo -e PYTHONPATH=$PYTHONPATH -o shot.png -- /usr/bin/python3.12 -m nauta
 ```
 
