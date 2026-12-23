@@ -243,12 +243,16 @@ def _add_actions(row, box, song, actions):
     press = Gtk.GestureLongPress()
     press.connect("pressed", lambda g, x, y: (
         g.set_state(Gtk.EventSequenceState.CLAIMED), actions.open(more, song, ref().index)))
-    row.add_controller(press)
     click = Gtk.GestureClick(button=3)
     click.connect("pressed", lambda g, n, x, y: actions.open(more, song, ref().index))
     row.add_controller(click)
     icon, label, _ = actions.swipe
-    row.set_child(SwipeBox(box, icon, label, lambda: actions.swiped(song, ref().index)))
+    swipe = SwipeBox(box, icon, label, lambda: actions.swiped(song, ref().index))
+    # On the swipe's widget, not the row: GTK ends a gesture when another
+    # one of the same widget claims the press, but on a parent the long
+    # press's timer would go on during the swipe (#192).
+    swipe.add_controller(press)
+    row.set_child(swipe)
 
 
 def song_list(songs, on_activate, covers=None, numbers=True, with_album=True,
