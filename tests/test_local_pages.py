@@ -228,6 +228,43 @@ def test_a_list_not_on_screen_keeps_its_place(window, slow, folder, name, first,
     assert abs(adjustment.get_value() - 8000) < 500
 
 
+def resize(window, width, height):
+    """Another window size, as when the phone is rotated."""
+    window.set_default_size(width, height)
+    # The default size counts the window's border, the width does not.
+    run_until(lambda: abs(window.get_width() - width) < 20
+              and abs(window.get_height() - height) < 20)
+    frames(window, 10)
+
+
+@LISTS
+@pytest.mark.parametrize("wide", [(720, 360), (1000, 700)])
+def test_a_list_keeps_its_place_when_the_phone_is_rotated(window, name, first, wide):
+    """To the wide layout and back (#168): GTK gave the focus to the first
+    artist, and the list scrolled to it."""
+    view, adjustment = long_list(window, name)
+    adjustment.set_value(8000)
+    frames(window)
+    resize(window, *wide)
+    resize(window, 360, 720)
+    assert abs(adjustment.get_value() - 8000) < 500
+    assert window.get_content().get_can_focus()     # for the keyboard again
+
+
+def test_typing_a_search_goes_on_when_the_phone_is_rotated(window):
+    long_list(window, "artists")
+    window.main.show_search()
+    entry = window.main.views["search"].entry
+    entry.set_text("low")
+    entry.set_position(2)
+    for size in ((720, 360), (360, 720)):
+        resize(window, *size)
+        focus = window.get_focus()
+        assert focus is not None and focus.is_ancestor(entry)
+        # The next letter does not replace the text.
+        assert entry.get_position() == 2 and not entry.get_selection_bounds()
+
+
 @LISTS
 def test_a_local_item_sorting_first_is_seen_at_the_top(window, slow, folder, name, first):
     view, adjustment = long_list(window, name)

@@ -14,6 +14,7 @@ from nauta.discography_view import ReleaseCovers
 from nauta.images import Covers
 from nauta.main_page import MainPage
 from nauta.musicbrainz import MusicBrainz
+from nauta.layout_focus import LayoutFocus
 from nauta.liked import LikedPage
 from nauta.local_handover import (hand_over, hand_over_downloads, make_waiting,
                                   own_downloads)
@@ -131,6 +132,7 @@ class Window(Adw.ApplicationWindow):
         toolbar.add_bottom_bar(self.bar)
         self.toasts = Adw.ToastOverlay(child=toolbar)
         self.set_content(self.toasts)
+        self._layout_focus = LayoutFocus(self.toasts)
 
         # Above it the four library views fit the header switcher
         # without cut labels, also with the Albums sort button (#70).
@@ -456,6 +458,7 @@ class Window(Adw.ApplicationWindow):
 
     def _set_wide(self, wide):
         self._wide = wide
+        self._layout_focus.hold()
         if self.main is not None:
             self.main.set_wide(wide)
 
