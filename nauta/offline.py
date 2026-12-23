@@ -35,11 +35,15 @@ SYNC_EVERY = 6 * 60 * 60
 WORKERS = 2
 
 
+def without_server_root():
+    return settings.data_dir() / "offline" / "without-server"
+
+
 def account_root(account):
     """The downloads directory of an account: another user or server
     has its own, and so has the use without a server."""
     if account.without_server:
-        return settings.data_dir() / "offline" / "without-server"
+        return without_server_root()
     name = f"{account.user_name}@{account.remote_url or account.local_url}"
     return settings.data_dir() / "offline" / download_storage.file_name(name)[:16]
 

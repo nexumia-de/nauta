@@ -263,12 +263,22 @@ class PlaylistsView(View):
             self.failed("Can't Load Playlists", error)
             return
         window = self.window
+        serverless = window.connection.serverless
         top = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         top.add_css_class("boxed-list")
-        liked = widgets.nav_row("Liked Songs", "Songs, albums and artists you liked",
-                                icon="starred-symbolic")
+        liked = widgets.nav_row(
+            "Liked Songs", "Songs you liked" if serverless
+            else "Songs, albums and artists you liked", icon="starred-symbolic")
         liked.connect("activated", lambda r: window.show_liked())
         top.append(liked)
+        self.top = top
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
+        content.append(top)
+        if serverless:
+            # No playlists of only the phone's songs yet (#138), and
+            # nothing to download.
+            self._show(content)
+            return
         if window.offline is not None and window.connection.account.smart_downloads:
             smart = widgets.nav_row(
                 smart_page.NAME, smart_page.subtitle(len(window.offline.smart.songs())),
@@ -283,9 +293,6 @@ class PlaylistsView(View):
         new.connect("activated", lambda r: playlist_edit.new_playlist(
             window, done=window.show_playlist))
         top.append(new)
-        self.top = top
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
-        content.append(top)
         if not playlists:
             content.append(
                 _status("view-list-bullet-symbolic", NOTHING_DOWNLOADED)

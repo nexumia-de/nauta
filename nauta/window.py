@@ -21,7 +21,7 @@ from nauta.local_music import LocalMusic
 from nauta.local_state import LocalState
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
-from nauta.offline import Offline, connection_root
+from nauta.offline import Offline, connection_root, without_server_root
 from nauta.offline_entries import entry_targets
 from nauta.offline_store import PLAYLIST
 from nauta.outbox import Outbox
@@ -40,6 +40,8 @@ from nauta.sync.link import Link
 
 log = logging.getLogger("nauta.window")
 
+# In the account's directory: what waits for the server, see LocalState.
+LOCAL_STATE = "local-only.json"
 
 # Narrow layout (library switcher at the bottom) up to this width.
 NARROW_SP = 700
@@ -210,7 +212,12 @@ class Window(Adw.ApplicationWindow):
             self.local = LocalMusic(self.connection.account, self._own_files)
             self.offline.local = self.local
             self.local_state = LocalState(
-                connection_root(self.connection) / "local-only.json")
+                connection_root(self.connection) / LOCAL_STATE)
+            if not self.connection.serverless \
+                    and not hasattr(self.connection, "offline_root"):
+                # A server was added to the use without one (not in the
+                # demo, whose data is its own).
+                self.local_state.adopt(without_server_root() / LOCAL_STATE)
             self.favourites.local = self.player.local_state = self.local_state
             state = self.local_state
             self.local_online = local_pages.attach(

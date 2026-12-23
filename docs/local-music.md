@@ -4,7 +4,7 @@ title: Local music
 description: Songs from folders on the phone in the library - the Music Folders setting, the scanner and its index, how albums are grouped, how a file is matched with a song the phone or the server has, how the phone's and the server's pages and the player use them, the demo folder, the use without a server account, likes, playlist entries and plays of songs only on the phone and their hand-over to the server, and what of issue 116 is still to do.
 tags: [local-music, library, scanner, gstreamer, flatpak, offline]
 resource: ../nauta/local_music.py
-generated: { by: claude-code/2.1.332, at: 2026-12-22T21:30:00Z }
+generated: { by: claude-code/2.1.332, at: 2026-12-23T00:30:00Z }
 sources:
   - id: nauta-116
     resource: https://github.com/nexumia-de/nauta/issues/116
@@ -209,13 +209,15 @@ the Music Folders.
   offline banner, the route under the title, the Downloaded toggle and the row
   mark (everything is on the phone); Offline Mode, Find New Music and Devices in
   the menu; the player bar's Devices button (an earlier account's sync service
-  may still be set up); hearts, Lyrics, Artist Radio, Popular and Fans Also
+  may still be set up); the hearts of albums and artists, Lyrics, Artist
+  Radio, Popular and Fans Also
   Like; Preferences but General without Streaming Quality. Refresh Library
-  stays: it scans the music folders. The **Playlists** view is hidden, and the
-  like and Add to Playlist of a song are left out: local likes and
-  playlist entries wait for a server ([hand-over](#hand-over)); show them
-  again with #138 (`MainPage`). Song and album menus have Go to Album and Go to
-  Artist, which open the phone's pages.
+  stays: it scans the music folders. Song and album menus have Go to Album and
+  Go to Artist, which open the phone's pages.
+- **Likes**: a song is liked in its menu and in Now Playing, as any song only
+  on the phone ([hand-over](#hand-over)). The **Playlists** view holds just
+  Liked Songs; Add to Playlist… and New Playlist… are left out until playlists
+  of only the phone's songs exist (#138).
 - **Empty library**: "Looking for Music" while the scan runs
   (`LocalMusic.scanning`, signal "scanned"), then "No Music Yet" with a button to
   the Music Folders; a folder added there shows "Looking for Music" again.
@@ -225,7 +227,12 @@ the Music Folders.
   Server…* opens the setup page on top of the library (back changes nothing).
   After the sign-in `Window.show_library` closes the library of the use without
   a server and opens the account's; `local_online` merges the server's music as
-  for any account. What plays goes on: a local song keeps its id.
+  for any account. What plays goes on: a local song keeps its id. The likes
+  and plays kept so far (`offline/without-server/local-only.json`) move into
+  the account's `local-only.json` (`LocalState.adopt`, at every start of an
+  account's library while that file is there) and go to the server like any
+  other. The old file is removed only once the new one is written; doing it
+  again adds nothing twice.
 
 Tests: `tests/test_without_server.py`. It counts the requests of the HTTP
 clients made during the test (windows of earlier test files in the same process
@@ -318,7 +325,7 @@ decision in #116[^nauta-131]).
 What of #116 is not here:
 
 - A playlist of only songs on the phone, made on the server once one of
-  its songs is there: #138.
+  its songs is there, and playlists without a server: #138.
 - The place of local-only artists beside names with "The" and sort names:
   #146.
 - On the phone: scan time and memory for the owner's `~/Music`, a folder on
@@ -340,6 +347,7 @@ track, search, Liked Songs and playlists noting their files) and
 merge without files or when the lists fail, no page waiting for them, the
 minute after a failure, `forget()`, Offline Mode and Sign Out);
 `tests/test_local_state.py`: likes and plays on disk, a broken file,
+the likes and plays of the use without a server taken over,
 playlist entries in their place, removal with Undo, a new order, the
 hand-over (entries that stay keep their place, a song the server did not
 take) and where its songs are inserted, `Online` searching the

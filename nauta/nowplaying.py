@@ -6,6 +6,7 @@ from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
 from nauta import actions, favourites, sleep, text, widgets
 from nauta import player as player_module
+from nauta.local_library import is_local
 from nauta.player_bar import TOUCH, show_where
 from nauta.player_bar import button as _button
 from nauta.player_bar import set_play_icon as _set_play_icon
@@ -218,9 +219,10 @@ class NowPlayingPage(Adw.NavigationPage):
         if song is not None:
             # A song only on this phone is liked on the phone until the
             # server has it (docs/local-music.md#hand-over); without a
-            # server there are no likes.
+            # server only such a song can be liked.
             self.like.set_sensitive(True)
-            self.like.set_visible(not self.window.connection.serverless)
+            self.like.set_visible(is_local(song.get("id"))
+                                  or not self.window.connection.serverless)
         if liked:
             self.like.add_css_class("accent")
         else:

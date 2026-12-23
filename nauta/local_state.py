@@ -73,6 +73,7 @@ class LocalState:
         self._changed(save=False)
 
     def save(self):
+        """Whether the file was written."""
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             temporary = self.path.with_suffix(".tmp")
@@ -82,6 +83,26 @@ class LocalState:
             os.replace(temporary, self.path)
         except OSError as e:
             log.warning("local state: %s", e)
+            return False
+        return True
+
+    def adopt(self, path):
+        """Take over the likes and plays kept in the file `path` by the use
+        without a server (it has no playlists), and remove the file once
+        they are saved here. Doing it twice adds nothing twice."""
+        other = LocalState(path)
+        if not (other.likes or other.plays):
+            return
+        self.likes.update((i, s) for i, s in other.likes.items()
+                          if i not in self.likes)
+        known = {(p["song"]["id"], p["time"]) for p in self.plays}
+        self.plays = sorted(
+            self.plays + [p for p in other.plays
+                          if (p["song"]["id"], p["time"]) not in known],
+            key=lambda p: p["time"])
+        self._changed(save=False)
+        if self.save():
+            other.path.unlink(missing_ok=True)
 
     def _changed(self, save=True):
         self.entries = {p: e for p, e in self.entries.items() if e}

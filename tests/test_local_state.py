@@ -36,6 +36,39 @@ def test_a_broken_file_is_an_empty_state(tmp_path):
     assert state(tmp_path).pending == frozenset()
 
 
+def test_the_state_of_the_use_without_a_server_is_taken_over_once(tmp_path):
+    old = LocalState(tmp_path / "without-server" / "local-only.json")
+    old.set_liked(L1, True)
+    old.set_liked(L2, True)
+    old.play(L1, at=5)
+    old.play(L2, at=9)
+    kept = old.path.read_text()
+    s = state(tmp_path)
+    s.set_liked(L2, True)
+    s.play(L1, at=7)
+    s.adopt(old.path)
+    assert not old.path.exists()
+    for found in (s, state(tmp_path)):      # also on disk
+        assert set(found.likes) == found.pending == {"local:1", "local:2"}
+        assert [(p["song"]["id"], p["time"]) for p in found.plays] == \
+            [("local:1", 5), ("local:1", 7), ("local:2", 9)]
+    # The app ended before the old file was removed: nothing counts twice.
+    old.path.write_text(kept)
+    s.adopt(old.path)
+    assert len(s.plays) == 3 and len(s.likes) == 2
+    s.adopt(old.path)       # gone: nothing to do
+    assert len(s.plays) == 3
+
+
+def test_the_old_state_stays_when_it_could_not_be_taken_over(tmp_path):
+    old = LocalState(tmp_path / "without-server" / "local-only.json")
+    old.set_liked(L1, True)
+    (tmp_path / "file").write_text("")
+    s = LocalState(tmp_path / "file" / "local-only.json")   # can't be written
+    s.adopt(old.path)
+    assert s.liked("local:1") and LocalState(old.path).liked("local:1")
+
+
 def test_local_entries_follow_the_server_song_before_them(tmp_path):
     s = state(tmp_path)
     added = s.add("pl", [L1, S2, L2], tail="s1")
