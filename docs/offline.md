@@ -250,6 +250,11 @@ no song is fetched twice.
 The engine is `phosh_toolkit`'s `Downloader`
 ([downloads](../../phosh-toolkit/docs/downloads.md)): two songs at a
 time, saved queue, resume with `Range`, retry with backoff, room check.
+Songs are queued with one `add_many()`, which writes the queue file once
+(`add()` writes all of it for every song: a playlist of 2000 songs held
+the window for half a minute, #175). It queues nothing when one target is
+refused, so `offline_jobs` then leaves out that song (a symbolic link in
+the user's folder that leads out of it) and queues the others.
 It never sees an address or credentials: `offline_fetch.Source.open`
 makes the request through the account's connection and passes the engine's
 `cancellable` on to `Client.open()`, so stop, pause, cancel and network off

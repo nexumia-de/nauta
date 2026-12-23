@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 
 from gi.repository import GLib
+from phosh_toolkit import download_storage
 from phosh_toolkit.download_fetch import EXISTS
 from phosh_toolkit.download_queue import FAILED, Job
 
@@ -23,6 +24,7 @@ log = logging.getLogger("nauta.offline")
 class Jobs:
     def _enqueue(self, song_ids):
         names = self.store.names() if self.store.folder else None
+        jobs = []
         for song_id in song_ids:
             entry = self.store.songs.get(song_id)
             if entry is None:
@@ -50,11 +52,26 @@ class Jobs:
                 # The server replaced the file while the old one waited,
                 # or the quality changed.
                 self.downloader.cancel(song_id)
-            try:
-                self.downloader.add(job)
-            except ValueError as e:
-                log.warning("download %s: %s", song_id, e)
+            jobs.append(job)
+        self._add(jobs)
         self._unlink_stale()
+
+    def _add(self, jobs):
+        """Queue `jobs` with one write of the queue file. The engine
+        queues none of them when it refuses one target (a symbolic link
+        that leads out of the user's folder): then the others go alone."""
+        try:
+            self.downloader.add_many(jobs)
+        except ValueError:
+            self.downloader.add_many([job for job in jobs if self._accepted(job)])
+
+    def _accepted(self, job):
+        try:
+            download_storage.resolve(self.downloader.root, job.target)
+        except ValueError as e:
+            log.warning("download %s: %s", job.id, e)
+            return False
+        return True
 
     def renamed_for_exists(self, song_id):
         """A file appeared at the name of a song that went to the user's

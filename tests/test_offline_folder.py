@@ -221,6 +221,23 @@ def test_an_album_goes_to_the_folder_under_readable_names(manager, conn, card, d
         "Harbour Lights/Low Tide/01 Morning Swell.flac"
 
 
+def test_a_refused_target_does_not_keep_the_other_songs(
+        manager, conn, card, tmp_path, caplog):
+    # The user's own link: the engine writes nothing outside the folder.
+    (tmp_path / "elsewhere").mkdir()
+    (card / "Linked").symlink_to(tmp_path / "elsewhere")
+    fresh = fetch(conn)
+    refused = fresh.songs[2]["id"]
+    fresh.songs[2] = {**fresh.songs[2], "artist": "Linked", "albumArtist": "Linked",
+                      "displayAlbumArtist": "Linked"}
+    manager.download(ALBUM, ALBUM_ID, fresh)
+    others = [song["id"] for song in fresh.songs if song["id"] != refused]
+    assert f"download {refused}: " in caplog.text
+    run_until(lambda: all(manager.downloaded(i) for i in others), 30)
+    assert manager.downloader.get(refused) is None
+    assert not list((tmp_path / "elsewhere").iterdir())
+
+
 def test_counting_the_folder_does_not_block_a_song_that_finishes(
         conn, card, monkeypatch):
     # Folder._used asks the engine for its jobs while a worker measures
