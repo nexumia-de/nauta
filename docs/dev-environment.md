@@ -36,15 +36,32 @@ answered on 2026-11-04, so the Flatpak can be built locally.
 
 # Host packages (Ubuntu 24.04)
 
-After `bash ../phosh-toolkit/setup.sh`:
-
-```sh
-sudo apt-get install gir1.2-soup-3.0 gir1.2-secret-1 gir1.2-gstreamer-1.0 \
-  gstreamer1.0-plugins-good python3-pytest xvfb
-```
+`scripts/check.sh` installs what the app and its tests need (the list
+`packages` in it). `bash ../phosh-toolkit/setup.sh` adds the screenshot
+and build tools.
 
 The cloud image's default `python3` (3.13) has no `gi`; use
 `/usr/bin/python3.12`.
+
+# Check
+
+```sh
+scripts/check.sh
+```
+
+The `test` job's command, to run before every push: installs missing
+packages, fetches phosh-toolkit at the commit the manifest pins into
+`.phosh-toolkit/`, validates the metadata and runs all tests, the sync
+service's (`server/tests`) included, in a D-Bus session of their own.
+Arguments go to pytest (`scripts/check.sh tests/test_ui.py -k header`).
+The whole run took six minutes in a cloud session (2026-12-23). Runs
+with different test files can go side by side, but with toolkit v0.18.0
+start each only when the one before is past the package installation:
+its `apt-install.sh` always calls apt, and a second run stops at apt's
+lock; later versions skip what is installed. Do not run it inside a real
+desktop or Phosh session yet: its D-Bus session may unmount the real
+document portal (nexumia-de/phosh-toolkit#178). Shared description:
+[check command](../../phosh-toolkit/docs/check-command.md).
 
 # Run, test, screenshot
 
@@ -52,15 +69,16 @@ The cloud image's default `python3` (3.13) has no `gi`; use
 export PYTHONPATH=$PWD/../phosh-toolkit/lib                     # shared package
 NAUTA_DEMO=$PWD/tests/data/demo /usr/bin/python3.12 -m nauta     # demo library
 /usr/bin/python3.12 -m nauta                                      # real server
-dbus-run-session -- xvfb-run -a /usr/bin/python3.12 -m pytest    # all tests, as in CI
+dbus-run-session -- xvfb-run -a /usr/bin/python3.12 -m pytest    # tests against the sibling toolkit
 ../phosh-toolkit/scripts/screenshot.sh -i de.nexumia.Nauta -e NAUTA_DEMO=$PWD/tests/data/demo -e PYTHONPATH=$PYTHONPATH -o shot.png -- /usr/bin/python3.12 -m nauta
 ```
 
-The tests find the shared package in the sibling checkout
-`../phosh-toolkit` by themselves; CI checks out phosh-toolkit at the
-commit the manifest pins (`tests.yml`). A test that runs longer than
-120 s prints the stack of every thread (`faulthandler_timeout` in
-`pyproject.toml`), also when it hangs outside `run_until`.
+A plain pytest run takes the shared package from the sibling checkout
+`../phosh-toolkit`, to try a toolkit change before it is released; only
+[`scripts/check.sh`](#check) uses the pinned commit. A test that runs
+longer than 120 s prints the stack of every thread
+(`faulthandler_timeout` in `pyproject.toml`), also when it hangs outside
+`run_until`.
 
 `NAUTA_DEBUG=1` logs the route, proxy requests and playback.
 `NAUTA_KEYRING=memory` keeps secrets in memory (tests, screenshots).
