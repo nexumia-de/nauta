@@ -1,5 +1,7 @@
 """Cover art, album cards and song rows; spinner, loading and error pages
 come from phosh_toolkit."""
+import weakref
+
 from gi.repository import Adw, GLib, GObject, Gtk, Pango
 from phosh_toolkit.widgets import (Ratio, error_page, loading_page,  # noqa: F401
                                    spinner)
@@ -228,23 +230,25 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
 
 def _add_actions(row, box, song, actions):
     from nauta.swipe import SwipeBox
+    # Weakly: they are handlers of what is in the row (nauta.closing).
+    ref = weakref.ref(row)
     more = Gtk.Button(icon_name="view-more-symbolic", tooltip_text="More",
                       valign=Gtk.Align.CENTER)
     more.add_css_class("flat")
     more.update_property([Gtk.AccessibleProperty.LABEL],
                          [f"More for {song.get('title', '')}"])
-    more.connect("clicked", lambda b: actions.open(b, song, row.index))
+    more.connect("clicked", lambda b: actions.open(b, song, ref().index))
     box.append(more)
     row.more = more
     press = Gtk.GestureLongPress()
     press.connect("pressed", lambda g, x, y: (
-        g.set_state(Gtk.EventSequenceState.CLAIMED), actions.open(more, song, row.index)))
+        g.set_state(Gtk.EventSequenceState.CLAIMED), actions.open(more, song, ref().index)))
     row.add_controller(press)
     click = Gtk.GestureClick(button=3)
-    click.connect("pressed", lambda g, n, x, y: actions.open(more, song, row.index))
+    click.connect("pressed", lambda g, n, x, y: actions.open(more, song, ref().index))
     row.add_controller(click)
     icon, label, _ = actions.swipe
-    row.set_child(SwipeBox(box, icon, label, lambda: actions.swiped(song, row.index)))
+    row.set_child(SwipeBox(box, icon, label, lambda: actions.swiped(song, ref().index)))
 
 
 def song_list(songs, on_activate, covers=None, numbers=True, with_album=True,

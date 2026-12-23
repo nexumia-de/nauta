@@ -6,7 +6,7 @@ playlists (nauta.phone_playlists) are changed on the phone, without a
 request."""
 from gi.repository import Adw, Gtk
 
-from nauta import phone_playlist_edit, text, widgets
+from nauta import closing, phone_playlist_edit, text, widgets
 from nauta.local_library import is_local
 from nauta.local_state import END
 from nauta.offline_button import phone_mark
@@ -80,6 +80,8 @@ def choose_playlist(window, songs, chosen=lambda: None):
         add_songs(window, playlist, songs)
 
     def loaded(playlists, error):
+        if closing.closed(dialog):
+            return
         if error is not None and window.sender.queue_after(error):
             playlists, error = downloaded_playlists(window), None
         if error is not None:

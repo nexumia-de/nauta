@@ -35,6 +35,7 @@ in [log.md](log.md).
 
 * [Bundled dependencies](dependencies.md) - phosh-toolkit's shared package and the Noto Sans CJK font (the runtime has no CJK font); everything else comes from the GNOME runtime.
 * [Release channels](release-channels.md) - Stable from tags, nightly from main, releases and store screenshots from the demo library.
+* [Closed pages are freed](closed-pages.md) - Why a closed page stayed in memory, how `nauta/closing.py` lets go of pages and dialogs, and what a new page has to observe.
 * [Development environment](dev-environment.md) - Blocked hosts, host packages, how to run, test, screenshot and build.
 
 # Decision records
