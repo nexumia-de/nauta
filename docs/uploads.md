@@ -67,7 +67,8 @@ sources:
   Offline Mode nothing is asked or queued. A song that is twice in a
   playlist is queued once; all songs are queued with one write of the
   queue file (`Uploader.add_many()`), and leave it with one
-  (`cancel_many()`). A file of the same
+  (`cancel_many()`); so do Pause, Resume and Try Again (`pause_many()`,
+  `resume_many()`), which change only the songs of their album. A file of the same
   name and length on the server counts as sent, another file of that name
   is never replaced ("Another file with this name is on the server").
 - **Path**: `<Album Artist>/<Album>/<disc>-<track> <Title>.<ext>`, each

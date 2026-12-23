@@ -38,14 +38,13 @@ class Manage:
         before it grew: if it fails for space, it gets one more try
         (retry_measured_early)."""
         jobs = self.downloader.jobs()
+        waited = [job.id for job in jobs
+                  if job.state == FAILED and job.error == SPACE]
         self._measured_early &= {job.id for job in jobs}
-        for job in jobs:
-            if job.state == FAILED and job.error == SPACE:
-                # Its next run measures the room as it is now.
-                self._measured_early.discard(job.id)
-                self.downloader.resume(job.id)
-            elif job.state == RUNNING:
-                self._measured_early.add(job.id)
+        self._measured_early |= {job.id for job in jobs if job.state == RUNNING}
+        # Their next run measures the room as it is now.
+        self._measured_early -= set(waited)
+        self.downloader.resume_many(waited)
         self.emit("changed")
 
     def failed_for_space(self, song_id):
@@ -206,25 +205,23 @@ class Manage:
         return ""
 
     def pause_collection(self, kind, item_id):
-        for job in self._jobs_of(kind, item_id):
-            self.downloader.pause(job.id)
+        self.downloader.pause_many(self._jobs_of(kind, item_id))
         self.emit("changed")
 
     def resume_collection(self, kind, item_id):
-        """Run the paused, failed and waiting songs again; a resume()
-        of any of them also clears `blocked`. Only these: resume()
-        without an id would also run what other collections paused."""
-        for job in self._jobs_of(kind, item_id):
-            self.downloader.resume(job.id)
+        """Run the paused, failed and waiting songs again, which also
+        clears `blocked`. Only these: resume() without an id would also
+        run what other collections paused."""
+        self.downloader.resume_many(self._jobs_of(kind, item_id))
         self.emit("changed")
 
     def retry_unpaused(self):
         """Run the failed and waiting songs again at once and clear
         `blocked`, but leave the songs the user paused."""
-        for job in self.downloader.jobs():
-            if job.state != PAUSED:
-                self.downloader.resume(job.id)
+        self.downloader.resume_many(
+            job.id for job in self.downloader.jobs() if job.state != PAUSED)
 
     def _jobs_of(self, kind, item_id):
+        """The ids of the collection's songs that are in the queue."""
         mine = set(self.store.get(kind, item_id)["songs"])
-        return [job for job in self.downloader.jobs() if job.id in mine]
+        return [job.id for job in self.downloader.jobs() if job.id in mine]

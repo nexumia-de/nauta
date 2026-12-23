@@ -269,6 +269,8 @@ Songs leave the queue with one `cancel_many()` for the same reason
 (removing a playlist of 1000 queued songs held the window for about 11 s,
 #198); replaced songs leave before their new jobs are added, as the queue
 takes no id twice.
+Pause, resume and retry change them with one `pause_many()` or
+`resume_many()` (about 10 s for 1000 songs before, #216).
 In a converted quality the index is saved once as well, after the format
 and place of every song are set and before the jobs are queued
 (`Store.plan()` does not save; #199).

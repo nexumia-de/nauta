@@ -230,14 +230,12 @@ class Uploads(GObject.Object):
                        self.uploader.allowed, self.uploader.blocked)
 
     def retry(self, batch):
-        if self.uploader.blocked is not None:
-            self.uploader.resume()
-        for song_id in batch.ids:
-            self.uploader.resume(song_id)
+        """Run its paused and failed songs again, which also clears
+        `blocked`; what the user paused in other albums stays paused."""
+        self.uploader.resume_many(batch.ids)
 
     def pause(self, batch):
-        for song_id in batch.ids:
-            self.uploader.pause(song_id)
+        self.uploader.pause_many(batch.ids)
 
     def cancel(self, batch):
         """Take what is not on the server yet out of the queue, or a sent
@@ -254,9 +252,7 @@ class Uploads(GObject.Object):
         for song_id, path in sent.items():
             self.sent.add(song_id, path)
         self.uploader.add_many(jobs)
-        for job in jobs:
-            if job.state == PAUSED:
-                self.uploader.pause(job.id)
+        self.uploader.pause_many(job.id for job in jobs if job.state == PAUSED)
         self._changed()
 
     def found(self, ids):

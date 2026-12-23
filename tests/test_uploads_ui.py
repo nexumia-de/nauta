@@ -15,6 +15,7 @@ if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
 
 # The toolkit's own test server, from the same checkout as the package.
 sys.path.append(str(Path(phosh_toolkit.__file__).resolve().parents[2] / "tests/lib"))
+from phosh_toolkit.http import AUTH, HttpError  # noqa: E402
 from webdav_server import WebDavServer  # noqa: E402
 
 from nauta import offline, upload_scan, uploads  # noqa: E402
@@ -211,6 +212,34 @@ def test_many_songs_are_written_once(ready, monkeypatch):
     assert writes == [0]
     window.uploads.undo(cancelled)
     assert writes == [0, 2]
+    # So do Pause, Resume and the Undo of a cancelled paused album, which
+    # queues the songs and pauses them again.
+    writes.clear()
+    window.uploads.pause(batch)
+    window.uploads.retry(batch)
+    assert writes == [2, 2]
+    assert [b.state for b in window.uploads.batches()] == [uploads.WAITING]
+    window.uploads.pause(batch)
+    cancelled = window.uploads.cancel(batch)
+    writes.clear()
+    window.uploads.undo(cancelled)
+    assert writes == [2, 2]
+    assert [b.state for b in window.uploads.batches()] == [uploads.PAUSE]
+
+
+def test_trying_one_album_again_leaves_the_other_paused(ready):
+    window = ready
+    window.connection.account.download_on = "home"      # nothing runs
+    window.offline.update_network()
+    uploader = window.uploads.uploader
+    uploader.add_many([uploads.UploadJob(i, f"/nowhere/{i}", f"Band/{i}/1 Song.flac", 1)
+                       for i in ("one", "two")])
+    one, two = window.uploads.batches()
+    window.uploads.pause(two)
+    uploader._blocked = HttpError(AUTH, "refused")
+    window.uploads.retry(one)
+    assert uploader.blocked is None
+    assert [b.state for b in window.uploads.batches()] == [uploads.WAITING, uploads.PAUSE]
 
 
 def button(widget, tooltip):
