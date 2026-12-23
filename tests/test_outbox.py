@@ -407,6 +407,47 @@ def test_playlist_edits_made_offline_are_sent_in_order(conn, sender, demo):
     assert sender.problems == []
 
 
+def test_several_songs_are_removed_where_they_are_now(conn, sender, demo):
+    """The server removes by index: each selected song goes from its place
+    in the server's list, a song that is there twice only as often as it
+    was selected, and one that is gone takes no other with it."""
+    songs = [{"id": i} for i in "abcab"]
+    def removed(*places):
+        return "".join(s["id"] for s in apply({"op": "remove-songs", "songs": [
+            {"index": i, "song": song} for i, song in places]}, "", songs)[1])
+    assert removed((0, "a"), (2, "c")) == "bab"
+    assert removed((3, "a")) == "abcb"                  # the second one
+    assert removed((1, "a"), (3, "a")) == "bcb"         # the first has moved
+    assert removed((0, "x"), (9, "b")) == "acab"
+    assert "".join(s["id"] for s in apply({"op": "insert-songs", "songs": [
+        {"index": 0, "song": {"id": "x"}}, {"index": 2, "song": {"id": "y"}},
+        {"index": 99, "song": {"id": "z"}}]}, "", songs)[1]) == "xaybcabz"
+
+    # Kept while offline, while the server's list loses its first song.
+    before = playlist(demo)
+    start = [e["id"] for e in before["entry"]]
+    go_offline(conn)
+    places = [{"index": i, "song": start[i]} for i in (0, 1, 3)]
+    sender.edit_playlist({**before, "changed": None},
+                         {"op": "remove-songs", "songs": places}, lambda *a: None)
+    conn.api.update_playlist(PLAYLIST_ID, remove=[0])
+    go_online(conn)
+    run_until(lambda: not sender.outbox.entries, 10)
+    left = [start[2]] + start[4:]
+    assert demo._find_playlist(PLAYLIST_ID)["entries"] == left
+    # Removed and put back in one waiting entry.
+    go_offline(conn)
+    now = playlist(demo)
+    sender.edit_playlist(now, {"op": "remove-songs", "songs": [
+        {"index": i, "song": left[i]} for i in (0, 1)]}, lambda *a: None)
+    sender.edit_playlist(now, {"op": "insert-songs", "songs": [
+        {"index": i, "song": now["entry"][i]} for i in (0, 1)]}, lambda *a: None)
+    go_online(conn)
+    run_until(lambda: not sender.outbox.entries, 10)
+    assert demo._find_playlist(PLAYLIST_ID)["entries"] == left
+    assert sender.problems == []
+
+
 def test_an_undone_removal_keeps_what_changed_meanwhile(conn, sender, demo):
     before = playlist(demo)
     start = [e["id"] for e in before["entry"]]

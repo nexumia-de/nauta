@@ -4,8 +4,8 @@ Every one closes with the swipe back. Search is a view of the main page
 liked.py."""
 from gi.repository import Adw, Gtk, Pango
 
-from nauta import (actions, favourites, offline_button, playlist_edit, reorder,
-                   text, widgets)
+from nauta import (actions, favourites, offline_button, playlist_edit,
+                   playlist_remove, reorder, text, widgets)
 from nauta.local_library import is_local
 from nauta.local_merge import has_merged
 from nauta.local_state import ENTRY
@@ -191,7 +191,7 @@ class AlbumPage(LoadingPage):
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         window = self.window
         self.menu = actions.menu_button(lambda: actions.collection_menu(
-            window, songs, favourites.ALBUM, album))
+            window, songs, favourites.ALBUM, album, select=self.song_actions))
         self.like = actions.like_button(window, favourites.ALBUM, album)
         self.download = offline_button.album_button(window, album, songs)
         start = Gtk.Box(spacing=8)
@@ -337,14 +337,14 @@ class PlaylistPage(LoadingPage):
                       ("Delete Playlist" if phone else "Delete Playlist…", lambda: playlist_edit.delete_playlist(
                           window, playlist, self._deleted))]
         self.menu = actions.menu_button(lambda: actions.collection_menu(
-            window, songs, extras=extras))
+            window, songs, extras=extras, select=self.song_actions))
         self.download = offline_button.playlist_button(window, playlist, server)
         body.append(header(window, playlist.get("coverArt"),
                            playlist.get("name") or "", None, details, songs,
                            start=self.download, end=self.menu,
                            note=offline_button.space_note(
                                window, PLAYLIST, playlist["id"])))
-        self.reorder = None
+        self.reorder = self.song_actions = None
         if songs:
             song_extras = []
             if self.editable:
@@ -355,7 +355,9 @@ class PlaylistPage(LoadingPage):
                                ("Move to Bottom",
                                 lambda i: self._move(i, len(self.songs) - 1))]
                 self.reorder = reorder.Reorder(self._moved, self._drag_ended)
-            self.song_actions = actions.SongActions(window, song_extras)
+            self.song_actions = actions.SongActions(
+                window, song_extras,
+                remove=self._remove_songs if self.editable else None)
             self.list = widgets.song_list(
                 songs, lambda i: window.player.play(self.songs, i),
                 covers=window.covers,
@@ -376,31 +378,12 @@ class PlaylistPage(LoadingPage):
             self.window.nav.pop_to_page(self.window.main)
 
     def _remove(self, index):
-        song = self.songs[index]
-        if ENTRY in song:
-            self._remove_local(song)
-            return
-        # The server counts only its own songs.
-        index -= sum(ENTRY in s for s in self.songs[:index])
-        playlist_edit.remove_song(self.window, self.playlist, index, song)
+        self._remove_songs(self.songs, [index])
 
-    def _remove_local(self, song):
-        state, playlist_id = self.window.local_state, self.playlist["id"]
-        removed = state.remove(playlist_id, song[ENTRY])
-        if removed is None:     # handed over to the server meanwhile
-            self.window.playlists_changed()
-            return
-        n, entry = removed
-
-        def undo():
-            now = state.current({**self.playlist, "id": playlist_id})
-            if now["id"] != playlist_id:    # made on the server meanwhile
-                playlist_edit.add_songs(self.window, now, [entry["song"]])
-                return
-            state.insert(playlist_id, n, entry)
-            self.window.playlists_changed()
-        self.window.toast(f"Removed “{song.get('title')}”", undo=undo)
-        self.window.playlists_changed()
+    def _remove_songs(self, songs, indexes):
+        """Those at `indexes` of `songs`: the page's, or as they were when
+        the user began to select them."""
+        playlist_remove.remove(self.window, self.playlist, songs, indexes)
 
     def _move(self, index, to):
         """The menu's Move Up…: the row moves at once, then it is saved."""

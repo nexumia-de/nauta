@@ -80,9 +80,10 @@ class LikedPage(LoadingPage):
                            icon="starred-symbolic",
                            note=offline_button.space_note(window, LIKED, LIKED_ID)))
         if songs:
+            self.song_actions = actions.SongActions(window)
             self.list = widgets.song_list(
                 songs, lambda i: window.player.play(songs, i), covers=window.covers,
-                actions=actions.SongActions(window))
+                actions=self.song_actions)
             body.append(self.list)
         if found["album"]:
             body.append(widgets.section("Albums", widgets.album_box(

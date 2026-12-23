@@ -1,5 +1,6 @@
 """Dialogs that change playlists (docs/library.md): add songs to one (or
-to a new one), rename, delete, save a new order. Afterwards
+to a new one), rename, delete, save a new order; taking songs out is in
+playlist_remove.py. Afterwards
 window.playlists_changed() reloads the Playlists view. The phone's own
 playlists (nauta.phone_playlists) are changed on the phone, without a
 request."""
@@ -61,8 +62,9 @@ def add_songs(window, playlist, songs):
         send()
 
 
-def choose_playlist(window, songs):
-    """A dialog listing the user's playlists; tapping one adds the songs."""
+def choose_playlist(window, songs, chosen=lambda: None):
+    """A dialog listing the user's playlists; tapping one adds the songs.
+    chosen() once the user picked one or named a new one."""
     dialog = Adw.Dialog(title="Add to Playlist", content_width=420,
                         content_height=520)
     stack = Gtk.Stack()
@@ -74,6 +76,7 @@ def choose_playlist(window, songs):
 
     def add_to(playlist):
         dialog.close()
+        chosen()
         add_songs(window, playlist, songs)
 
     def loaded(playlists, error):
@@ -90,7 +93,8 @@ def choose_playlist(window, songs):
         box.add_css_class("boxed-list")
         new = widgets.button_row("New Playlist…", "list-add-symbolic")
         new.connect("activated", lambda r: (dialog.close(),
-                                            new_playlist(window, songs)))
+                                            new_playlist(window, songs,
+                                                         named=chosen)))
         box.append(new)
         state = window.local_state
         for playlist in playlists + (state.phone_playlists() if state else []):
@@ -184,14 +188,15 @@ def _name_dialog(window, heading, response_label, name, on_name):
     return dialog
 
 
-def new_playlist(window, songs=(), done=None):
+def new_playlist(window, songs=(), done=None, named=lambda: None):
     """Ask for a name and make a playlist with `songs`: on the phone when
     one of them is only there or there is no server, then on the server if
-    it has one of them (docs/local-music.md#phone-playlists);
-    done(playlist)."""
+    it has one of them (docs/local-music.md#phone-playlists); named() once
+    the user gave the name, done(playlist)."""
     songs = list(songs)
 
     def make(name):
+        named()
         if window.local_state is not None and (
                 window.connection.serverless
                 or any(is_local(s["id"]) for s in songs)):
@@ -279,35 +284,3 @@ def save_order(window, playlist, songs, done=None):
             done()
     window.sender.edit_playlist(
         playlist, {"op": "order", "songs": [s["id"] for s in songs]}, answer)
-
-
-def remove_song(window, playlist, index, song, done=None):
-    """Take the song at `index` out of a playlist; the toast's Undo puts
-    it back there."""
-    def answer(error, queued):
-        if error is not None:
-            window.toast(f"Can't remove the song: {error}")
-            return
-        window.toast(f"Removed “{song.get('title')}”" + (f". {LATER}" if queued is True else ""),
-                     undo=lambda: insert_song(window, playlist, index, song))
-        window.playlists_changed()
-        if done:
-            done()
-    window.sender.edit_playlist(
-        playlist, {"op": "remove", "index": index, "song": song["id"]}, answer)
-
-
-def insert_song(window, playlist, index, song):
-    """Put a removed song back at `index`. Sent as the server's list with
-    the song in it, so it needs no conflict check (no `changed`): edits
-    made meanwhile stay."""
-    def answer(error, queued):
-        if error is not None:
-            window.toast(f"Can't put the song back: {error}")
-            return
-        if queued is True:
-            window.toast(f"Put back. {LATER}")
-        window.playlists_changed()
-    window.sender.edit_playlist(
-        {**playlist, "changed": None},
-        {"op": "insert", "index": index, "song": song}, answer)

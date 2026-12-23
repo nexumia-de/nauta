@@ -11,7 +11,8 @@ from phosh_toolkit.router import OFFLINE
 from phosh_toolkit.route import LOCAL, REMOTE
 
 from nauta.api import SubsonicError
-from nauta.outbox import BATCH, CREATE, PLAY, PLAYLIST, STAR, apply, newer, removal
+from nauta.outbox import (BATCH, CREATE, PLAY, PLAYLIST, STAR, apply, newer,
+                          removal, removals)
 
 log = logging.getLogger("nauta.outbox")
 
@@ -27,9 +28,17 @@ def send_op(api, playlist_id, op, songs=None):
         api.update_playlist(playlist_id, add=[s["id"] for s in op["songs"]])
     elif op["op"] == "remove":
         api.update_playlist(playlist_id, remove=[op["index"]])
-    elif op["op"] == "insert":
+    elif op["op"] == "remove-songs":
+        # Checked against the server's list also when sent at once: the
+        # songs were marked one by one, meanwhile it may have changed.
+        if songs is None:
+            songs = api.playlist(playlist_id).get("entry") or []
+        places = removals(songs, op)["songs"]
+        if places:
+            api.update_playlist(playlist_id, remove=[p["index"] for p in places])
+    elif op["op"] in ("insert", "insert-songs"):
         # updatePlaylist only adds at the end: save the whole list with
-        # the song back in its place, read from the server just before.
+        # the songs back in their place, read from the server just before.
         if songs is None:
             songs = api.playlist(playlist_id).get("entry") or []
         api.set_playlist_songs(
@@ -53,7 +62,7 @@ def send_playlist(api, entry, progress):
     # indexes of kept removals.
     songs = None
     for op in entry["ops"][len(progress):]:
-        if op["op"] in ("remove", "insert"):
+        if op["op"] in ("remove", "insert", "remove-songs", "insert-songs"):
             if songs is None:
                 songs = (server or api.playlist(entry["playlist"])).get("entry") or []
             if op["op"] == "remove":
@@ -144,8 +153,8 @@ class Sender(GObject.Object):
         self.outbox.plays(plays)
         self.flush()
 
-    def star(self, kind, item_id, liked):
-        self.outbox.star(kind, item_id, liked)
+    def stars(self, kind, item_ids, liked):
+        self.outbox.stars(kind, item_ids, liked)
         self.flush()
 
     def keeps_star(self, kind, item_id):
@@ -155,19 +164,19 @@ class Sender(GObject.Object):
         return self.offline or self.outbox.holds_star(kind, item_id) \
             or (STAR, kind, item_id) in self._direct
 
-    def send_star(self, kind, item_id, liked, answer):
-        """A like or unlike sent now; later ones of the item wait for
-        answer(result, error)."""
+    def send_stars(self, kind, item_ids, liked, answer):
+        """Likes or unlikes sent now in one request; later ones of the
+        items wait for answer(result, error)."""
         api = self.connection.api
         self._send_direct(
-            (STAR, kind, item_id),
-            lambda: api.star(**{kind + "_ids": [item_id]}, starred=liked), answer)
+            {(STAR, kind, item_id) for item_id in item_ids},
+            lambda: api.star(**{kind + "_ids": list(item_ids)}, starred=liked), answer)
 
-    def _send_direct(self, key, work, answer):
-        self._direct.add(key)
+    def _send_direct(self, keys, work, answer):
+        self._direct |= keys
 
         def finished(result, error):
-            self._direct.discard(key)
+            self._direct -= keys
             answer(result, error)
             self.flush()
         self.connection.call(work, finished)
@@ -200,7 +209,7 @@ class Sender(GObject.Object):
             else:
                 done(error, False)
         api = self.connection.api
-        self._send_direct(key, lambda: send_op(api, playlist["id"], op), answer)
+        self._send_direct({key}, lambda: send_op(api, playlist["id"], op), answer)
 
     def create_playlist(self, name, songs, done):
         """Make a playlist: done(playlist, error, queued); `playlist` is
