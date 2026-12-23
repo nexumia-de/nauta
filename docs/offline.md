@@ -113,7 +113,16 @@ to downloads and Smart Downloads alike[^nauta-117].
   file. The engine gets the path below its own root (`Store.job_target`).
 - **Engine**: `Downloader(folder, …, state_dir=app dir, external=True,
   used=…)`. The space limit counts the app's directory plus Nauta's own
-  files and unfinished parts in the folder, never the user's other files;
+  files and unfinished parts in the folder, never the user's other files.
+  A song's file counts from the moment its job has left the queue
+  (#218), before the index says `done`. While the job runs the engine
+  (toolkit v0.24.0) reserves the whole file, also when it has its name
+  already: counted here too, a song that fits would be refused. After
+  toolkit #252 the engine stops reserving at that moment and
+  `Folder._published()` must count it; the test at the exact limit in
+  `tests/test_offline_folder.py` then fails. `_published()` tells a song
+  from a file of the user's at its name by this engine having begun it,
+  or by the `published` flag of a job from an earlier run;
   the 500 MB reserve is the folder's disk (`offline_folder.py`).
 - **Removing** (a collection, Remove All, Smart Downloads making room,
   a replaced song) deletes only files in the index that the app has
@@ -497,7 +506,8 @@ then switches it on (shot `offline`).
 - `tests/test_offline_folder.py`: names, collisions, the index of an
   older version, an album and Smart Downloads in a folder, removal that
   keeps the user's files, a missing folder and its return, a download that
-  waits for the folder, changing the folder, Move Downloads both ways,
+  waits for the folder, the space count around the moment a song gets its
+  name, changing the folder, Move Downloads both ways,
   stopped between and inside songs, started again at once, with a folder that goes away and a
   directory that cannot be synced (fakes, no real card); `tests/test_offline_settings_ui.py`: the row, the toast, the
   banner.

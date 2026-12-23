@@ -8,8 +8,10 @@ from pathlib import Path
 
 from gi.repository import GLib
 from phosh_toolkit import download_fetch, download_storage
+from phosh_toolkit.download_queue import RUNNING
 from phosh_toolkit.downloads import FOLDER, Downloader
 
+from nauta.offline_entries import entry_target, external_bytes
 from nauta.offline_places import where
 
 log = logging.getLogger("nauta.offline")
@@ -18,34 +20,78 @@ log = logging.getLogger("nauta.offline")
 CHECK_EVERY = 10
 
 
+def file_size(path):
+    """The size of a file, None if it is not there."""
+    try:
+        return path.lstat().st_size
+    except OSError:
+        return None
+
+
 class Folder:
     def _make_downloader(self, workers):
         """The engine for the folder the index says; its queue is kept
         in the app's directory in either case."""
         folder = self.store.folder
-        return Downloader(
-            Path(folder) if folder else self.root, self._source.open,
+        # The songs this engine began, id -> target; see _published().
+        self._begun = begun = {}
+
+        def notify(job):
+            if job is not None and job.state == RUNNING:
+                begun[job.id] = job.target
             # Default priority for every hand-off to the main loop: an idle
             # source never runs while slow frames keep the window
             # redrawing (phosh-toolkit docs/downloads.md, #98).
-            notify=lambda job: GLib.idle_add(
-                self._on_job, job, priority=GLib.PRIORITY_DEFAULT),
-            workers=workers, state_dir=self.root, external=bool(folder),
-            used=self._used if folder else None)
+            GLib.idle_add(self._on_job, job, priority=GLib.PRIORITY_DEFAULT)
+        return Downloader(
+            Path(folder) if folder else self.root, self._source.open,
+            notify=notify, workers=workers, state_dir=self.root,
+            external=bool(folder), used=self._used if folder else None)
 
     def _used(self):
         """What the downloads take, counted by the engine against the
         space limit: the app's own directory (index, covers, lyrics,
         songs kept there) and the songs and unfinished files in the
-        user's folder, but never the user's other files."""
-        parts = 0
+        user's folder, but never the user's other files. A song counts
+        once: as its part, as the published file when its job has ended
+        (until then the engine reserves its room), then through the
+        index. Runs in the engine's workers."""
+        # The index first, each entry as it is now: a song that finishes
+        # during the count is still the unfinished one here.
+        entries = {i: dict(e) for i, e in list(self.store.songs.items())}
+        total = download_storage.used(self.root)
+        parts, begun = set(), {}
         for job in self.downloader.jobs():
-            try:
-                parts += download_fetch.part_path(
-                    self.downloader.root / job.target).lstat().st_size
-            except OSError:
-                pass
-        return download_storage.used(self.root) + self.store.external_bytes() + parts
+            size = file_size(download_fetch.part_path(
+                self.downloader.root / job.target))
+            if size is not None:
+                parts.add(job.id)
+                total += size
+            if job.published:       # by an earlier run of the app
+                begun[job.id] = job.target
+        # After jobs(): whatever got its name since then is in here.
+        begun.update(self._begun)
+        for song_id, entry in entries.items():
+            total += external_bytes(entry)
+            if not entry["done"] and song_id not in parts \
+                    and begun.get(song_id) == entry.get("path") \
+                    and self._published(song_id, entry):
+                total += file_size(self.root / entry_target(song_id, entry)) or 0
+        return total
+
+    def _published(self, song_id, entry):
+        """Whether a file at the name of this unfinished song, which the
+        engine began and which has no part, is the engine's and needs
+        counting: its job has left the queue while _on_job() has not seen
+        it yet, or waits after an earlier run published it. A running job
+        still reserves the room of its whole file until it leaves the
+        queue (toolkit v0.24.0), so counting its file as well would
+        refuse a song that fits. Any other file there is the user's."""
+        if not entry.get("path") or entry.get("dir") != self.store.folder:
+            return False
+        # Asked now: the part may have become the file since jobs().
+        job = self.downloader.get(song_id)
+        return job is None or (job.published and job.state != RUNNING)
 
     def apply_folder(self):
         """The account's download folder is in force from now on, for
