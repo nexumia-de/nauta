@@ -252,6 +252,11 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         if not self._closed:
             self.updates.sync(kinds)
 
+    def outdate(self, kind, item_id):
+        """The server took an edit of the user's own of this collection."""
+        self.store.outdate(kind, item_id)
+        self.updates.outdate(kind, item_id)
+
     def _synced(self):
         self._resume_queue()
         self.retry_unpaused()

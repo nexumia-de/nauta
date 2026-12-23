@@ -144,9 +144,13 @@ its own temporary folder, like its downloads.
   it, so it is forgotten until the playlist is read again (#205):
   `PlaylistPage.edit_saved` for the open pages (also a version held back by
   a drag), `Store.outdate` for a downloaded playlist, also across a
-  restart. An edit made offline before that read has no base and is sent
-  without a conflict check. If another device changed the playlist in that
-  gap, both edits stay instead of the server's version winning.
+  restart; a sync's answer that may be from before the edit is not taken
+  (`Updates.outdate`). An edit made offline before that read has no base
+  and is sent without a conflict check. If another device changed the
+  playlist in that gap, both edits stay instead of the server's version
+  winning (of two renames the later sent). A page that could not read the
+  playlist after the edit does so when the server is there again
+  (`PlaylistPage.reconnected`), so the gap ends there.
 - A playlist page reads no version while an edit of its playlist is on its
   way, direct or from the outbox (`Sender.when_settled`, #167): the answer
   could be from before or after the edit, so the page would lack a song
@@ -176,8 +180,9 @@ a new playlist, a restart. `tests/test_player.py`: a played song goes
 through the outbox. `tests/test_library_ui.py`: a playlist page edited
 offline. `tests/test_playlist_edits_ui.py`: an open page shows direct edits
 before the server answers, the server's version after a refusal, and an
-offline edit right after an own one that is sent, while one made elsewhere
-still wins.
+offline edit right after an own one that is sent (also with a sync's old
+answer, a Rename dialog or a download in between), while one made elsewhere
+still wins, also after the connection was lost and came back.
 
 # Not verified
 

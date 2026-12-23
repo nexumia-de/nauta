@@ -348,3 +348,80 @@ def test_the_downloaded_playlist_is_older_than_the_own_edit(
     run_until(lambda: settled(window), 10)
     assert demo._find_playlist(COMMUTE)["entries"] == start[2:]
     assert not refused_as_conflict(window)
+
+
+def test_a_change_elsewhere_wins_when_the_page_missed_the_read_after_an_edit(
+        window, demo, monkeypatch):  # noqa: F811
+    """The connection went before the page could read the playlist again: it
+    does so when the server is back, not only after the next edit."""
+    page = open_playlist(window, demo)
+    start, state = shown(page), window.connection.state
+    with monkeypatch.context() as patch:
+        patch.setattr(window, "read", lambda *args, **kwargs: None)  # no answer
+        page._remove(1)
+        run_until(lambda: has(demo, window, [start[0], *start[2:]]), 10)
+        window.connection._set_state(router.OFFLINE)
+    window.connection._set_state(state)
+    run_until(lambda: page.playlist["changed"] == changed(demo), 10)
+    window.connection._set_state(router.OFFLINE)
+    playlist = demo._find_playlist(COMMUTE)
+    playlist["name"] = "Tram"
+    demo._touch(playlist)
+    playlist_edit.rename_playlist(window, page.playlist).emit("response", "ok")
+    window.connection._set_state(state)
+    run_until(lambda: refused_as_conflict(window), 10)
+    assert playlist["name"] == "Tram"
+
+
+def test_what_the_page_gave_away_is_older_than_the_own_edit(
+        window, demo, saves):  # noqa: F811
+    """A Rename dialog opened, and a Download button built, while the edit
+    was on its way."""
+    page = open_playlist(window, demo)
+    start, extra, state = shown(page), other_song(demo, page), window.connection.state
+    playlist_edit.add_songs(window, page.playlist, [extra])
+    run_until(lambda: shown(page) == [*start, extra["id"]] and saves.calls, 5)
+    rename = playlist_edit.rename_playlist(window, page.playlist)
+    window.read = lambda *args, **kwargs: None      # the page's next read
+    saves.go()
+    run_until(lambda: has(demo, window, [*start, extra["id"]]), 10)
+    page.download.emit("clicked")
+    assert window.offline.store.get("playlist", COMMUTE)["changed"] == ""
+    window.connection._set_state(router.OFFLINE)
+    rename.entry.set_text("Tram")
+    rename.emit("response", "ok")
+    del window.read
+    window.connection._set_state(state)
+    run_until(lambda: settled(window), 10)
+    assert demo._find_playlist(COMMUTE)["name"] == "Tram"
+    assert not refused_as_conflict(window)
+
+
+def test_a_sync_from_before_the_own_edit_is_read_again(
+        window, demo, monkeypatch):  # noqa: F811
+    page = open_playlist(window, demo)
+    start = shown(page)
+    window.offline.download("playlist", COMMUTE, offline_sync.playlist(
+        demo._playlist(demo._find_playlist(COMMUTE), True)))
+    kept = lambda: window.offline.store.get("playlist", COMMUTE)  # noqa: E731
+    run_until(lambda: not window.offline.updates.running, 10)
+    answers, real = [], offline_sync.fetch
+
+    def late(api, record, complete):
+        """The server's version now, which arrives later."""
+        go, fresh = threading.Event(), real(api, record, False)
+        answers.append(go)
+        go.wait(15)
+        return fresh
+    monkeypatch.setattr(offline_sync, "fetch", late)
+    window.offline.sync(("playlist",))
+    run_until(lambda: len(answers) == 1, 5)
+    page._move(0, 1)        # a moved row starts no sync of its own
+    now = [start[1], start[0], *start[2:]]
+    run_until(lambda: has(demo, window, now), 10)
+    answers[0].set()
+    run_until(lambda: len(answers) == 2, 5)
+    assert kept()["changed"] == ""
+    answers[1].set()
+    run_until(lambda: kept()["changed"] == changed(demo), 5)
+    assert kept()["songs"] == now

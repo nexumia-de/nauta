@@ -415,7 +415,7 @@ class Window(Adw.ApplicationWindow):
         for page in self._playlist_pages(playlist_id):
             page.edit_saved(op)
         if self.offline is not None:
-            self.offline.store.outdate(PLAYLIST, playlist_id)
+            self.offline.outdate(PLAYLIST, playlist_id)
 
     def playlists_changed(self):
         """Playlists were edited here or the outbox sent or dropped edits:
@@ -510,7 +510,8 @@ class Window(Adw.ApplicationWindow):
 
     def _on_route(self, *_):
         """Finding new music needs the network: off while offline. The
-        phone's playlists that wait for the server are made there."""
+        phone's playlists that wait for the server are made there, and
+        pages that missed the server's version after an edit read it."""
         app = self.get_application()
         for name in ("find-music", "find-music-for"):
             action = app.lookup_action(name) if app is not None else None
@@ -519,6 +520,9 @@ class Window(Adw.ApplicationWindow):
         if self.connection.state not in (connection_module.CONNECTING,
                                          connection_module.OFFLINE):
             make_waiting(self)
+            for page in self.nav.get_navigation_stack():
+                if isinstance(page, PlaylistPage):
+                    page.reconnected()
 
     def _on_signed_out(self, *_):
         self.player.clear()

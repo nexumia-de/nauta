@@ -237,10 +237,12 @@ def _changed(playlist, name, songs):
             "duration": max(duration, 0)}
 
 
-def _outdated(playlist):
-    """`playlist` without its `changed`: that is from before an edit of the
-    user's own, which must not count as somebody else's (docs/outbox.md)."""
-    return {**playlist, "changed": None}
+def _outdate(playlist):
+    """Forget the `changed` of `playlist`: it is from before an edit of the
+    user's own, which must not count as somebody else's (docs/outbox.md).
+    In place: an open Rename dialog and the Download button have the same
+    dict."""
+    playlist["changed"] = None
 
 
 def _places(songs):
@@ -315,12 +317,21 @@ class PlaylistPage(LoadingPage):
         """The server took the edit: it is part of its version now, whose
         `changed` is not known until the page has read it."""
         if self.server_playlist is not None:
-            self.server_playlist = _outdated(_changed(self.server_playlist, *apply(
+            self.server_playlist = _changed(self.server_playlist, *apply(
                 op, self.server_playlist.get("name") or "",
-                self.server_playlist.get("entry") or [])))
-        self.playlist = _outdated(self.playlist)
-        if self._held is not None and self._held[0] is not None:
-            self._held = _outdated(self._held[0]), self._held[1]
+                self.server_playlist.get("entry") or []))
+        held = self._held[0] if self._held is not None else None
+        for playlist in (self.server_playlist, self.playlist, held):
+            if playlist is not None:
+                _outdate(playlist)
+
+    def reconnected(self):
+        """The server is there again: read the playlist when that was not
+        possible after an edit, or a change by another device would go
+        unnoticed as long as the page is open."""
+        if self.server_playlist is not None and self.window.sender is not None \
+                and not self.server_playlist.get("changed"):
+            self.reload()
 
     def _with_local(self, playlist):
         """Its songs with those only on this phone in their place
@@ -422,7 +433,7 @@ class PlaylistPage(LoadingPage):
         extras = []
         if self.editable:
             extras = [("Rename…", lambda: playlist_edit.rename_playlist(
-                          window, self.playlist)),
+                          window, playlist)),
                       # The phone's goes at once, with Undo.
                       ("Delete Playlist" if phone else "Delete Playlist…", lambda: playlist_edit.delete_playlist(
                           window, playlist, self._deleted))]
