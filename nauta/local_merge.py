@@ -50,11 +50,12 @@ class Overlay:
     """The local library (`songs`, `albums`, `artists` of
     nauta.local_library.build) laid over the server's albums and artists
     (all of them); `articles` are the words the server leaves out when it
-    sorts names (`ignoredArticles`). `aliases` {server song id: local song
-    id} is filled as songs of the server pass through."""
+    sorts names (`ignoredArticles`), `navidrome` whether it is one.
+    `aliases` {server song id: local song id} is filled as songs of the
+    server pass through."""
 
     def __init__(self, songs, albums, artists, server_albums, server_artists,
-                 articles="", aliases=None):
+                 articles="", navidrome=True, aliases=None):
         self.aliases = {} if aliases is None else aliases
         server_keys = {}
         for album in server_albums:
@@ -64,7 +65,7 @@ class Overlay:
         # Local artist id -> the server's artist of the same name.
         self.artist_ids = {i: names[norm(a.get("name"))]
                            for i, a in artists.items() if norm(a.get("name")) in names}
-        self._order = Order(server_artists, articles, self.artist_ids)
+        self._order = Order(server_artists, articles, self.artist_ids, navidrome)
         # The album orders local albums are sorted into; "newest" adds
         # them at the end. The server's play counts, likes and random
         # order have none.

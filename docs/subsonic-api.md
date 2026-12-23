@@ -27,6 +27,9 @@ sources:
   - id: nd-order
     resource: https://github.com/navidrome/navidrome/blob/d1e7ece3242811d7865311a789fd0d743f70a14f/persistence/artist_repository.go
     title: Navidrome persistence/artist_repository.go (GetIndex, getIndexKey), with album_repository.go and helpers.go (mapSortOrder) there, utils/str (SanitizeFieldForSortingNoArticle, RemoveArticle, Clear), server/subsonic/helpers.go (sortName), browsing.go and conf/configuration.go at the same commit; the letters from github.com/deluan/sanitize at fdfd8fdfaa55 (Accents)
+  - id: gonic-order
+    resource: https://github.com/sentriz/gonic/blob/471e6f07375e8cffa547d2a8ff26a2364cff2e03/server/ctrlsubsonic/handlers_by_tags.go
+    title: gonic server/ctrlsubsonic/handlers_by_tags.go (ServeGetArtists, ServeGetAlbumListTwo)
 ---
 
 # Source
@@ -201,6 +204,12 @@ tried against a real server.
   (`isCompilation`) first, then by the first album artist's name and the
   album's name. **`alphabeticalByName`**: by the album's name, then the
   artist's. Neither has groups.
+- **Other servers** may sort otherwise: gonic (read at `471e6f0`)[^gonic-order]
+  sends neither `sortName` nor `ignoredArticles`, sorts artists by the name
+  alone ("[" before A, other scripts after Z) and albums by the artist's
+  name, compilations among them though it sends `isCompilation`. The groups
+  and the place of compilations are used only where the answer's `type` is
+  `navidrome`.
 - `EnableNaturalSorting` (off by default; "2" before "10") and own
   `IndexGroups` change this order, and no answer says so.
 
@@ -212,3 +221,4 @@ tried against a real server.
 [^nd-download]: Navidrome server/subsonic/stream.go (Download) at c18b046
 [^nd-convert]: Navidrome core/stream/legacy_client.go (ResolveRequest) at 6f1a644
 [^nd-order]: Navidrome persistence/artist_repository.go (GetIndex) and the files named with it in the sources, at d1e7ece
+[^gonic-order]: gonic server/ctrlsubsonic/handlers_by_tags.go (ServeGetArtists, ServeGetAlbumListTwo) at 471e6f0

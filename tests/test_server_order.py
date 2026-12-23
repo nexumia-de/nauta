@@ -122,6 +122,30 @@ def test_local_albums_by_name_leave_out_articles_too():
     assert names(page) == ["Air", "The Bay", "Coast", "The Dusk", "Zebra"]
 
 
+def test_another_server_has_no_groups_and_mixes_its_compilations_in():
+    # gonic (471e6f0) sorts by the names alone: "[" before the letters,
+    # other scripts after them; it sends isCompilation, no sortName.
+    server = artists("[dunkelbunt]", "Ann", "Cy", "Zoo", "Кино")
+    local = library(("Bo", "Bay"), ("Dee", "Dusk"))
+    o = Overlay(*local, [], server, "", False)
+    assert names(o.artists(server)) == ["[dunkelbunt]", "Ann", "Bo", "Cy", "Dee",
+                                        "Zoo", "Кино"]
+    server = [album("Alpha", "Ann"), album("Hits", "Bob", isCompilation=True),
+              album("Air", "Cy"), album("Zoom", "Zoo")]
+    o = Overlay(*local, server, artists("Ann", "Bob", "Cy", "Zoo"), "", False)
+    paged = [a for offset in range(5) for a in o.albums(
+        server[offset:offset + 1], "alphabeticalByArtist", 1, offset)]
+    assert names(paged) == ["Alpha", "Bay", "Hits", "Air", "Dusk", "Zoom"]
+
+
+@pytest.mark.parametrize("kind, navidrome", [("navidrome", True), ("gonic", False)])
+def test_the_server_says_whether_it_is_navidrome(demo, kind, navidrome):
+    demo.library["server"]["type"] = kind
+    api = Subsonic()
+    api.base_url, api.user, api.password = demo.url, "robin", PASSWORD
+    assert local_online.catalogue(api)[2:] == ("The", navidrome)
+
+
 def test_page_by_page_the_albums_come_as_on_one_page():
     server = [album("Alpha", "Ann"), album("Bx", "The Band"), album("Cz", "Cy"),
               album("Zoom", "The Zoo")]

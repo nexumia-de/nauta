@@ -30,9 +30,10 @@ class Stopped(Exception):
 
 
 def catalogue(api, stopped=lambda: False):
-    """(albums, artists, articles): every album and artist of the server
-    and the articles it ignores when it sorts. Read until an empty answer:
-    a server may answer fewer than PAGE albums a call.
+    """(albums, artists, articles, navidrome): every album and artist of
+    the server, the articles it ignores when it sorts and whether it is
+    Navidrome. Read until an empty answer: a server may answer fewer than
+    PAGE albums a call.
     Raises Stopped between two calls once stopped() is true."""
     def go_on():
         if stopped():

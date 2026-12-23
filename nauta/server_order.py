@@ -40,9 +40,12 @@ def _index(key):
 class Order:
     """Sort keys for the server's items and the local ones alike.
     `artists` are all of the server's, `articles` its `ignoredArticles`,
-    `same` {local artist id: id of the server's artist of that name}."""
+    `same` {local artist id: id of the server's artist of that name}.
+    Without `navidrome` its groups and its place for compilations are left
+    out: other servers (gonic) sort by the names alone."""
 
-    def __init__(self, artists, articles="", same=None):
+    def __init__(self, artists, articles="", same=None, navidrome=True):
+        self._navidrome = navidrome
         self._articles = (articles or "").split()
         self._artists = {a["id"]: self._name(a) for a in artists}
         self._same = same or {}
@@ -59,13 +62,14 @@ class Order:
     def artist(self, artist):
         """getArtists."""
         key = self._name(artist)
-        return _index(key), key
+        return _index(key) if self._navidrome else 0, key
 
     def by_name(self, album):
         """getAlbumList2 alphabeticalByName."""
         return self._name(album), self._album_artist(album)
 
     def by_artist(self, album):
-        """getAlbumList2 alphabeticalByArtist: compilations last."""
-        return (bool(album.get("isCompilation")), self._album_artist(album),
-                self._name(album))
+        """getAlbumList2 alphabeticalByArtist: Navidrome has its
+        compilations last."""
+        return (self._navidrome and bool(album.get("isCompilation")),
+                self._album_artist(album), self._name(album))

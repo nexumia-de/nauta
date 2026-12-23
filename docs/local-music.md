@@ -132,7 +132,7 @@ request):
   lists are fetched again, so a page read after the 15 minutes still gets
   the local albums since the page before. A failure while merging leaves
   the server's answer as it is.
-- **Artists**: local-only artists sorted in the same way, those the server
+- **Artists**: local-only artists sorted in the same way, those Navidrome
   would list under # before A. An artist page of the
   server gets the local-only albums of the artist of the same name.
 - **Album page of the server**: its songs that are a file (the `Matcher`:
@@ -417,7 +417,7 @@ merge without files or when the lists fail, no page waiting for them, the
 minute after a failure, `forget()`, Offline Mode and Sign Out);
 `tests/test_server_order.py`: local-only artists and albums beside the
 server's sort names, articles, accents, # and [Unknown], sort tags,
-compilations, page by page, and through the demo server, which sorts like
+compilations, a server that is not Navidrome, page by page, and through the demo server, which sorts like
 Navidrome; the orders expected come from its source, no real server was
 asked;
 `tests/test_local_state.py`: likes and plays on disk, a broken file,

@@ -165,7 +165,7 @@ class Api:
         return [] if offset else [self.ALBUM]
 
     def artist_index(self):
-        return [], ""
+        return [], "", True
 
     def album(self, album_id):
         self.calls.append(album_id)

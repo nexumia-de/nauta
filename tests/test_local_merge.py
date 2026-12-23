@@ -163,7 +163,7 @@ class Api:
         return SERVER_ARTISTS
 
     def artist_index(self):
-        return self.artists(), "The"
+        return self.artists(), "The", True
 
     def album(self, album_id):
         return {"id": album_id, "song": COAST}
@@ -291,7 +291,7 @@ def test_a_server_answering_fewer_albums_a_call_is_read_to_the_end(monkeypatch):
     api = Api()
     real = api.albums
     api.albums = lambda kind, size, offset: real(kind, min(size, 2), offset)
-    albums, _artists, _articles = local_online.catalogue(api)
+    albums, *_rest = local_online.catalogue(api)
     assert names(albums) == ["Alpha", "Coast", "Echo"]
     assert [c[3] for c in api.calls if c[0] == "albums"] == [0, 2, 3]
 
