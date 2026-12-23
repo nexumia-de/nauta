@@ -287,3 +287,17 @@ def test_the_server_album_is_searched_once_for_waiting_songs():
     online.answer(api, "artists")
     assert calls == ["al-c"]     # Zulu is not on the server
     assert found == [{here: COAST[0]}]
+
+
+def test_a_phone_playlist_waits_with_the_songs_the_server_has(tmp_path):
+    s = state(tmp_path)
+    mix = s.create("Mix", [L1, L2])["id"]
+    s.add("server-list", [L2], None)
+    assert not s.on_server({"local:3": S3}) and s.waiting() == []
+    assert s.on_server({"local:2": {**S2, "path": "Ann/There.flac"}})
+    for found in (s, state(tmp_path)):
+        assert [e["song"]["id"] for e in found.entries[mix]] == ["local:1", "s2"]
+        assert "path" not in found.entries[mix][1]["song"]
+        # An entry of a server's playlist is inserted by the hand-over.
+        assert found.entries["server-list"][0]["song"] == L2
+        assert found.waiting() == [mix] and found.pending == {"local:1", "local:2"}

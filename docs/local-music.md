@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Local music
-description: Songs from folders on the phone in the library - the Music Folders setting, the scanner and its index, how albums are grouped, how a file is matched with a song the phone or the server has, how the phone's and the server's pages and the player use them, the demo folder, the use without a server account, likes, playlist entries, plays and playlists of songs only on the phone and their hand-over to the server, and what of issue 116 is still to do.
+description: Songs from folders on the phone in the library - the Music Folders setting, the scanner and its index, how albums are grouped, how a file is matched with a song the phone or the server has, how the phone's and the server's pages and the player use them, the demo folder, the use without a server account, likes, playlist entries, plays and playlists of songs only on the phone and their hand-over to the server (also for the account's own downloads), and what of issue 116 is still to do.
 tags: [local-music, library, scanner, gstreamer, flatpak, offline]
 resource: ../nauta/local_music.py
 generated: { by: claude-code/2.1.332, at: 2026-12-23T02:00:00Z }
@@ -90,7 +90,9 @@ fourth the likes, playlist entries and plays of local songs and their
 - **Not counted as local**: the songs Nauta downloaded into a folder
   ([download folder](offline.md#download-folder-117)): the window gives the
   scan the paths of the offline index (`Window._own_files`), so a download
-  folder inside a Music Folder does not show its songs twice.
+  folder inside a Music Folder does not show its songs twice. In the use
+  without a server they are ordinary local songs; what was done with them
+  there is [handed over by the index](#the-accounts-own-downloads).
 
 - **The row mark** of a song on the phone says "Downloaded" for a download
   and "On this phone" for a file in a music folder (same icon,
@@ -240,7 +242,8 @@ the Music Folders.
 Tests: `tests/test_without_server.py`. It counts the requests of the HTTP
 clients made during the test (windows of earlier test files in the same process
 may still ask their demo servers) and uses the demo server; no real device or
-server was used.
+server was used. The [account's own downloads](#the-accounts-own-downloads) are
+tested there from the download to the hand-over, online and offline.
 
 # Demo folder
 
@@ -315,9 +318,30 @@ decision in #116[^nauta-131]).
   waits on the phone again (`restore`), for the next overlay. What waits in
   the outbox follows [its rules](outbox.md): a refusal there drops it.
 
-- **What a file only on the phone can't do** (the server has nothing to
-  start from): Song Radio, Go to Album and Go to Artist are not in its
-  song menu (a menu item has no tooltip to say why); a collection menu has
+## The account's own downloads
+
+After Sign Out and Use Without a Server the songs an account downloaded into
+a music folder are local songs like any other. When the user signs in to that
+account again its scan leaves them out, so `Online.hand_over` never finds
+them (#160). The offline index knows them: `Store.own_files` maps each file
+the app wrote to the server's song, `Store.described` gives that song from the
+page data of its collection (without page data, what the index knows), and
+`local_handover.hand_over_downloads` hands over what waits for their ids. No
+request looks for them, so it works offline too: likes and plays go to the
+outbox, and a [phone's playlist](#phone-playlists) gets the server's songs
+(`on_server`) and is made at the next connection.
+
+It runs at each start of an account's library, once `Favourites.load` has
+answered or failed: the answer replaces the list of likes, and a like sent
+before it would be missing in it. A download that is played or liked under its
+local id after that (a queue that went on through the sign-in) is handed over
+at the next start.
+
+## What a file only on the phone can't do
+
+- **Left out**, because the server has nothing to start from: Song Radio,
+  Go to Album and Go to Artist are not in its song menu (a menu item has no
+  tooltip to say why); a collection menu has
   no Album Radio or Go to Artist; the heart of a local album and artist is
   insensitive with the tooltip "Only on this phone, can't be liked yet",
   Artist Radio too ("Only on this phone, no radio yet"); the album's
