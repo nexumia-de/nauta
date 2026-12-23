@@ -3,6 +3,8 @@ the other rows make room while the finger moves, the list scrolls near
 the top or bottom edge, and on_moved(index, to) runs once when the
 finger is lifted. Only the handle starts a drag, so the list still
 scrolls and the row's swipe and menu keep working."""
+import weakref
+
 from gi.repository import Graphene, Gtk
 
 # Distance from the scrolled area's top or bottom edge, in pixels, where
@@ -18,7 +20,7 @@ class Reorder:
     moved, by a drag or by move(); on_end(moved) after every drag."""
 
     def __init__(self, on_moved, on_end=None):
-        self.list = None
+        self._list = lambda: None
         self.on_moved = on_moved
         self.on_end = on_end
         self.row = None         # the row being dragged
@@ -27,6 +29,15 @@ class Reorder:
         self._scroller = None
         self._point = None      # the finger in the scroller's coordinates
         self._tick = 0
+
+    @property
+    def list(self):
+        return self._list()
+
+    @list.setter
+    def list(self, box):
+        # Weakly: the handlers of its rows hold this object.
+        self._list = weakref.ref(box)
 
     def handle(self, row):
         """The handle that drags `row`: a 44×44 px target."""
@@ -37,11 +48,12 @@ class Reorder:
         image.add_css_class("dimmed")
         image.update_property([Gtk.AccessibleProperty.LABEL], ["Drag to Move"])
         drag = Gtk.GestureDrag()
-        drag.connect("drag-begin", lambda g, x, y: self.begin(g, row))
+        ref = weakref.ref(row)      # which holds the handle
+        drag.connect("drag-begin", lambda g, x, y: self.begin(g, ref()))
         # Only the finger that started the drag moves the row; a second
         # finger on another handle does nothing.
         drag.connect("drag-update", lambda g, dx, dy: g is self._gesture
-                     and self._on_update(g, image, dx, dy))
+                     and self._on_update(g, g.get_widget(), dx, dy))
         drag.connect("drag-end", lambda g, dx, dy: g is self._gesture
                      and self.end())
         drag.connect("cancel", lambda g, sequence: g is self._gesture
@@ -111,9 +123,11 @@ class Reorder:
         on_end(moved)."""
         row, self.row = self.row, None
         self._gesture = None
-        if self._tick:
-            self.list.remove_tick_callback(self._tick)
-            self._tick = 0
+        box, tick, self._tick = self.list, self._tick, 0
+        if box is None:
+            return      # the page was closed during the drag
+        if tick:
+            box.remove_tick_callback(tick)
         if row is None:
             return
         row.remove_css_class("nauta-dragging")

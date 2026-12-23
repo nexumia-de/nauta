@@ -9,6 +9,7 @@ from phosh_toolkit.form_message import FormMessage
 from phosh_toolkit.http import AUTH
 
 from nauta import NAME, USER_AGENT, connection, settings
+from nauta.closing import weakly
 
 
 def connection_form(window, account):
@@ -116,8 +117,8 @@ class SetupPage(Adw.NavigationPage):
         self.set_child(view)
         self.busy = False
         for row in self.addresses:
-            row.connect("entry-activated", self._on_connect)
-            row.connect("changed", lambda *_: self._update())
+            row.connect("entry-activated", weakly(self._on_connect))
+            row.connect("changed", weakly(self._update))
         self._update()
         self.connect("map", lambda *_: GLib.idle_add(self._unfocus))
 
@@ -129,7 +130,12 @@ class SetupPage(Adw.NavigationPage):
             self.window.set_focus(None)
         return GLib.SOURCE_REMOVE
 
-    def _update(self):
+    @property
+    def waiting(self):
+        """For an answer that needs the fields (nauta.closing)."""
+        return self.busy
+
+    def _update(self, *_):
         self.button.set_sensitive(not self.busy and any(
             row.get_text().strip() for row in self.addresses))
 
@@ -194,6 +200,11 @@ class SignInPage(Adw.NavigationPage):
         view.add_bottom_bar(bar)
         self.set_child(view)
         self.connect("shown", lambda *_: self.user.grab_focus())
+
+    @property
+    def waiting(self):
+        """For the answer that saves the account (nauta.closing)."""
+        return not self.button.get_sensitive()
 
     @property
     def auth(self):

@@ -6,6 +6,7 @@ from gi.repository import Adw, Gtk, Pango
 
 from nauta import (actions, favourites, offline_button, playlist_edit,
                    playlist_remove, reorder, text, widgets)
+from nauta.closing import closed
 from nauta.local_library import is_local
 from nauta.local_merge import has_merged
 from nauta.local_state import ENTRY
@@ -62,6 +63,8 @@ class LoadingPage(Adw.NavigationPage):
         self.reload()
 
     def reload(self):
+        if closed(self):
+            return
         self._fetch_id = getattr(self, "_fetch_id", 0) + 1
         for child in list(self.stack):
             self.stack.remove(child)
@@ -81,6 +84,8 @@ class LoadingPage(Adw.NavigationPage):
         return answer
 
     def loaded(self, result, error):
+        if closed(self):
+            return
         # An answer to an earlier fetch may come after a reload.
         for name in ("content", "error"):
             old = self.stack.get_child_by_name(name)
@@ -226,6 +231,8 @@ class PlaylistPage(LoadingPage):
     def reload(self):
         """After an edit the songs stay on screen until the new version
         is there, which keeps the place they were scrolled to."""
+        if closed(self):
+            return
         content = self.stack.get_child_by_name("content")
         if content is None:
             super().reload()

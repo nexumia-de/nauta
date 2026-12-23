@@ -7,6 +7,7 @@ from phosh_toolkit import route
 from phosh_toolkit.connection_form import describe_error
 from phosh_toolkit.router import probe_addresses
 
+from nauta.closing import weakly
 from nauta.offline_button import follow
 
 
@@ -24,7 +25,7 @@ class DevicesPage(Adw.PreferencesPage):
                         "with see this one.")
         self.name = Adw.EntryRow(title="Device Name", text=self.link.device_name,
                                  show_apply_button=True)
-        self.name.connect("apply", self._on_name)
+        self.name.connect("apply", weakly(self._on_name))
         device.add(self.name)
         self.add(device)
 
@@ -50,12 +51,12 @@ class DevicesPage(Adw.PreferencesPage):
         self.save = Gtk.Button(label="Save and Connect")
         self.save.add_css_class("pill")
         self.save.add_css_class("suggested-action")
-        self.save.connect("clicked", self._on_save)
+        self.save.connect("clicked", weakly(self._on_save))
         box.append(self.save)
         self.forget = Gtk.Button(label="Remove Sync Service")
         self.forget.add_css_class("pill")
         self.forget.add_css_class("destructive-action")
-        self.forget.connect("clicked", self._on_forget)
+        self.forget.connect("clicked", weakly(self._on_forget))
         box.append(self.forget)
         actions.add(box)
         self.add(actions)

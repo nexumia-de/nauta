@@ -19,6 +19,7 @@ python.install_sources(
   'nauta/api.py',
   'nauta/artist.py',
   'nauta/background.py',
+  'nauta/closing.py',
   'nauta/connection.py',
   'nauta/demo.py',
   'nauta/demo_local.py',
