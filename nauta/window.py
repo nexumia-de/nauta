@@ -1,10 +1,10 @@
 import logging
 
 from gi.repository import Adw, GLib, Gtk
-from phosh_toolkit import proxy_login
+from phosh_toolkit import closing, proxy_login
 from phosh_toolkit.proxy import MediaProxy
 
-from nauta import NAME, closing
+from nauta import NAME
 from nauta import connection as connection_module
 from nauta import downloads as downloads_module
 from nauta import local_pages, upload_ui
@@ -132,7 +132,9 @@ class Window(Adw.ApplicationWindow):
         toolbar.add_bottom_bar(self.bar)
         self.toasts = Adw.ToastOverlay(child=toolbar)
         self.set_content(self.toasts)
-        self._dialogs = closing.follow(self, self.nav)
+        # Frees closed pages and dialogs (docs/closed-pages.md).
+        self.closer = closing.Closer("nauta")
+        self.closer.follow(self, self.nav)
         self._layout_focus = LayoutFocus(self.toasts)
 
         # Above it the four library views fit the header switcher
@@ -178,7 +180,7 @@ class Window(Adw.ApplicationWindow):
     def show_setup(self):
         self._close_library()
         self.link.reconnect()
-        closing.replace(self.nav, [SetupPage(self)])
+        self.closer.replace(self.nav, [SetupPage(self)])
 
     def show_add_server(self):
         """Used without a server: the setup page on top of the library
@@ -320,7 +322,7 @@ class Window(Adw.ApplicationWindow):
         self._start_sender()
         self.main = MainPage(self)
         self.main.set_wide(self._wide)
-        closing.replace(self.nav, [self.main])
+        self.closer.replace(self.nav, [self.main])
         # Looked up now: a sync may take songs out of the index before the
         # answer. Handed over after it (or without one, offline): it would
         # replace the likes handed over meanwhile.

@@ -1,33 +1,29 @@
 ---
 type: Concept
 title: Closed pages are freed
-description: Why a closed page stayed in memory for good, how nauta/closing.py lets go of pages and dialogs, and what new pages have to observe.
+description: How Nauta uses the toolkit's phosh_toolkit.closing to free closed pages and dialogs, which of its own parts need more than that, and what a new page has to observe.
 tags: [memory, navigation, gtk, pygobject]
-resource: ../nauta/closing.py
-generated: { by: claude-code/2.1.332, at: 2026-12-23T10:20:00Z }
+resource: ../nauta/window.py
+generated: { by: claude-code/2.1.332, at: 2026-12-23T16:30:00Z }
 sources:
   - id: nauta-180
     resource: https://github.com/nexumia-de/nauta/issues/180
     title: Nauta, closed pages are never freed
 ---
 
-# Why they stayed
+Why a closed page stays in memory, how `phosh_toolkit.closing` frees it
+and what every app has to observe (late answers, `waiting`,
+`weakly()`): the toolkit's
+[closed pages](../../phosh-toolkit/docs/closed-pages.md). It began here
+(#180) and moved there with #207. This page has what is special to Nauta.
 
-A button's handler that refers to its page (`self._on_like`, a lambda
-with `self`) keeps the page alive: page → its content → button → handler
-→ page. Python's cycle collector follows a widget's handlers only while
-nobody but Python holds the widget, and the button's parent holds it too.
-So every page, and every song row, stayed until the app quit.[^nauta-180]
+# In Nauta
 
-# How they go
-
-* **Pages and dialogs**: `closing.follow()` (in the window) watches the
-  navigation view's `popped` and the window's dialogs, `closing.replace()`
-  the pages that Sign Out and the sign-in replace. Once the page has no
-  parent any more (it is drawn while it slides out) it loses its content
-  and its attributes that are widgets in it; GTK then frees the content
-  with its handlers. Only Nauta's own classes and plain `Adw.Dialog` and
-  `Adw.AlertDialog`: the toolkit's pages may get late answers.
+* The window has the one `closing.Closer("nauta")` as `window.closer`.
+  Sign Out and the sign-in replace the pages through `closer.replace()`.
+* **Downloaded Music** is a subpage of the preferences, which the toolkit
+  frees only with the dialog; the page hands itself to
+  `closer.when_out()` when it is hidden.
 * **Widgets inside a page** whose own children call them (song rows, the
   swipe, drag handles, Next Up, the discography) connect those handlers
   with the toolkit's `widgets.weakly()` or a weak reference. Rows that a
@@ -38,34 +34,18 @@ So every page, and every song row, stayed until the app quit.[^nauta-180]
 
 # For a new page
 
-* A late answer (`window.read`, `tasks.run`, an idle callback) checks
-  `closing.closed(self)` before it touches the page: its widgets are gone.
-  `LoadingPage` does that for its subclasses.
-* An answer that must still read the page's fields (saving a form) makes
-  the property `waiting` true until it came; the page is kept that long.
-  A page of the toolkit on top of a waiting dialog (the proxy's login) is
-  popped, which ends the wait.
+* `LoadingPage` asks `closed()` for its subclasses before a late answer
+  touches the page; other pages ask themselves.
 * A popover menu goes through `actions.popup()`: GTK crashes when the
   widget a popover is attached to is freed first, by the menu's own action
   (Remove from Queue) or while the menu is open.
 * Add the page to `tests/test_closed_pages_ui.py`.
 
-# Findings
-
-* **No `run_dispose()`**: disposing the parts of a closed page from
-  outside crashed (a segmentation fault in PyGObject) or looped for ever
-  in `gtk_widget_unparent()`, GTK 4.14.5.
-* libadwaita 1.5.0 forgets `Adw.Dialog.close()` while the dialog still
-  opens.
-* The toolkit's folder rows and connection form are freed too, from
-  `v0.22.0` on
-  ([closed pages](../../phosh-toolkit/docs/shared-connection.md#closed-pages-weakly)).
-  Its forms are no widgets: a page keeps the one it shows
-  (`self.form = …`), or its rows do nothing.
+# Measured
 
 Memory of the process from the 5th to the 30th time a page was opened and
-closed, demo library, Ubuntu 24.04, one run each, all pages one after
-another in one process:
+closed,[^nauta-180] demo library, Ubuntu 24.04, one run each, all pages
+one after another in one process:
 
 | Page         | Before       | After        |
 | ------------ | ------------ | ------------ |
@@ -76,3 +56,5 @@ another in one process:
 | Artist       | 429 → 439 MB | 351 → 351 MB |
 
 Not measured on the phone, nor with the GTK of the GNOME runtime.
+
+[^nauta-180]: nexumia-de/nauta#180 and its pull request nexumia-de/nauta#188.

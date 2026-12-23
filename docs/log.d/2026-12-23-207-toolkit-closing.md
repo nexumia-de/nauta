@@ -1,0 +1,2 @@
+* **Update**: #207, `nauta/closing.py` is gone: the window's `closer` is the toolkit's `closing.Closer("nauta")` (in the pinned v0.22.0), `closed()` comes from `phosh_toolkit.closing`. [Closed pages](../closed-pages.md) keeps what is special to Nauta; the causes and the common rules are in the toolkit's page.
+* **Update**: `tests/test_closed_pages_ui.py` has its own widget walk and a new test: Downloaded Music, left while the preferences stay open, is freed. It fails when the page does not call `closer.when_out()`.

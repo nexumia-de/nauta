@@ -4,9 +4,10 @@ space removing it frees, and the ones still downloading, waiting or
 failing with their progress, pause, retry and reason. The songs on their
 way to the server (docs/uploads.md) stand above them."""
 from gi.repository import Adw, GLib, Gtk
+from phosh_toolkit.closing import closed
 
 from nauta import offline as offline_module
-from nauta import closing, offline_button, text
+from nauta import offline_button, text
 from nauta.offline_store import ALBUM, LIKED, PLAYLIST
 from nauta.transfer_row import group, icon_button, transfer_row
 from nauta.upload_list import show_progress, upload_group
@@ -62,13 +63,13 @@ class DownloadedPage(Adw.NavigationPage):
         view.set_content(self.stack)
         self.set_child(view)
         # Also when only this page is closed, not the dialog.
-        self.connect("hidden", closing.when_out)
+        self.connect("hidden", window.closer.when_out)
         offline_button.follow(self.manager, self, lambda page: page.queue_refresh())
         if self.uploads is not None:
             offline_button.follow(self.uploads, self,
                                   lambda page: page.queue_refresh())
             offline_button.follow(
-                self.uploads, self, lambda page: closing.closed(page) or show_progress(
+                self.uploads, self, lambda page: closed(page) or show_progress(
                     page.uploads, page.upload_bars), "progress")
         self.refresh()
 
@@ -80,7 +81,7 @@ class DownloadedPage(Adw.NavigationPage):
 
     def _refresh_later(self):
         self._pending = False
-        if not closing.closed(self):
+        if not closed(self):
             self.refresh()
         return GLib.SOURCE_REMOVE
 
