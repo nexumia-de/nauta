@@ -53,3 +53,11 @@ def test_screenshot_actions_exist():
 def test_stable_build_from_source_tree():
     assert nauta.APP_ID == APP_ID and not nauta.NIGHTLY
     assert nauta.VERSION_LABEL == nauta.VERSION
+
+
+def test_join_links_open_the_app():
+    """docs/connect.md#the-join-link: Flatpak exports both lines."""
+    from nauta.sync.join_link import SCHEME
+    desktop = (ROOT / "data" / f"{APP_ID}.desktop").read_text().splitlines()
+    assert "Exec=nauta %u" in desktop
+    assert f"MimeType=x-scheme-handler/{SCHEME};" in desktop

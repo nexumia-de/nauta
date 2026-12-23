@@ -46,6 +46,10 @@ The sync service and the app were tested in the cloud container only
 - [ ] Two phones listen together over mobile data: start, join with the
   code, let in; both play the same place (by ear); a guest adds a song;
   leave and end.
+- [ ] The second phone's camera app scans the QR code under the code (#92)
+  and offers to open the link; Jukebox asks "Join Listening Session?",
+  also when it was not running, and the host lets it in
+  ([the join link](connect.md#the-join-link)).
 
 # Drag to reorder (#72)
 
