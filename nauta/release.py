@@ -5,10 +5,10 @@ Add to Library, which finds the release on YouTube Music and sends it to
 the user's MeTube (docs/discography.md, docs/downloads.md)."""
 from gi.repository import Adw, Gtk, Pango
 from phosh_toolkit import tasks
+from phosh_toolkit.closing import closed
 from phosh_toolkit.connection_form import describe_error
 
 from nauta import actions, text, widgets
-from nauta.closing import closed
 from nauta.discography import songs_of, title_key
 from nauta.discography_view import PREFIX
 from nauta.metube import YOUTUBE_MUSIC

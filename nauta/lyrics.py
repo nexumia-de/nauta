@@ -3,9 +3,9 @@ getLyricsBySongId (OpenSubsonic songLyrics). Synced lyrics mark the
 current line and follow it; tapping a line seeks there. The page follows
 the player to the next song."""
 from gi.repository import Adw, GLib, Gtk, Pango
+from phosh_toolkit.closing import closed
 
 from nauta import widgets
-from nauta.closing import closed
 
 
 def best(lyrics):

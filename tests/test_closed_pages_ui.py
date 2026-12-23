@@ -196,18 +196,21 @@ DIALOGS = [devices, preferences, downloaded_music, add_to_playlist, new_playlist
            delete_playlist]
 
 
+def tree(widget):
+    """`widget` and all widgets in it."""
+    found = [widget]
+    for parent in found:        # grows
+        child = parent.get_first_child()
+        while child is not None:
+            found.append(child)
+            child = child.get_next_sibling()
+    return found
+
+
 def parts(widget):
     """Weak references to `widget` and those in it that hold Python data
     (a song row, a cover); the others have no Python object to watch."""
-    found, widgets = [], [widget]
-    for parent in widgets:      # grows
-        if vars(parent):
-            found.append(weakref.ref(parent))
-        child = parent.get_first_child()
-        while child is not None:
-            widgets.append(child)
-            child = child.get_next_sibling()
-    return found
+    return [weakref.ref(part) for part in tree(widget) if vars(part)]
 
 
 def left(refs):
@@ -271,6 +274,21 @@ def test_a_page_closed_before_its_answer_is_freed(window, open_page, capfd):
     assert "Traceback" not in capfd.readouterr().err
 
 
+def test_downloaded_music_left_while_preferences_stay_is_freed(window):
+    """The toolkit does not follow a dialog's subpages; the page asks
+    for it itself."""
+    from nauta.offline_list import DownloadedPage
+    dialog = downloaded_music(window)
+    dialog.present(window)
+    wait(0.4)
+    page = next(w for w in pages(dialog) if isinstance(w, DownloadedPage))
+    refs = parts(page)
+    del page
+    dialog.pop_subpage()
+    assert not left(refs)
+    dialog.close()
+
+
 def test_preferences_closed_while_saving_still_save(window, demo):
     """The answer of the check saves the form's fields: the dialog keeps
     them until then."""
@@ -319,8 +337,7 @@ def test_preferences_closed_on_the_proxys_login_are_freed(window, monkeypatch):
 
 def pages(widget):
     """The navigation pages in `widget`."""
-    from nauta.closing import _inside
-    return [w for w in _inside(widget) if isinstance(w, Adw.NavigationPage)]
+    return [w for w in tree(widget) if isinstance(w, Adw.NavigationPage)]
 
 
 def next_up_menu(window):
@@ -336,10 +353,9 @@ def next_up_menu(window):
 
 def test_a_menu_may_remove_its_own_row(window):
     """The row goes before the menu does; a crash ends the test run."""
-    from nauta.closing import _inside
     queue, menu = next_up_menu(window)
     songs = len(window.player.upcoming)
-    entry = next(w for w in _inside(menu) if w.find_property("text") is not None
+    entry = next(w for w in tree(menu) if w.find_property("text") is not None
                  and w.get_property("text") == "Remove from Queue")
     refs = [weakref.ref(list(queue.list)[0])]
     entry.emit("clicked")
