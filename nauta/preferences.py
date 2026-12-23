@@ -4,9 +4,10 @@ and the sync service for other devices (docs/connect.md)."""
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit.folder_group import FolderGroup
 from phosh_toolkit.style import style_row
+from phosh_toolkit.widgets import weakly
 
 from nauta import loudness, settings
-from nauta.closing import closed, weakly
+from nauta.closing import closed
 from nauta.find import download_form, format_row
 from nauta.offline_list import DownloadedPage
 from nauta.offline_preferences import offline_page

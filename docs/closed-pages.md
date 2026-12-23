@@ -30,8 +30,8 @@ So every page, and every song row, stayed until the app quit.[^nauta-180]
   `Adw.AlertDialog`: the toolkit's pages may get late answers.
 * **Widgets inside a page** whose own children call them (song rows, the
   swipe, drag handles, Next Up, the discography) connect those handlers
-  with `closing.weakly()` or a weak reference. Rows that a reload replaces
-  are freed for the same reason.
+  with the toolkit's `widgets.weakly()` or a weak reference. Rows that a
+  reload replaces are freed for the same reason.
 * Handlers on objects that outlive the page (likes, downloads) go through
   `offline_button.follow()`, or are disconnected when the page's parent
   is gone.
@@ -57,10 +57,11 @@ So every page, and every song row, stayed until the app quit.[^nauta-180]
   in `gtk_widget_unparent()`, GTK 4.14.5.
 * libadwaita 1.5.0 forgets `Adw.Dialog.close()` while the dialog still
   opens.
-* The toolkit's `FolderGroup`, `FolderRow` and `ConnectionForm` still
-  hold themselves
-  ([phosh-toolkit#199](https://github.com/nexumia-de/phosh-toolkit/issues/199));
-  they no longer hold Nauta's pages.
+* The toolkit's folder rows and connection form are freed too, from
+  `v0.22.0` on
+  ([closed pages](../../phosh-toolkit/docs/shared-connection.md#closed-pages-weakly)).
+  Its forms are no widgets: a page keeps the one it shows
+  (`self.form = …`), or its rows do nothing.
 
 Memory of the process from the 5th to the 30th time a page was opened and
 closed, demo library, Ubuntu 24.04, one run each, all pages one after

@@ -3,9 +3,9 @@ each song's menu (remove, move), the handle that drags a song to
 another place (nauta.reorder) and the swipe that removes it; "Clear"
 empties what comes next, with Undo in its toast."""
 from gi.repository import Gtk, Pango
+from phosh_toolkit.widgets import weakly
 
 from nauta import actions, reorder, widgets
-from nauta.closing import weakly
 
 
 class QueueView(Gtk.Box):

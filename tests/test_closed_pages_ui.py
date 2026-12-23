@@ -201,9 +201,7 @@ def parts(widget):
     (a song row, a cover); the others have no Python object to watch."""
     found, widgets = [], [widget]
     for parent in widgets:      # grows
-        # The toolkit's rows and groups still hold themselves
-        # (nexumia-de/phosh-toolkit#199).
-        if vars(parent) and not type(parent).__module__.startswith("phosh_toolkit."):
+        if vars(parent):
             found.append(weakref.ref(parent))
         child = parent.get_first_child()
         while child is not None:

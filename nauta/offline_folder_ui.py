@@ -1,7 +1,5 @@
 """Preferences → Offline → Download Folder (docs/offline.md): the folder
 row and Move Downloads with its progress."""
-import weakref
-
 from gi.repository import Adw, Gtk
 from phosh_toolkit.folder_row import FolderRow
 
@@ -18,14 +16,10 @@ def folder_group(dialog, window, manager):
     row = FolderRow(title="Folder", path=account.download_folder or None,
                     placeholder="In the App", choose_title="Choose Download Folder")
 
-    # Weakly: the row is not freed yet (nexumia-de/phosh-toolkit#199).
-    ref = weakref.ref(dialog)
-
     def changed(row):
         account.download_folder = row.path or ""
         window.connection.save()
-        moved, dialog = manager.apply_folder(), ref()
-        if moved and dialog is not None:
+        if manager.apply_folder():
             offer_move(dialog, manager)
     row.connect("changed", changed)
     group.add(row)
