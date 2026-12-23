@@ -126,14 +126,21 @@ to downloads and Smart Downloads alike[^nauta-117].
   new folder, unfinished songs are placed there (their parts in the old
   place are removed), finished songs stay and play where they are. A toast
   offers **Move Downloads** (`offline_move.py`, a worker thread with a
-  progress dialog and Stop): per song the copy is written as a hidden
-  `.<name>.part`, published with the toolkit's
-  `download_publish.publish_new` (an atomic hard link that refuses a
-  taken name; a file that appears during the copy is never replaced:
-  in the user's folder the song takes the next free name, `(2)`, and
-  below the app's own directory it stays where it is, #123), the index changed on the main loop and only
-  then the old file deleted, so a stop, a lost card or a crash leaves
-  every song at the old or the new place. Moving back to *In the App*
+  progress dialog and Stop): per song the toolkit's
+  `download_publish.copy_new(…, root=folder)` writes the copy as a
+  hidden `.<name>.part`, gives it its name without replacing a file and
+  syncs file and directory (toolkit
+  [Move Downloads](../../phosh-toolkit/docs/downloads.md#a-folder-outside-the-app)).
+  If the name is taken, also by a file that appears during the copy, the
+  song takes the next free name, `(2)`, in the user's folder and is
+  copied again; below the app's own directory it stays where it is
+  (#123). Stop, and closing the account, end the copy within a song (it
+  is asked before every 1 MiB, #144): the part and the folders made for
+  it are removed, and that song counts as not moved, not as failed. A
+  folder that goes away meanwhile is not made again. Only after the copy
+  is the index changed on the main loop, and only then the old file
+  deleted, so a stop, a lost card or a crash leaves every song at the
+  old or the new place. Moving back to *In the App*
   works the same.
 - **Folder gone** (card out, grant revoked): `Offline.check_folders()`
   (at start, every 10 s, on a job's failure) marks the folders that are
@@ -472,8 +479,9 @@ then switches it on (shot `offline`).
 - `tests/test_offline_folder.py`: names, collisions, the index of an
   older version, an album and Smart Downloads in a folder, removal that
   keeps the user's files, a missing folder and its return, a download that
-  waits for the folder, changing the folder, Move Downloads both ways and
-  stopped; `tests/test_offline_settings_ui.py`: the row, the toast, the
+  waits for the folder, changing the folder, Move Downloads both ways,
+  stopped between and inside songs, with a folder that goes away and a
+  directory that cannot be synced (fakes, no real card); `tests/test_offline_settings_ui.py`: the row, the toast, the
   banner.
 - `tests/test_play_cache.py`: the cache on its own (sink, aborted stream,
   limit, least recently played, qualities, two streams of one song, not
