@@ -243,8 +243,7 @@ class Uploads(GObject.Object):
         """Take what is not on the server yet out of the queue, or a sent
         album out of the list. What undo() needs."""
         jobs = [j for j in self.uploader.jobs() if j.id in batch.ids]
-        for job in jobs:
-            self.uploader.cancel(job.id)
+        self.uploader.cancel_many(job.id for job in jobs)
         sent = self.sent.remove(batch.ids)
         self._changed()
         self._watch()

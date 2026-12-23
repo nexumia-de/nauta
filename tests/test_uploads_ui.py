@@ -204,12 +204,13 @@ def test_many_songs_are_written_once(ready, monkeypatch):
     saved = uploads.Queue(window.offline.root / "uploads.json",
                           job_type=uploads.UploadJob)
     assert len(saved) == 2
-    # Undo brings them back with one write as well.
+    # Cancel takes them out with one write, Undo brings them back with one.
     [batch] = window.uploads.batches()
-    cancelled = window.uploads.cancel(batch)
     writes.clear()
+    cancelled = window.uploads.cancel(batch)
+    assert writes == [0]
     window.uploads.undo(cancelled)
-    assert writes == [2]
+    assert writes == [0, 2]
 
 
 def button(widget, tooltip):
