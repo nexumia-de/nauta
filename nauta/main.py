@@ -217,6 +217,12 @@ class Application(Adw.Application):
         self.whats_new = whats_new.install(self, source=SOURCE_METAINFO)
 
     def do_activate(self):
+        window = self._present_window()
+        # The demo stores nothing, and its screenshots show no toast.
+        if not os.environ.get("NAUTA_DEMO"):
+            self.whats_new.announce(window.toasts.add_toast)
+
+    def _present_window(self):
         from nauta.window import Window
         # A window hidden while music plays is not "active" any more.
         window = self.props.active_window or next(iter(self.get_windows()), None)
@@ -229,15 +235,14 @@ class Application(Adw.Application):
                 # libadwaita's striped header bar for development builds.
                 window.add_css_class("devel")
         window.present()
-        # The demo stores nothing, and its screenshots show no toast.
-        if not os.environ.get("NAUTA_DEMO"):
-            self.whats_new.announce(window.toasts.add_toast)
+        return window
 
     def do_open(self, files, *_):
         """A join link (docs/connect.md#the-join-link), also as the start
-        of the app."""
-        self.activate()
-        self.get_windows()[0].join_links.open(files[0].get_uri())
+        of the app. What's New waits for the next start without a link: its
+        toast would delay the link's own or run out behind its dialog."""
+        window = self._present_window()
+        window.join_links.open(files[0].get_uri())
 
     def _on_offline_mode(self, action, value):
         # A window hidden while music plays is not "active".

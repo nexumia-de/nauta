@@ -43,7 +43,9 @@ feature a toast says "Updated to 0.8" with the button What's New; the
 menu entry **What's New** (`app.whats-new`) opens the notes of the missed
 releases, else of the last five. The last version is kept in
 `whats-new.json` in the app's data directory. About shows the notes of
-the newest release (`release_notes.add_to`). The demo (`NAUTA_DEMO`) shows
+the newest release (`release_notes.add_to`). A start by a
+[join link](connect.md#the-join-link) shows no toast, which would delay
+the link's own message; the next start without a link does. The demo (`NAUTA_DEMO`) shows
 no toast and stores nothing, so the screenshots stay as they are. Tests:
 `tests/test_whats_new.py`.
 
