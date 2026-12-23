@@ -5,6 +5,7 @@ the player to the next song."""
 from gi.repository import Adw, GLib, Gtk, Pango
 
 from nauta import widgets
+from nauta.closing import closed
 
 
 def best(lyrics):
@@ -79,7 +80,7 @@ class LyricsPage(Adw.NavigationPage):
         self.stack.set_visible_child_name("status")
 
     def _on_lyrics(self, song, lyrics, error):
-        if song is not self._song:
+        if song is not self._song or closed(self):
             return
         if error is not None:
             def retry():
@@ -140,6 +141,8 @@ class LyricsPage(Adw.NavigationPage):
             GLib.idle_add(self._scroll_to, index)
 
     def _scroll_to(self, index):
+        if closed(self):
+            return GLib.SOURCE_REMOVE
         row = self.list.get_row_at_index(index)
         if row is None:
             return GLib.SOURCE_REMOVE

@@ -9,6 +9,7 @@ from phosh_toolkit import tasks
 from phosh_toolkit.images import ImageCache
 
 from nauta import settings, widgets
+from nauta.closing import weakly
 from nauta.discography import Library, kinds
 from nauta.musicbrainz import ALBUM, SINGLE
 
@@ -183,7 +184,8 @@ class DiscographySection(Gtk.Box):
         self.tab = tab
         for child in list(self.body):
             self.body.remove(child)
-        toggles, self.tab_buttons = widgets.linked_toggles(TABS, tab, self.show_tab)
+        toggles, self.tab_buttons = widgets.linked_toggles(
+            TABS, tab, weakly(self.show_tab))
         toggles.set_halign(Gtk.Align.START)
         self.body.append(toggles)
         items = entries(self.releases, self.library, tab)
@@ -196,11 +198,13 @@ class DiscographySection(Gtk.Box):
         if len(items) > SHOWN:
             more = Gtk.Button(label=f"Show All {len(items)}", halign=Gtk.Align.START)
             more.add_css_class("pill")
-            more.connect("clicked", lambda b: self.window.nav.push(
-                DiscographyPage(self.window, self.artist, self.library,
-                                self.releases, self.tab)))
+            more.connect("clicked", weakly(self._show_all))
             self.body.append(more)
             self.more = more
+
+    def _show_all(self, *_):
+        self.window.nav.push(DiscographyPage(
+            self.window, self.artist, self.library, self.releases, self.tab))
 
 
 class DiscographyPage(Adw.NavigationPage):

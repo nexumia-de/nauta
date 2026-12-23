@@ -1,0 +1,311 @@
+"""Closed pages and dialogs are freed (#180): each kind is opened over
+the demo servers, closed as the user does, and then nothing may hold it.
+What this does not show: the memory of a phone. Needs a display."""
+import gc
+import os
+import time
+import weakref
+from collections import Counter
+
+import pytest
+
+from conftest import DEMO, run_until, visible
+
+if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+    pytest.skip("needs a display", allow_module_level=True)
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from phosh_toolkit import router  # noqa: E402
+
+from nauta import (connection, downloads, find, keyring,  # noqa: E402
+                   playlist_edit, settings)
+from nauta.demo import PASSWORD  # noqa: E402
+from nauta.demo_musicbrainz import DemoMusicBrainz  # noqa: E402
+from nauta.musicbrainz import MusicBrainz  # noqa: E402
+
+pytestmark = pytest.mark.usefixtures("quiet")
+
+ALBUM = {"id": "al-195308cfb6d233b94d9b", "name": "Low Tide"}
+ARTIST = {"id": "ar-0cc9bd8a19dfe4c22d8f", "name": "Harbour Lights"}
+PLAYLIST = {"id": "pl-commute", "name": "Commute"}
+TIMES = 3
+
+
+@pytest.fixture
+def window(app, demo, metube, youtube_music, monkeypatch):
+    from nauta.window import Window
+    monkeypatch.setattr(router.network, "current_ssids", lambda: None)
+    store = settings.Store()
+    account = store.load()
+    account.remote_url, account.user_name = demo.url, "robin"
+    store.save(account)
+    keyring.store(keyring.PASSWORD, PASSWORD)
+    dl = downloads.Downloads(watch=False)
+    dl.account.remote_url = metube.url
+    dl.youtube_music.base_url = youtube_music.url
+    dl.reconnect()
+    mb_server = DemoMusicBrainz(DEMO).start()
+    win = Window(app, connection.Connection(store, watch=False), dl, MusicBrainz(
+        base_url=mb_server.base_url, cover_url=mb_server.url, interval=0))
+    win.present()
+    run_until(lambda: win.favourites.loaded, 10)
+    yield win
+    win.player.clear()
+    win.sleep_timer.cancel()
+    win.destroy()
+    mb_server.stop()
+
+
+def shown(page, name="content"):
+    run_until(lambda: page.stack.get_visible_child_name() == name)
+    return page
+
+
+def play(window):
+    if window.player.song is None:
+        album = window.connection.api.album(ALBUM["id"])
+        window.player.play(album["song"])
+
+
+def album(window):
+    window.show_album(ALBUM)
+    shown(visible(window))
+
+
+def artist(window):
+    window.show_artist(ARTIST)
+    section = shown(visible(window)).discography
+    run_until(lambda: section.releases is not None)
+
+
+def discography(window):
+    from nauta.discography_view import DiscographyPage
+    artist(window)
+    page = visible(window)
+    section = page.discography
+    window.nav.push(DiscographyPage(window, page.artist, section.library,
+                                    section.releases, section.tab))
+
+
+def release(window):
+    from nauta.release import ReleasePage
+    artist(window)
+    page = visible(window)
+    section = page.discography
+    missing = next(r for r in section.releases if section.library.album(r) is None)
+    window.nav.push(ReleasePage(window, page.artist, missing, section.library))
+    shown(visible(window))
+
+
+def playlist(window):
+    window.show_playlist(PLAYLIST)
+    shown(visible(window))
+
+
+def liked(window):
+    window.show_liked()
+    shown(visible(window))
+
+
+def smart(window):
+    window.show_smart()
+    shown(visible(window))
+
+
+def lyrics(window):
+    play(window)
+    window.show_lyrics()
+    shown(visible(window), "lyrics")
+
+
+def now_playing(window):
+    play(window)
+    window.show_now_playing()
+
+
+def selection(window):
+    album(window)
+    visible(window).song_actions.select(0)
+
+
+def find_music(window):
+    window.show_find_music("harbour")
+    shown(visible(window), "results")
+
+
+def collection(window):
+    window.downloads.account.kind = "albums"
+    find_music(window)
+    page = visible(window)
+    row = page.stack.get_child_by_name("results").get_child().get_child() \
+        .get_child().get_row_at_index(0)
+    row.emit("activated")
+    shown(visible(window), "songs")
+
+
+def requests(window):
+    window.nav.push(find.DownloadsPage(window))
+
+
+def metube_setup(window):
+    window.nav.push(find.DownloadSetupPage(window))
+
+
+PAGES = [album, artist, discography, release, playlist, liked, smart, lyrics,
+         now_playing, selection, find_music, collection, requests, metube_setup]
+
+
+def devices(window):
+    from nauta.sync.devices import DevicesDialog
+    return DevicesDialog(window)
+
+
+def preferences(window):
+    from nauta.preferences import PreferencesDialog
+    return PreferencesDialog(window)
+
+
+def downloaded_music(window):
+    dialog = preferences(window)
+    dialog.show_offline(downloaded=True)
+    return dialog
+
+
+def add_to_playlist(window):
+    return playlist_edit.choose_playlist(window, [])
+
+
+def new_playlist(window):
+    return playlist_edit.new_playlist(window)
+
+
+def delete_playlist(window):
+    return playlist_edit.delete_playlist(window, PLAYLIST)
+
+
+DIALOGS = [devices, preferences, downloaded_music, add_to_playlist, new_playlist,
+           delete_playlist]
+
+
+def parts(widget):
+    """Weak references to `widget` and those in it that hold Python data
+    (a song row, a cover); the others have no Python object to watch."""
+    found, widgets = [], [widget]
+    for parent in widgets:      # grows
+        # The toolkit's rows and groups still hold themselves
+        # (nexumia-de/phosh-toolkit#199).
+        if vars(parent) and not type(parent).__module__.startswith("phosh_toolkit."):
+            found.append(weakref.ref(parent))
+        child = parent.get_first_child()
+        while child is not None:
+            widgets.append(child)
+            child = child.get_next_sibling()
+    return found
+
+
+def left(refs):
+    """The types of what is still there after a while."""
+    end = time.monotonic() + 3
+    run_until(lambda: (gc.collect(), not any(r() for r in refs)
+                       or time.monotonic() > end)[1])
+    return Counter(type(r()).__name__ for r in refs if r() is not None)
+
+
+@pytest.mark.parametrize("open_page", PAGES, ids=lambda f: f.__name__)
+def test_a_closed_page_is_freed(window, open_page):
+    refs = []
+    for _ in range(TIMES):
+        open_page(window)
+        for page in window.nav.get_navigation_stack():
+            if page is not window.main:
+                refs += parts(page)
+        del page
+        window.nav.pop_to_page(window.main)
+    assert len(refs) >= TIMES
+    assert not left(refs)
+
+
+@pytest.mark.parametrize("make", DIALOGS, ids=lambda f: f.__name__)
+def test_a_closed_dialog_is_freed(window, make):
+    refs = []
+    for _ in range(TIMES):
+        dialog = make(window)
+        if dialog.get_parent() is None:
+            dialog.present(window)
+        # libadwaita 1.5 forgets a close() that comes while it opens.
+        opened = time.monotonic() + 0.4
+        run_until(lambda: time.monotonic() > opened)
+        refs += parts(dialog)
+        dialog.close()
+        run_until(lambda: dialog.get_parent() is None)
+        del dialog
+    assert not left(refs)
+
+
+@pytest.mark.parametrize("open_page", [
+    lambda w: w.show_album(ALBUM), lambda w: w.show_artist(ARTIST),
+    lambda w: w.show_playlist(PLAYLIST), lambda w: w.show_liked(),
+    lambda w: (play(w), w.show_lyrics()), lambda w: w.show_find_music("harbour"),
+    lambda w: w.show_find_music("https://music.youtube.com/playlist?list=PLx")],
+    ids=["album", "artist", "playlist", "liked", "lyrics", "find", "collection"])
+def test_a_page_closed_before_its_answer_is_freed(window, open_page, capfd):
+    """The answer finds the page without its content and leaves it so."""
+    refs = []
+    for _ in range(TIMES):
+        open_page(window)
+        page = visible(window)
+        assert page is not window.main
+        refs += parts(page)
+        del page
+        window.nav.pop_to_page(window.main)
+    assert not left(refs)
+    assert "Traceback" not in capfd.readouterr().err
+
+
+def test_preferences_closed_while_saving_still_save(window, demo):
+    """The answer of the check saves the form's fields: the dialog keeps
+    them until then."""
+    dialog = preferences(window)
+    dialog.present(window)
+    opened = time.monotonic() + 0.4
+    run_until(lambda: time.monotonic() > opened)
+    refs = parts(dialog)
+    account = window.connection.account
+    address = demo.url.replace("127.0.0.1", "localhost")
+    dialog.form.remote.set_text(address)
+    dialog.save.emit("clicked")
+    assert dialog.waiting
+    dialog.close()
+    del dialog
+    run_until(lambda: account.remote_url == address)
+    assert not left(refs)
+
+
+def test_rows_shown_before_are_freed(window):
+    """A page that loads again and Next Up after every song build their
+    rows anew."""
+    album(window)
+    page, refs = visible(window), []
+    for _ in range(TIMES):
+        refs += parts(page.list)
+        page.reload()
+        shown(page)
+    now_playing(window)
+    queue = visible(window).queue
+    for _ in range(TIMES):
+        refs += [ref for row in list(queue.list) for ref in parts(row)]
+        queue.fill()
+    assert len(refs) > 2 * TIMES
+    assert not left(refs)
+
+
+def test_sign_out_frees_the_pages_above_the_library(window):
+    refs = []
+    album(window)
+    refs += parts(visible(window))
+    window.connection.sign_out()
+    window.show_setup()
+    assert not left(refs)

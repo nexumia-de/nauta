@@ -6,7 +6,7 @@ way to the server (docs/uploads.md) stand above them."""
 from gi.repository import Adw, GLib, Gtk
 
 from nauta import offline as offline_module
-from nauta import offline_button, text
+from nauta import closing, offline_button, text
 from nauta.offline_store import ALBUM, LIKED, PLAYLIST
 from nauta.transfer_row import group, icon_button, transfer_row
 from nauta.upload_list import show_progress, upload_group
@@ -61,12 +61,14 @@ class DownloadedPage(Adw.NavigationPage):
         self.stack.add_named(self.empty, "empty")
         view.set_content(self.stack)
         self.set_child(view)
+        # Also when only this page is closed, not the dialog.
+        self.connect("hidden", closing.when_out)
         offline_button.follow(self.manager, self, lambda page: page.queue_refresh())
         if self.uploads is not None:
             offline_button.follow(self.uploads, self,
                                   lambda page: page.queue_refresh())
             offline_button.follow(
-                self.uploads, self, lambda page: show_progress(
+                self.uploads, self, lambda page: closing.closed(page) or show_progress(
                     page.uploads, page.upload_bars), "progress")
         self.refresh()
 
@@ -78,7 +80,8 @@ class DownloadedPage(Adw.NavigationPage):
 
     def _refresh_later(self):
         self._pending = False
-        self.refresh()
+        if not closing.closed(self):
+            self.refresh()
         return GLib.SOURCE_REMOVE
 
     def _on_sort(self, *_):

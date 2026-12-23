@@ -6,6 +6,7 @@ from phosh_toolkit.folder_group import FolderGroup
 from phosh_toolkit.style import style_row
 
 from nauta import loudness, settings
+from nauta.closing import weakly
 from nauta.find import download_form, format_row
 from nauta.offline_list import DownloadedPage
 from nauta.offline_preferences import offline_page
@@ -19,6 +20,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
     def __init__(self, window):
         super().__init__(title="Preferences")
         self.window = window
+        self.save = self.download_save = None   # not without a server
         account = window.connection.account
 
         general = Adw.PreferencesPage(title="General",
@@ -118,6 +120,13 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.devices_page = DevicesPage(window, self.toast)
         self.add(self.devices_page)
 
+    @property
+    def waiting(self):
+        """For an answer that saves a form (nauta.closing)."""
+        return any(not button.get_sensitive()
+                   for button in (self.save, self.download_save)
+                   if button is not None)
+
     def _music_group(self):
         """Music Folders (docs/local-music.md): ~/Music and the folders
         the user added; the songs in them join the library."""
@@ -130,7 +139,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
             if self.window.connection.serverless else
             "Songs in these folders appear in the library with the "
             "music of your server.")
-        group.connect("changed", lambda g: self._on_folders(local))
+        changed = weakly(self._on_folders)
+        group.connect("changed", lambda g: changed(local))
         return group
 
     def _server_group(self):

@@ -8,6 +8,7 @@ from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit.connection_form import ConnectionForm, describe_error
 
 from nauta import USER_AGENT, downloads, metube, settings, text, widgets
+from nauta.closing import closed, weakly
 from nauta.ytmusic import ALBUMS, PLAYLISTS
 
 
@@ -146,7 +147,12 @@ class DownloadSetupPage(Adw.NavigationPage):
         view = Adw.ToolbarView(content=page)
         view.add_top_bar(Adw.HeaderBar())
         self.set_child(view)
-        self.form.remote.connect("entry-activated", self._on_connect)
+        self.form.remote.connect("entry-activated", weakly(self._on_connect))
+
+    @property
+    def waiting(self):
+        """For the answer that saves the form (nauta.closing)."""
+        return not self.button.get_sensitive()
 
     def _on_format(self, value):
         self.window.downloads.account.audio_format = value
@@ -229,7 +235,7 @@ class FindMusicPage(Adw.NavigationPage):
             # After this page is on the navigation view: a link opens its
             # album or playlist on top of it.
             self.entry.set_text(query)
-            GLib.idle_add(lambda: self._on_search(self.entry))
+            GLib.idle_add(self._on_search, self.entry)
 
     @property
     def source(self):
@@ -270,6 +276,8 @@ class FindMusicPage(Adw.NavigationPage):
         self._changed("kind", value)
 
     def _on_search(self, entry):
+        if closed(self):
+            return
         query = entry.get_text().strip()
         if not query:
             self.stack.set_visible_child_name("start")
@@ -295,7 +303,7 @@ class FindMusicPage(Adw.NavigationPage):
             lambda r, e: self._on_results(key, r, e))
 
     def _on_results(self, key, results, error):
-        if key != self._query:
+        if key != self._query or closed(self):
             return   # an older search
         old = self.stack.get_child_by_name("results")
         if old is not None:
@@ -364,6 +372,8 @@ class CollectionPage(Adw.NavigationPage):
         self.window.downloads.browse(self.result["url"], self._on_songs)
 
     def _on_songs(self, answer, error):
+        if closed(self):
+            return
         old = self.stack.get_child_by_name("songs")
         if old is not None:
             self.stack.remove(old)
@@ -412,8 +422,10 @@ class CollectionPage(Adw.NavigationPage):
     def _on_download_all(self, button, title, songs):
         # MeTube gets the album or playlist itself: it numbers the tracks
         # and keeps them together in a folder.
+        rows = self.rows
+
         def started():
-            for row in self.rows:
+            for row in rows:
                 mark_downloading(row.download, row.download_title)
         download(self.window, button, self.url, title, songs,
                  label="Adding to Library", then=started)

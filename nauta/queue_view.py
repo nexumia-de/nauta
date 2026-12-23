@@ -5,6 +5,7 @@ empties what comes next, with Undo in its toast."""
 from gi.repository import Gtk, Pango
 
 from nauta import actions, reorder, widgets
+from nauta.closing import weakly
 
 
 class QueueView(Gtk.Box):
@@ -21,26 +22,28 @@ class QueueView(Gtk.Box):
         self.clear = Gtk.Button(label="Clear", valign=Gtk.Align.CENTER,
                                 tooltip_text="Remove the songs that come next")
         self.clear.add_css_class("flat")
-        self.clear.connect("clicked", lambda b: self._clear())
+        self.clear.connect("clicked", weakly(self._clear))
         head.append(self.clear)
         self.append(head)
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         self.list.add_css_class("boxed-list")
         self.list.connect("row-activated", lambda b, row: player.play_index(
-            self.player.index + 1 + row.get_index()))
+            player.index + 1 + row.get_index()))
         self.append(self.list)
+        # The rows hold these: weakly, or the view would hold itself.
+        move, remove = weakly(self._move), weakly(self._remove)
         self.actions = actions.SongActions(
             window,
-            extras=[("Remove from Queue", self._remove),
-                    ("Move to Top", lambda i: self._move(i, 0)),
-                    ("Move Up", lambda i: self._move(i, i - 1)),
-                    ("Move Down", lambda i: self._move(i, i + 1)),
+            extras=[("Remove from Queue", remove),
+                    ("Move to Top", lambda i: move(i, 0)),
+                    ("Move Up", lambda i: move(i, i - 1)),
+                    ("Move Down", lambda i: move(i, i + 1)),
                     ("Move to Bottom",
-                     lambda i: self._move(i, len(self.player.upcoming) - 1))],
+                     lambda i: move(i, len(player.upcoming) - 1))],
             swipe=("list-remove-symbolic", "Remove from Queue",
-                   lambda song, i: self._remove(i)),
+                   lambda song, i: remove(i)),
             show_queue=False)
-        self.reorder = reorder.Reorder(self._move)
+        self.reorder = reorder.Reorder(move)
         self.reorder.list = self.list
         self.fill()
 
@@ -55,7 +58,7 @@ class QueueView(Gtk.Box):
                 index=i, reorder=self.reorder))
         self.set_visible(bool(upcoming))
 
-    def _clear(self):
+    def _clear(self, *_):
         removed = self.player.clear_upcoming()
         if removed:
             # Undo puts them back after the song that plays then.

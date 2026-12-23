@@ -8,6 +8,7 @@ from phosh_toolkit import tasks
 from phosh_toolkit.connection_form import describe_error
 
 from nauta import actions, text, widgets
+from nauta.closing import closed
 from nauta.discography import songs_of, title_key
 from nauta.discography_view import PREFIX
 from nauta.metube import YOUTUBE_MUSIC
@@ -127,6 +128,8 @@ class ReleasePage(Adw.NavigationPage):
         tasks.run(self.window.musicbrainz.tracks, self._on_tracks, self.release["id"])
 
     def _on_tracks(self, tracks, error):
+        if closed(self):
+            return
         if error is not None:
             self.stack.add_named(widgets.error_page(
                 "Can't Load This", describe_error(error), self.load), "error")

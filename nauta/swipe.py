@@ -4,6 +4,8 @@ of the width the action runs when the finger is lifted. Left-to-right
 stays libadwaita's swipe back (phosh-toolkit adaptive rule 9)."""
 from gi.repository import Graphene, Gsk, Gtk
 
+from nauta.closing import weakly
+
 # Pixels the finger moves sideways before the row takes the drag.
 START = 16
 # Share of the width past which lifting the finger runs the action.
@@ -29,8 +31,8 @@ class SwipeBox(Gtk.Widget):
         child.set_parent(self)
         self.set_overflow(Gtk.Overflow.HIDDEN)
         drag = Gtk.GestureDrag()
-        drag.connect("drag-update", self._on_update)
-        drag.connect("drag-end", self._on_end)
+        drag.connect("drag-update", weakly(self._on_update))
+        drag.connect("drag-end", weakly(self._on_end))
         self.add_controller(drag)
         self._taken = False
         # PyGObject never calls a do_dispose override; "destroy" is

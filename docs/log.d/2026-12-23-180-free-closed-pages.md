@@ -1,0 +1,1 @@
+* **Fix**: #180, closed pages, dialogs and replaced song rows are freed: [closed pages](../closed-pages.md), new `nauta/closing.py`. The like button follows the likes through a weak reference; its handlers stayed connected for good. `tests/test_closed_pages_ui.py`: 26 of its 30 tests fail at 5e494f3. In the toolkit's own rows the leak is left (nexumia-de/phosh-toolkit#199).

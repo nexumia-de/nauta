@@ -7,6 +7,7 @@ from phosh_toolkit.router import OFFLINE
 
 from nauta import favourites, playlist_edit, text, upload_ui
 from nauta.local_library import is_local
+from nauta.offline_button import follow
 
 
 def popup(anchor, menu, group, position=Gtk.PositionType.BOTTOM):
@@ -273,7 +274,7 @@ def like_button(window, kind, item):
     button.add_css_class("circular")
     helper = SongActions(window)
 
-    def update(*_):
+    def update(button):
         liked = window.favourites.liked(item)
         label = "Remove from Likes" if liked else "Like"
         button.set_icon_name("starred-symbolic" if liked else "non-starred-symbolic")
@@ -283,13 +284,11 @@ def like_button(window, kind, item):
             button.add_css_class("accent")
         else:
             button.remove_css_class("accent")
-    handlers = [window.favourites.connect("changed", lambda f, i: i == item.get("id")
-                                          and update()),
-                window.favourites.connect("loaded", update)]
-    button.connect("destroy", lambda b: [window.favourites.disconnect(h)
-                                         for h in handlers])
+    # Weakly: the likes outlive the page.
+    for signal in ("changed", "loaded"):
+        follow(window.favourites, button, update, signal)
     button.connect("clicked", lambda b: helper.toggle_like(kind, item))
-    update()
+    update(button)
     if is_local(item.get("id")) and kind != favourites.SONG:
         # An album or artist only on this phone: the server has nothing
         # to like; a song's like waits on the phone.

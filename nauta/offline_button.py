@@ -138,7 +138,7 @@ def follow(manager, widget, update, signal="changed"):
     connected. The handler goes at the first signal after."""
     ref = widget.weak_ref()
 
-    def changed(manager):
+    def changed(manager, *_):
         widget = ref()
         if widget is None:
             manager.disconnect(handler)
