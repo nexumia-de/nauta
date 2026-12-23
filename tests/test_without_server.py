@@ -22,6 +22,7 @@ from nauta.main_page import MainPage  # noqa: E402
 from nauta.preferences import PreferencesDialog  # noqa: E402
 from test_library_ui import all_labels  # noqa: E402
 
+ALBUM_ID = "al-195308cfb6d233b94d9b"      # Low Tide, six songs
 pytestmark = pytest.mark.usefixtures("quiet")
 
 
@@ -513,3 +514,121 @@ def test_connect_to_a_server_again_goes_back_to_its_page(start):
     window.show_add_server()        # Ctrl+, over the sign-in page
     assert visible(window) is page
     assert len(window.nav.get_navigation_stack()) == 2
+
+
+def sign_in_again(window, demo):
+    """Preferences → Connect to a Server…, up to the account's library."""
+    old = window.main
+    window.show_add_server()
+    page = visible(window)
+    page.form.remote.set_text(demo.url)
+    page.button.emit("clicked")
+    run_until(lambda: isinstance(visible(window), setup.SignInPage), 15)
+    page = visible(window)
+    page.user.set_text("robin")
+    page.password.set_text(PASSWORD)
+    page.button.emit("clicked")
+    run_until(lambda: window.main is not old, 15)
+
+
+@pytest.fixture
+def left(start, demo, tmp_path, monkeypatch):
+    """The use without a server after signing out of an account that
+    downloaded an album into a music folder: (window, the album's files as
+    local songs, the server's songs)."""
+    from nauta import offline, offline_sync
+    from nauta.offline_store import ALBUM
+    monkeypatch.setattr(offline.download_network, "metered",
+                        lambda monitor=None: False)
+    card = tmp_path / "card"
+    card.mkdir()
+    chosen(card, without_server=False, remote_url=demo.url,
+           download_folder=str(card))
+    window = start()
+    done = []
+    connection.sign_in(window.connection, demo.url, "robin", PASSWORD,
+                       lambda info, error: done.append(error))
+    run_until(lambda: done, 15)
+    window.connection.resolve()
+    window.show_library()
+    album = window.connection.api.album(ALBUM_ID)
+    window.offline.download(ALBUM, album["id"], offline_sync.album(album))
+    run_until(lambda: window.offline.status(ALBUM, album["id"])[0]
+              == offline.FINISHED, 30)
+    paths = {str(window.offline.path(s["id"])): s for s in album["song"]}
+    window.connection.sign_out()
+    window.show_setup()
+    visible(window).without.emit("clicked")
+    run_until(lambda: len(window.local.songs) == len(paths), 30)
+    files = {paths[f["path"]]["id"]: f for f in window.local.songs.values()}
+    return window, [files[s["id"]] for s in album["song"]], album["song"]
+
+
+def test_likes_and_plays_of_the_accounts_downloads_reach_the_server(
+        left, demo):
+    window, files, songs = left
+    demo.starred.discard(songs[0]["id"])
+    window.favourites.set_liked("song", files[0], True)
+    window.local_state.play(files[1], at=5)
+    window.local_state.create("On the Road", files[:2])
+    sign_in_again(window, demo)
+    run_until(lambda: songs[0]["id"] in demo.starred, 15)
+    run_until(lambda: (songs[1]["id"], True) in demo.scrobbles, 15)
+    run_until(lambda: any(p["name"] == "On the Road" for p in demo.playlists), 15)
+    made = next(p for p in demo.playlists if p["name"] == "On the Road")
+    assert made["entries"] == [s["id"] for s in songs[:2]]
+    # Nothing is left that has no file behind it.
+    run_until(lambda: not window.local_state.playlists, 15)
+    state = window.local_state
+    assert not (state.likes or state.plays or state.entries)
+    assert window.favourites.liked(songs[0])
+
+
+def test_they_wait_for_the_server_when_it_is_away(left, demo):
+    """Offline at the next start: the likes and plays wait in the outbox,
+    the playlist on the phone, now with the server's songs."""
+    window, files, songs = left
+    demo.starred.discard(songs[0]["id"])
+    window.favourites.set_liked("song", files[0], True)
+    window.local_state.play(files[1], at=5)
+    playlist = window.local_state.create("On the Road", files[:2])
+    window.connection.set_quiet(True)
+    window.connection.account.without_server = False
+    window.connection.account.user_name = "robin"
+    window.connection.api.user = "robin"
+    window.connection.api.password = PASSWORD
+    window.show_library()
+    state = window.local_state
+    run_until(lambda: not state.pending, 15)
+    assert window.favourites.liked(songs[0])
+    kept = [e["song"] for e in state.entries[playlist["id"]]]
+    assert [(s["id"], s["title"], s["albumId"]) for s in kept] == \
+        [(s["id"], s["title"], ALBUM_ID) for s in songs[:2]]
+    assert songs[0]["id"] not in demo.starred and not demo.scrobbles
+
+    window.connection.set_quiet(False)
+    run_until(lambda: songs[0]["id"] in demo.starred
+              and (songs[1]["id"], True) in demo.scrobbles
+              and any(p["name"] == "On the Road" for p in demo.playlists), 15)
+    run_until(lambda: not state.playlists, 15)
+
+
+def test_a_sync_before_the_likes_answer_does_not_strand_them(left, demo):
+    """The sync takes a song out of the downloads (gone from its playlist on
+    another device) before the server's likes are there: what was done with
+    it is still handed over."""
+    from nauta.offline_store import ALBUM
+    window, files, songs = left
+    demo.starred.discard(songs[0]["id"])
+    window.favourites.set_liked("song", files[0], True)
+    window.local_state.play(files[1], at=5)
+    load, held = window.favourites.load, []
+    window.favourites.load = held.append
+    sign_in_again(window, demo)
+    window.favourites.load = load
+    window.offline.store.remove_collection(ALBUM, ALBUM_ID)
+    assert not window.offline.store.own_files()
+    load(held[0])
+    run_until(lambda: songs[0]["id"] in demo.starred, 15)
+    run_until(lambda: (songs[1]["id"], True) in demo.scrobbles, 15)
+    assert not window.local_state.pending

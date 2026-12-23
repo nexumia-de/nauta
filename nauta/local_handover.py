@@ -6,6 +6,7 @@ the phone is made on the server."""
 import logging
 
 from nauta import favourites
+from nauta.local_library import song_id
 from nauta.local_state import insertions
 from nauta.outbox_sender import BEHIND
 from nauta.phone_playlists import is_phone
@@ -34,6 +35,31 @@ def hand_over(window, found):
             _into_playlist(window, state, playlist_id, found)
     if handed["likes"]:
         window.playlists_changed()
+
+
+def own_downloads(window):
+    """{local song id: the server's song} of what waits for the account's
+    own downloads. In a music folder they were ordinary local songs in the
+    use without a server. The scan leaves them out here, so Online.hand_over
+    never finds them; the index of the downloads knows their songs."""
+    state, offline = window.local_state, window.offline
+    if state is None or offline is None or not state.pending:
+        return {}
+    own = {song_id(path): i for path, i in offline.store.own_files().items()}
+    ids = {i: own[i] for i in state.pending if i in own}
+    songs = offline.store.described(ids.values())
+    return {local: songs[i] for local, i in ids.items()}
+
+
+def hand_over_downloads(window, state, found):
+    """Hand over `found` (own_downloads()) of `state`, unless another
+    account's is there by now."""
+    if not found or window.local_state is not state:
+        return
+    if state.on_server(found):
+        window.playlists_changed()
+        make_waiting(window)
+    hand_over(window, found)
 
 
 def _like(window, state, song, local):

@@ -104,6 +104,29 @@ class Store(Places, Requality):
         except (OSError, ValueError):
             return None
 
+    def described(self, ids):
+        """{song id: the server's song} for songs of the index, from the
+        page data of their collections; without that, what the index
+        itself knows. Reads files only of collections that hold them."""
+        wanted, found = {i for i in ids if i in self.songs}, {}
+        for collection_key, record in self.collections.items():
+            missing = wanted - set(found)
+            if missing.isdisjoint(record["songs"]):
+                continue
+            data = self.snapshot(collection_key) or {}
+            found.update({s["id"]: s for s in
+                          data.get("song") or data.get("entry") or []
+                          if s["id"] in missing})
+        for song_id in wanted - set(found):
+            entry = self.songs[song_id]
+            facts = entry.get("meta") or {}
+            found[song_id] = {
+                "id": song_id, "suffix": entry["suffix"], "size": entry["size"],
+                "duration": entry["duration"], "coverArt": entry["cover"],
+                **{k: facts[k] for k in ("title", "artist", "album", "track")
+                   if k in facts}}
+        return found
+
     # --- collections ----------------------------------------------------
 
     def get(self, kind, item_id):

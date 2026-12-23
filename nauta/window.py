@@ -1,5 +1,4 @@
 import logging
-from pathlib import Path
 
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit import proxy_login
@@ -16,13 +15,13 @@ from nauta.images import Covers
 from nauta.main_page import MainPage
 from nauta.musicbrainz import MusicBrainz
 from nauta.liked import LikedPage
-from nauta.local_handover import hand_over, make_waiting
+from nauta.local_handover import (hand_over, hand_over_downloads, make_waiting,
+                                  own_downloads)
 from nauta.local_music import LocalMusic
 from nauta.local_state import LocalState
 from nauta.lyrics import LyricsPage
 from nauta.nowplaying import NowPlayingPage
 from nauta.offline import Offline, connection_root, without_server_root
-from nauta.offline_entries import entry_targets
 from nauta.offline_store import PLAYLIST
 from nauta.outbox import Outbox
 from nauta.outbox_sender import Sender
@@ -259,12 +258,8 @@ class Window(Adw.ApplicationWindow):
     def _own_files(self):
         """The paths of the songs Nauta downloaded into a folder: they
         are no local songs (docs/local-music.md)."""
-        offline = self.offline
-        if offline is None:
-            return frozenset()
-        return frozenset(
-            str(offline.root / t) for i, e in list(offline.store.songs.items())
-            for t in entry_targets(i, e) if Path(t).is_absolute())
+        return frozenset(self.offline.store.own_files()
+                         if self.offline is not None else ())
 
     def _hand_over(self, state, found):
         if state is self.local_state:
@@ -318,7 +313,12 @@ class Window(Adw.ApplicationWindow):
         self.main = MainPage(self)
         self.main.set_wide(self._wide)
         self.nav.replace([self.main])
-        self.favourites.load()
+        # Looked up now: a sync may take songs out of the index before the
+        # answer. Handed over after it (or without one, offline): it would
+        # replace the likes handed over meanwhile.
+        state, own = self.local_state, own_downloads(self)
+        self.favourites.load(
+            lambda found, error: hand_over_downloads(self, state, own))
         self.link.reconnect()
         make_waiting(self)
 
