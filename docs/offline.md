@@ -72,7 +72,7 @@ another user or server has its own directory.
 
 | Path | Content |
 |---|---|
-| `offline.json` | The index: collections (kind, id, name, song ids, playlist `changed` time) and songs (the server's suffix, size and duration, cover id, `done`, and the quality, format and size of the file on the phone) |
+| `offline.json` | The index: collections (kind, id, name, song ids, playlist `changed` time, empty after an own edit until the next sync) and songs (the server's suffix, size and duration, cover id, `done`, and the quality, format and size of the file on the phone) |
 | `songs/<sha256 of the song id>.<suffix>` | The file, complete (written as `*.part` and renamed by the engine); a conversion is named from the id, the quality and the original's size, with `.opus` or `.mp3` |
 | `collections/<hash>.json` | The page data of a collection (the album with `song`, the playlist with `entry`, Liked Songs as `song`/`album`/`artist`), including the songs' ReplayGain fields, for #56 |
 | `covers/<hash>.png` | The cover once per cover id, 400 px |

@@ -26,6 +26,16 @@ class Updates:
         self.closed = False
         # Kinds a sync was asked for while another one ran.
         self._again = set()
+        # (kind, id) of the collection being read, None once the user
+        # edited it: the answer may be from before that.
+        self._reading = None
+
+    def outdate(self, kind, item_id):
+        """The user edited a collection on the server: an answer still on
+        its way is not taken, the collection is read again."""
+        if self._reading == (kind, item_id):
+            self._reading = None
+            self._again.add(kind)
 
     def sync(self, kinds=None):
         """Compare the collections of these kinds (all without) with
@@ -55,18 +65,20 @@ class Updates:
             return
         record = records.pop(0)
         conn = self.connection
+        self._reading = record["kind"], record["id"]
         done, total = self.store.counts(record["kind"], record["id"])
 
         def finished(fresh, error):
             if self.closed:
                 return
+            current, self._reading = self._reading is not None, None
             if error is not None:
                 log.info("sync %s: %s", record["kind"], error)
                 if getattr(error, "kind", None) not in (SERVER,):
                     # No route, signed out: the rest would fail as well.
                     self.running = False
                     return
-            elif fresh is not None:
+            elif fresh is not None and current:
                 self.apply(record, fresh)
             self._next(records)
         conn.call(lambda: offline_sync.fetch(conn.api, record, done == total),

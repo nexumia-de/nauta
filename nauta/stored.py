@@ -169,10 +169,12 @@ class Stored:
         return sorted(found, key=lambda p: (p.get("name") or "").casefold())
 
     def playlist(self, playlist_id):
-        data = self.index().snapshots.get(key(PLAYLIST, playlist_id))
+        index, collection_key = self.index(), key(PLAYLIST, playlist_id)
+        data = index.snapshots.get(collection_key)
         if not data:
             raise HttpError(SERVER, NOT_HERE)
-        return dict(data)
+        # The index knows when that of the page data is outdated.
+        return {**data, "changed": index.collections[collection_key].get("changed")}
 
     def starred(self):
         """What the user liked and the phone has: the songs on it, and

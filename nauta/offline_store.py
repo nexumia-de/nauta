@@ -169,6 +169,14 @@ class Store(Places, Requality):
         self.save()
         return [i for i in ids if not self.songs[i]["done"]], dropped
 
+    def outdate(self, kind, item_id):
+        """The server took an edit of the user's own: the collection's
+        `changed` is from before it, unknown until the next sync."""
+        record = self.get(kind, item_id)
+        if record is not None and record["changed"]:
+            record["changed"] = ""
+            self.save()
+
     def _update(self, song_id, entry, song, quality, discs=1):
         """The server's description of a song wins; a file the server
         replaced (new size or format) is downloaded again."""

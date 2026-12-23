@@ -251,8 +251,7 @@ class Window(Adw.ApplicationWindow):
             self.sender.connect("playlists-changed", lambda s: self.playlists_changed())
             self.sender.connect("playlist-edited", lambda s, playlist_id: [
                 page.edited() for page in self._playlist_pages(playlist_id)])
-            self.sender.connect("playlist-saved", lambda s, playlist_id, op: [
-                page.edit_saved(op) for page in self._playlist_pages(playlist_id)])
+            self.sender.connect("playlist-saved", self._on_playlist_saved)
             self.favourites.attach(self.sender)
             self.player.sender = self.sender
 
@@ -410,6 +409,14 @@ class Window(Adw.ApplicationWindow):
                 if isinstance(page, PlaylistPage)
                 and page.playlist["id"] == playlist_id]
 
+    def _on_playlist_saved(self, sender, playlist_id, op):
+        """The server took an edit: what the pages and the phone hold is
+        older than it until they are read again."""
+        for page in self._playlist_pages(playlist_id):
+            page.edit_saved(op)
+        if self.offline is not None:
+            self.offline.outdate(PLAYLIST, playlist_id)
+
     def playlists_changed(self):
         """Playlists were edited here or the outbox sent or dropped edits:
         open playlist pages show the server's new version and take its
@@ -503,7 +510,8 @@ class Window(Adw.ApplicationWindow):
 
     def _on_route(self, *_):
         """Finding new music needs the network: off while offline. The
-        phone's playlists that wait for the server are made there."""
+        phone's playlists that wait for the server are made there, and
+        pages that missed the server's version after an edit read it."""
         app = self.get_application()
         for name in ("find-music", "find-music-for"):
             action = app.lookup_action(name) if app is not None else None
@@ -512,6 +520,9 @@ class Window(Adw.ApplicationWindow):
         if self.connection.state not in (connection_module.CONNECTING,
                                          connection_module.OFFLINE):
             make_waiting(self)
+            for page in self.nav.get_navigation_stack():
+                if isinstance(page, PlaylistPage):
+                    page.reconnected()
 
     def _on_signed_out(self, *_):
         self.player.clear()
