@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-# The shared package from the sibling checkout (CI checks it out at the
-# commit the Flatpak manifest pins and sets PYTHONPATH, which therefore
+# The shared package from the sibling checkout (scripts/check.sh fetches
+# the commit the Flatpak manifest pins and sets PYTHONPATH, which therefore
 # comes first: the sibling is only the fallback).
 sys.path.append(str(Path(__file__).resolve().parents[2] / "phosh-toolkit" / "lib"))
 os.environ["NAUTA_KEYRING"] = "memory"

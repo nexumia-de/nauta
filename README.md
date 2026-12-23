@@ -80,8 +80,8 @@ bash phosh-toolkit/setup.sh
 
 Run with `PYTHONPATH=../phosh-toolkit/lib python3 -m nauta` (or with the
 demo library: add `NAUTA_DEMO=$PWD/tests/data/demo`), test with
-`xvfb-run -a python3 -m pytest`. Details:
-[docs/dev-environment.md](docs/dev-environment.md).
+`scripts/check.sh`, the command CI runs. Details:
+[docs/dev-environment.md](docs/dev-environment.md#check).
 
 Agent rules: [AGENTS.md](AGENTS.md). Knowledge bundle:
 [docs/index.md](docs/index.md).
