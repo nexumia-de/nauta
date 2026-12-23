@@ -114,12 +114,12 @@ def test_a_local_album_of_a_server_artist_uses_the_servers_sort_name():
 
 def test_local_albums_by_name_leave_out_articles_too():
     server = [album("Air", "Cy", sortName="air"),
-              album("The Wall", "Ann", sortName="wall"),
+              album("The Bay", "Ann", sortName="bay"),
               album("Zebra", "Cy", sortName="zebra")]
-    o = Overlay(*library(("Dee", "The Dusk"), ("Dee", "Xylo")), server, THE_BAND,
+    o = Overlay(*library(("Dee", "The Dusk"), ("Dee", "Coast")), server, THE_BAND,
                 NAVIDROME)
     page = o.albums(server, "alphabeticalByName", 10, 0)
-    assert names(page) == ["Air", "The Dusk", "The Wall", "Xylo", "Zebra"]
+    assert names(page) == ["Air", "The Bay", "Coast", "The Dusk", "Zebra"]
 
 
 def test_page_by_page_the_albums_come_as_on_one_page():
