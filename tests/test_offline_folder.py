@@ -654,20 +654,33 @@ def test_a_taken_name_in_the_app_keeps_the_song_where_it_is(conn, card):
 
 
 def test_a_file_that_appears_at_a_songs_name_is_not_replaced(manager, conn, card):
-    """The name was free when it was chosen; the user's file came
-    before the song was done (toolkit `exists`): the song takes the
-    next name, nothing is replaced, no part is left, no failure."""
+    """The name was free when it was chosen and when the download began;
+    the user's file came before the song was done (toolkit `exists`):
+    the song takes the next name, nothing is replaced, no part is left,
+    no failure."""
+    begun, go = {}, threading.Event()
+    real = manager.downloader.open_request
+
+    def open_request(job, *args, **kwargs):
+        # No song arrives before the user's file is there (#182).
+        begun.setdefault(job.id, job.target)
+        assert go.wait(10), "the user's file was not written"
+        return real(job, *args, **kwargs)
+    manager.downloader.open_request = open_request
     manager.download(ALBUM, ALBUM_ID, fetch(conn))
     songs = manager.store.songs
     song_id = next(iter(songs))
+    run_until(lambda: song_id in begun, 10)
     wanted = card / songs[song_id]["path"]
+    assert begun[song_id] == songs[song_id]["path"] and not wanted.exists()
     wanted.parent.mkdir(parents=True, exist_ok=True)
     wanted.write_bytes(b"mine")
+    go.set()
     run_until(finished(manager), 30)
     assert wanted.read_bytes() == b"mine"
     placed = card / songs[song_id]["path"]
     assert placed != wanted and placed.name == wanted.stem + " (2).flac"
-    assert placed.read_bytes() == AUDIO_BYTES or placed.is_file()
+    assert placed.stat().st_size == AUDIO_BYTES
     assert manager.path(song_id) == placed
     assert not [f for f in card.rglob("*") if f.name.endswith(".part")]
     assert manager.downloader.jobs() == []
