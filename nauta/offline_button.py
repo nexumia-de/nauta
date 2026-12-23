@@ -8,8 +8,10 @@ from nauta.local_library import is_local
 from nauta import offline as offline_module
 from nauta import offline_sync, text
 from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST
+from nauta.phone_playlists import is_phone
 
 LABEL = "Download to This Phone"
+ONLY_HERE = "Only on this phone"
 # The filter has its own icon: the download arrow belongs to the Download
 # action and the row mark (#128).
 FILTER_LABEL = "Show Downloaded Only"
@@ -154,12 +156,25 @@ def album_button(window, album, songs):
 
 
 def playlist_button(window, playlist, songs):
-    return download_button(window, PLAYLIST, playlist["id"],
-                           lambda: offline_sync.playlist({**playlist, "entry": songs}))
+    button = download_button(
+        window, PLAYLIST, playlist["id"],
+        lambda: offline_sync.playlist({**playlist, "entry": songs}))
+    # A playlist of the phone is on the phone already.
+    button.set_visible(not is_phone(playlist["id"]))
+    return button
 
 
 def liked_button(window, found):
     return download_button(window, LIKED, LIKED_ID, lambda: offline_sync.liked(found))
+
+
+def phone_mark():
+    """The "only on this phone" icon of a playlist's row."""
+    image = Gtk.Image(icon_name="phone-symbolic", pixel_size=14,
+                      valign=Gtk.Align.CENTER, tooltip_text=ONLY_HERE)
+    image.add_css_class("dimmed")
+    image.update_property([Gtk.AccessibleProperty.LABEL], [ONLY_HERE])
+    return image
 
 
 def mark(window, song_id):
@@ -181,7 +196,7 @@ def mark(window, song_id):
         here = manager.downloaded(song_id)
         widget.set_visible(here or only_here)
         if only_here:
-            label = "Only on this phone"
+            label = ONLY_HERE
         elif here:
             label = "Downloaded" if manager.path(song_id) else "On this phone"
         if here or only_here:

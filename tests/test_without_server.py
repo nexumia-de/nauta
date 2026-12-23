@@ -169,8 +169,9 @@ def test_the_library_is_the_music_folders_and_nothing_is_asked(
     assert not page.like.get_visible() and not page.download.get_visible()
     assert "On this phone" not in [w.get_tooltip_text() for w in descendants(page)]
     labels = all_labels(SongActions(window).song_menu(songs[0], 0)[0])
-    assert {"Play Next", "Go to Album", "Go to Artist"} <= set(labels)
-    assert "Add to Playlist…" not in labels and "Song Radio" not in labels
+    assert {"Play Next", "Add to Playlist…", "Go to Album", "Go to Artist"} \
+        <= set(labels)
+    assert "Song Radio" not in labels
     window.player.play(songs, 0)
     window.player.add(songs)
     run_until(lambda: window.player.position > 0.3, 15)
@@ -194,7 +195,7 @@ def test_songs_are_liked_without_a_server(start, folder, requests):
     view = window.main.views["playlists"]
     run_until(lambda: view.get_visible_child_name() == "content", 15)
     assert "Liked Songs" in texts(view)
-    assert not {"New Playlist…", "Smart Downloads"} & set(texts(view))
+    assert "New Playlist…" in texts(view) and "Smart Downloads" not in texts(view)
     window.show_liked()
     page = visible(window)
     run_until(lambda: "Nothing Liked Yet" in texts(page), 15)
@@ -217,8 +218,8 @@ def test_songs_are_liked_without_a_server(start, folder, requests):
     window.nav.pop()
     run_until(lambda: [s["title"] for s in page.songs] == ["Less", "Nothing"], 15)
     # A song of an earlier account's queue is not on the phone.
-    assert "Add to Liked Songs" not in all_labels(
-        SongActions(window).song_menu({"id": "s1", "title": "Far"}, 0)[0])
+    assert not {"Add to Liked Songs", "Add to Playlist…"} & set(all_labels(
+        SongActions(window).song_menu({"id": "s1", "title": "Far"}, 0)[0]))
     window.destroy()
 
     window = start()        # kept across a restart
@@ -262,6 +263,65 @@ def test_an_empty_library_says_where_music_comes_from(start, folder):
     run_until(lambda: [a["name"] for a in albums(window)] == ["Zero"], 30)
 
 
+def test_a_playlist_is_made_and_edited_without_a_server(start, folder, requests):
+    from nauta import playlist_edit
+    chosen(folder, remote_url="http://127.0.0.1:9")
+    window = start()
+    undos = {}
+    window.toast = lambda message, undo=None: undos.update({message: undo})
+    run_until(lambda: window.local.has_songs(), 30)
+    songs = sorted(window.local.songs.values(), key=lambda s: s["track"])
+    window.show_view(2)
+    view = window.main.views["playlists"]
+    run_until(lambda: "No Playlists" in texts(view), 15)
+
+    # From a song's menu: the dialog has only the phone's playlists.
+    menu, _group = SongActions(window).song_menu(songs[0], 0)
+    assert "Add to Playlist…" in all_labels(menu)
+    alert = playlist_edit.new_playlist(window, songs[:1], window.show_playlist)
+    alert.entry.set_text("On the Road")
+    alert.emit("response", "ok")
+    page = visible(window)
+    # Everything is on the phone here: nothing says so.
+    assert "1 song · 0 min" in texts(page)
+    assert not page.download.get_visible()
+    run_until(lambda: "On the Road" in texts(view), 15)
+    dialog = playlist_edit.choose_playlist(window, songs[1:])
+    row = next(w for w in descendants(dialog) if hasattr(w, "get_title")
+               and w.get_title() == "On the Road")
+    row.emit("activated")
+    assert [s["title"] for s in page.songs] == ["Nothing", "Less"]
+    assert "Added to “On the Road”" in undos
+    run_until(lambda: "2 songs · 0 min" in texts(page), 15)
+    assert "Only on this phone" not in [w.get_tooltip_text() for w in descendants(view)]
+
+    # A new order, a song taken out and put back.
+    page._moved(1, 0)
+    assert [s["title"] for s in page.songs] == ["Less", "Nothing"]
+    page._remove(0)
+    assert [s["title"] for s in page.songs] == ["Nothing"]
+    undos["Removed “Less”"]()
+    assert [s["title"] for s in page.songs] == ["Less", "Nothing"]
+
+    rename = playlist_edit.rename_playlist(window, page.playlist)
+    rename.entry.set_text("Home")
+    rename.emit("response", "ok")
+    assert page.get_title() == "Home"
+
+    # Deleted at once, with Undo.
+    playlist_edit.delete_playlist(window, page.playlist, page._deleted)
+    assert visible(window) is window.main and not window.local_state.pending
+    run_until(lambda: "No Playlists" in texts(view), 15)
+    undos["Deleted “Home”"]()
+    run_until(lambda: "Home" in texts(view), 15)
+
+    # Kept for the next start.
+    again = start()
+    kept, = again.local_state.phone_playlists()
+    assert (kept["name"], kept["songCount"]) == ("Home", 2)
+    assert requests == []
+
+
 def test_refresh_library_scans_the_folders_and_asks_nobody(start, folder, requests):
     chosen(folder, remote_url="http://127.0.0.1:9")
     window = start()
@@ -302,6 +362,7 @@ def test_a_server_added_later_joins_its_music(start, folder, demo, monkeypatch):
     run_until(lambda: window.player.position > 0.1, 15)
     window.favourites.set_liked("song", songs[0], True)
     window.local_state.play(songs[1], at=5)
+    playlist = window.local_state.create("On the Road", songs)
 
     dialog = PreferencesDialog(window)
     assert dialog.music is not None and not hasattr(dialog, "offline_page")
@@ -337,6 +398,8 @@ def test_a_server_added_later_joins_its_music(start, folder, demo, monkeypatch):
     assert (songs[1]["id"], 5) in [(p["song"]["id"], p["time"])
                                    for p in window.local_state.plays]
     assert not (root / "local-only.json").exists()
+    assert playlist["id"] in window.local_state.playlists
+    assert window.local_state.count(playlist["id"]) == 2
     run_until(lambda: window.connection.state == "remote", 15)
     # The page may show the server's albums first: its lists are read in the
     # background, and the album only on the phone comes with them (#152).

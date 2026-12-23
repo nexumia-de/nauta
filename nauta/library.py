@@ -274,12 +274,8 @@ class PlaylistsView(View):
         self.top = top
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24)
         content.append(top)
-        if serverless:
-            # No playlists of only the phone's songs yet (#138), and
-            # nothing to download.
-            self._show(content)
-            return
-        if window.offline is not None and window.connection.account.smart_downloads:
+        if window.offline is not None and not serverless \
+                and window.connection.account.smart_downloads:
             smart = widgets.nav_row(
                 smart_page.NAME, smart_page.subtitle(len(window.offline.smart.songs())),
                 icon=smart_page.ICON)
@@ -293,10 +289,12 @@ class PlaylistsView(View):
         new.connect("activated", lambda r: playlist_edit.new_playlist(
             window, done=window.show_playlist))
         top.append(new)
+        if window.local_state is not None:
+            playlists = playlists + window.local_state.phone_playlists()
         if not playlists:
             content.append(
                 _status("view-list-bullet-symbolic", NOTHING_DOWNLOADED)
-                if self.phone else Adw.StatusPage(
+                if self.phone and not serverless else Adw.StatusPage(
                     icon_name="view-list-bullet-symbolic", title="No Playlists",
                     description="Make one here, or add songs to a new playlist "
                                 "from a song's menu"))
@@ -306,12 +304,9 @@ class PlaylistsView(View):
         box.add_css_class("boxed-list")
         content.append(box)
         for playlist in playlists:
-            row = widgets.nav_row(
-                playlist.get("name"),
-                f"{text.songs(playlist.get('songCount'))} · "
-                f"{text.total(playlist.get('duration'))}",
-                covers=self.window.covers, cover_id=playlist.get("coverArt"),
-                icon="view-list-bullet-symbolic")
+            row = playlist_edit.playlist_row(
+                window, playlist, f"{text.songs(playlist.get('songCount'))} · "
+                                  f"{text.total(playlist.get('duration'))}")
             row.connect("activated", lambda r, p=playlist: self.window.show_playlist(p))
             box.append(row)
         self._show(content)

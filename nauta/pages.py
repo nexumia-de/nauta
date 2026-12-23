@@ -10,6 +10,7 @@ from nauta.local_library import is_local
 from nauta.local_merge import has_merged
 from nauta.local_state import ENTRY
 from nauta.offline_store import ALBUM, PLAYLIST
+from nauta.phone_playlists import is_phone
 
 COVER = 200
 
@@ -254,6 +255,9 @@ class PlaylistPage(LoadingPage):
 
     def fetch(self):
         self._fetches += 1
+        if is_phone(self.playlist["id"]):
+            self._fetch_phone()
+            return
         if self.window.sender.offline and self.server_playlist is not None:
             # The server can't be asked: what it last said, with the edits.
             self.loaded(self._with_waiting_edits(self.server_playlist), None)
@@ -262,6 +266,26 @@ class PlaylistPage(LoadingPage):
         self.window.read("playlist",
                          lambda playlist, error: self._fetched(fetch, playlist, error),
                          self.playlist["id"])
+
+    def _fetch_phone(self):
+        """A playlist of the phone (docs/local-music.md#phone-playlists):
+        build() adds its songs."""
+        kept = self.window.local_state.playlists.get(self.playlist["id"])
+        self.loaded(kept and {"id": self.playlist["id"], **kept},
+                    None if kept else "This playlist was deleted")
+
+    def made_on_server(self, playlist_id, made, songs):
+        """The phone's playlist `playlist_id` is the server's `made` now;
+        `songs` {entry key: server song} are its songs there. Until the
+        reload the songs shown are edited as the server's."""
+        if self.playlist["id"] != playlist_id:
+            return
+        self.playlist, self._held = made, None
+        songs_shown = getattr(self, "songs", [])
+        songs_shown[:] = [
+            songs.get(s[ENTRY]) or (s if is_local(s["id"]) else
+                                    {k: v for k, v in s.items() if k != ENTRY})
+            for s in songs_shown]
 
     def _fetched(self, fetch, playlist, error):
         if fetch != self._fetches:
@@ -295,7 +319,10 @@ class PlaylistPage(LoadingPage):
             s.get("duration") or 0 for s in songs if ENTRY in s)
         details = f"{text.songs(len(songs))} · {text.total(duration)}"
         only_here = len(songs) - len(server)
-        if only_here:
+        phone = is_phone(playlist["id"])
+        if phone and not window.connection.serverless:
+            details = f"{details}\nOnly on this phone"
+        elif only_here and not phone:
             details = f"{details}\n{text.songs(only_here)} only on this phone"
         if playlist.get("comment"):
             details = f"{playlist['comment']}\n{details}"
@@ -305,7 +332,8 @@ class PlaylistPage(LoadingPage):
         if self.editable:
             extras = [("Rename…", lambda: playlist_edit.rename_playlist(
                           window, playlist)),
-                      ("Delete Playlist…", lambda: playlist_edit.delete_playlist(
+                      # The phone's goes at once, with Undo.
+                      ("Delete Playlist" if phone else "Delete Playlist…", lambda: playlist_edit.delete_playlist(
                           window, playlist, self._deleted))]
         self.menu = actions.menu_button(lambda: actions.collection_menu(
             window, songs, extras=extras))
@@ -364,6 +392,10 @@ class PlaylistPage(LoadingPage):
         n, entry = removed
 
         def undo():
+            now = state.current({**self.playlist, "id": playlist_id})
+            if now["id"] != playlist_id:    # made on the server meanwhile
+                playlist_edit.add_songs(self.window, now, [entry["song"]])
+                return
             state.insert(playlist_id, n, entry)
             self.window.playlists_changed()
         self.window.toast(f"Removed “{song.get('title')}”", undo=undo)
@@ -381,5 +413,8 @@ class PlaylistPage(LoadingPage):
         if any(ENTRY in s for s in songs):
             # The local entries keep their place on the phone.
             songs = self.window.local_state.set_order(self.playlist["id"], songs)
+        if is_phone(self.playlist["id"]):
+            self.reload()
+            return
         playlist_edit.save_order(self.window, self.playlist, songs, self.reload)
 

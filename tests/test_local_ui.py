@@ -320,3 +320,141 @@ def test_what_the_server_does_not_take_waits_again(window, demo, swell):
     finally:
         del api.star, api.set_playlist_songs
     assert not window.favourites.liked(song)
+
+
+def marks(widget):
+    from test_offline_settings_ui import children
+    return [w for w in children(widget)
+            if w.get_tooltip_text() == "Only on this phone"]
+
+
+def rows(dialog):
+    from test_library_ui import wait_for_list
+    row = wait_for_list(dialog).get_visible_child().get_child() \
+        .get_child().get_child().get_first_child()
+    found = {}
+    while row is not None:
+        found[row.get_title()] = row
+        row = row.get_next_sibling()
+    return found
+
+
+def phone_playlist(window, songs, name="Mix"):
+    """A playlist made in the dialog, its page open."""
+    from nauta import playlist_edit
+    assert "New Playlist…" in rows(playlist_edit.choose_playlist(window, songs))
+    alert = playlist_edit.new_playlist(window, songs, window.show_playlist)
+    alert.entry.set_text(name)
+    alert.emit("response", "ok")
+
+
+def test_a_playlist_of_only_local_songs_stays_until_the_server_has_one(
+        window, demo, swell, folder):
+    from nauta.local_handover import hand_over
+    window.local.folders.add(str(folder))
+    window.local.folders_changed()
+    run_until(lambda: len(window.local.songs) == 3, 60)
+    by_title = {s["title"]: s for s in window.local.songs.values()}
+    before = len(demo.playlists)
+    phone_playlist(window, [by_title["Nothing"], swell, by_title["Less"]])
+    page = visible(window)
+    old = page.playlist["id"]
+    assert window.toasts_seen[-1] == "Added to “Mix”, only on this phone"
+    # Listed with the mark, next to the server's.
+    window.main.views["playlists"].load()
+    view = window.main.views["playlists"]
+    run_until(lambda: view.get_visible_child_name() == "content", 15)
+    assert {"Commute", "Mix"} <= set(labels(view))
+    assert len(marks(view)) == 1
+    assert len(demo.playlists) == before
+
+    song = on_server(window, demo)
+    hand_over(window, {swell["id"]: song})
+    run_until(lambda: len(demo.playlists) == before + 1, 15)
+    made = demo.playlists[-1]
+    assert made["name"] == "Mix" and made["entries"] == [song["id"]]
+    # The open page goes on with the server's playlist, the others stay in
+    # their place.
+    run_until(lambda: page.playlist["id"] == made["id"] and page.server_playlist
+              and [s["title"] for s in page.songs]
+              == ["Nothing", "Morning Swell", "Less"], 15)
+    assert "2 songs only on this phone" in "\n".join(labels(page))
+    assert not window.local_state.playlists
+    # A dialog opened before finds it too.
+    from nauta import playlist_edit
+    playlist_edit.rename_playlist(window, {"id": old, "name": "Mix"}) \
+        .emit("response", "ok")
+    run_until(lambda: not window.sender.outbox.entries and made["name"] == "Mix", 15)
+
+
+def test_songs_found_while_the_playlist_is_made_follow(window, demo, folder):
+    """Uploads reach the server one after the other."""
+    from nauta.local_handover import hand_over
+    add_folder(window, folder)
+    nothing, less = sorted(window.local.songs.values(), key=lambda s: -len(s["title"]))
+    first, second = demo.library["songs"][:2]
+    window.local_state.create("Mix", [nothing, less])
+    before = len(demo.playlists)
+    hand_over(window, {less["id"]: second})
+    hand_over(window, {nothing["id"]: first})
+    run_until(lambda: len(demo.playlists) == before + 1 and
+              demo.playlists[-1]["entries"] == [first["id"], second["id"]], 15)
+    run_until(lambda: not window.local_state.pending, 15)
+    assert len(demo.playlists) == before + 1
+
+
+def test_the_page_does_not_empty_the_playlist_just_made(window, demo, swell):
+    """A row moved after the server made the playlist, before the page read
+    it again: the server's songs are still its songs."""
+    from nauta.local_handover import hand_over
+    song = on_server(window, demo)
+    other = next(s for s in demo.library["songs"] if s["title"] != "Morning Swell")
+    state = window.local_state
+    playlist = state.create("Mix", [swell])
+    window.show_playlist(playlist)
+    page = visible(window)
+    state.append(playlist["id"], [other])
+    page.reload()
+    page.fetch = lambda: None       # the answer is still to come
+    hand_over(window, {swell["id"]: song})
+    run_until(lambda: not state.playlists, 15)
+    made = demo.playlists[-1]
+    assert made["entries"] == [song["id"], other["id"]]
+    page._moved(1, 0)
+    run_until(lambda: made["entries"] == [other["id"], song["id"]], 15)
+
+
+def test_a_server_song_makes_the_playlist_when_the_server_is_there(
+        window, demo, swell):
+    from phosh_toolkit import router
+
+    from nauta import playlist_edit
+    song = next(s for s in demo.library["songs"] if s["title"] != "Morning Swell")
+    playlist = window.local_state.create("Mix", [swell])
+    before = len(demo.playlists)
+    state, window.connection.state = window.connection.state, router.OFFLINE
+    playlist_edit.add_songs(window, playlist, [song])
+    assert window.toasts_seen[-1].startswith("Added to “Mix”. ")
+    assert window.local_state.count(playlist["id"]) == 2
+    window.connection._set_state(state)
+    run_until(lambda: len(demo.playlists) == before + 1, 15)
+    run_until(lambda: not window.local_state.playlists, 15)
+    made = demo.playlists[-1]
+    assert made["entries"] == [song["id"]]
+    assert window.local_state.count(made["id"]) == 1
+
+
+def test_a_playlist_the_server_refuses_stays_on_the_phone(window, demo, swell):
+    from nauta.api import SubsonicError
+    song = on_server(window, demo)
+
+    def refuse(*args):
+        raise SubsonicError("server", "no")
+    window.connection.api.create_playlist = refuse
+    try:
+        phone_playlist(window, [swell, song])
+        run_until(lambda: "make it: no" in "".join(window.toasts_seen), 15)
+    finally:
+        del window.connection.api.create_playlist
+    playlist, = window.local_state.phone_playlists()
+    assert playlist["songCount"] == 2

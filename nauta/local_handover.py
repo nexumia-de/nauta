@@ -1,11 +1,13 @@
 """The hand-over (docs/local-music.md#hand-over): what the user did with a
 song only on this phone goes to the server once the server has the song.
 Likes and plays go through the outbox, playlist entries are put into the
-server's playlist after the server song they followed."""
+server's playlist after the server song they followed, and a playlist of
+the phone is made on the server."""
 import logging
 
 from nauta import favourites
 from nauta.local_state import insertions
+from nauta.phone_playlists import is_phone
 
 log = logging.getLogger("nauta.local")
 
@@ -25,7 +27,10 @@ def hand_over(window, found):
         if window.offline is not None:
             window.offline.smart.history.add(handed["plays"])
     for playlist_id in handed["playlists"]:
-        _into_playlist(window, state, playlist_id, found)
+        if is_phone(playlist_id):
+            make_on_server(window, playlist_id, found)
+        else:
+            _into_playlist(window, state, playlist_id, found)
     if handed["likes"]:
         window.playlists_changed()
 
@@ -74,3 +79,66 @@ def _into_playlist(window, state, playlist_id, found):
             {"op": "insert", "index": index, "song": song}, done)
     conn = window.connection
     conn.call(conn.api.playlist, read, playlist_id)
+
+
+def make_waiting(window):
+    """The server can be reached (again): make the phone's playlists that
+    got a song of the server meanwhile."""
+    if window.local_state is not None and window.sender is not None:
+        for playlist_id in window.local_state.waiting():
+            make_on_server(window, playlist_id)
+
+
+def make_on_server(window, playlist_id, found=None, done=None):
+    """Make a playlist of the phone on the server with the songs the server
+    has (its own, and those of `found`). done(playlist, error): the
+    server's playlist, or None while it waits on the phone, with the
+    server's error if it answered one."""
+    state, sender, conn = window.local_state, window.sender, window.connection
+    done = done or (lambda playlist, error: None)
+    if sender.offline:
+        done(None, None)
+        return
+    songs = state.start_making(playlist_id, found or {})
+    if songs is None:
+        done(None, None)
+        return
+    name = state.playlists[playlist_id]["name"]
+    ids = [s["id"] for s in songs.values()]
+
+    def answer(playlist, error):
+        if window.local_state is not state:
+            return
+        late = state.making_ended(playlist_id)
+        if error is None and not playlist.get("id"):
+            error = "no playlist in the answer"
+        if error is not None:
+            log.info("local: making playlist %s: %s", playlist_id, error)
+            done(None, None if sender.queue_after(error) else error)
+            return
+        now = state.made(playlist_id, playlist["id"], songs)
+        if now is None:     # deleted here meanwhile
+            conn.call(lambda: conn.api.delete_playlist(playlist["id"]),
+                      lambda result, error: window.playlists_changed())
+            return
+        made = {"id": playlist["id"], "name": now[0]}
+        _catch_up(sender, made, name, ids, now)
+        if late:
+            _into_playlist(window, state, made["id"], late)
+        for page in window.nav.get_navigation_stack():
+            if hasattr(page, "made_on_server"):
+                page.made_on_server(playlist_id, made, songs)
+        window.playlists_changed()
+        done(made, None)
+    conn.call(lambda: conn.api.create_playlist(name, ids), answer)
+
+
+def _catch_up(sender, made, name, ids, now):
+    """Send what was changed while the playlist was being made."""
+    def done(error, queued):
+        if error is not None:
+            log.info("local: edits of playlist %s: %s", made["id"], error)
+    if now[0] != name:
+        sender.edit_playlist(made, {"op": "rename", "name": now[0]}, done)
+    if now[1] != ids:
+        sender.edit_playlist(made, {"op": "order", "songs": now[1]}, done)

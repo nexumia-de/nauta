@@ -253,8 +253,9 @@ def song_list(songs, on_activate, covers=None, numbers=True, with_album=True,
     return box
 
 
-def nav_row(title, subtitle="", icon=None, covers=None, cover_id=None):
-    """An activatable row that opens a page (artist, playlist)."""
+def nav_row(title, subtitle="", icon=None, covers=None, cover_id=None, mark=None):
+    """An activatable row that opens a page (artist, playlist); `mark` is
+    a small icon before the chevron."""
     row = Adw.ActionRow(title=escape(title), subtitle=escape(subtitle),
                         activatable=True)
     row.set_title_lines(1)
@@ -265,6 +266,8 @@ def nav_row(title, subtitle="", icon=None, covers=None, cover_id=None):
         row.add_prefix(cover)
     elif icon:
         row.add_prefix(Gtk.Image(icon_name=icon))
+    if mark is not None:
+        row.add_suffix(mark)
     row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
     return row
 
