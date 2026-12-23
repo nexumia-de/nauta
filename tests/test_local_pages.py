@@ -161,13 +161,19 @@ def long_list(window, name):
     which all sort after the local album Zero and its artist Zed."""
     from nauta.widgets import Entry
     window.connection.account.album_sort = "alphabeticalByName"
+    # A size set before the window has its first one is lost, and a later
+    # one arrives some frames after: the layout for it would come after a
+    # test has scrolled, and send the grid to its top (#164).
+    run_until(lambda: window.get_width() > 0)
     window.set_default_size(360, 720)
+    run_until(lambda: 0 < window.get_width() <= 360)
     open_views(window, name)
     view = window.main.views[name]
     view.store.splice(0, len(view.store), [Entry(
         {"id": f"id-{n}", "name": f"Zz {n:03}", "artist": "Ann"}) for n in range(300)])
     adjustment = view.get_child_by_name("content").get_vadjustment()
-    run_until(lambda: adjustment.get_upper() > 10000)
+    run_until(lambda: view.get_mapped() and adjustment.get_upper() > 10000)
+    frames(window)
     return view, adjustment
 
 
@@ -193,6 +199,32 @@ def test_a_list_keeps_its_place_when_the_lists_come(window, slow, folder, name, 
     frames(window)
     assert len(view.store) == 301
     # Less than two rows of cards off.
+    assert abs(adjustment.get_value() - 8000) < 500
+
+
+@LISTS
+@pytest.mark.parametrize("away", ["tab", "page"])
+def test_a_list_not_on_screen_keeps_its_place(window, slow, folder, name, first, away):
+    """The lists come while another tab, or a page above, is shown (#164)."""
+    view, adjustment = long_list(window, name)
+    adjustment.set_value(8000)
+    frames(window)
+    if away == "tab":
+        window.main.stack.set_visible_child_name("playlists")
+    else:
+        window.show_liked()
+    run_until(lambda: not view.get_mapped())
+    add_folder(window, folder)
+    slow.gate.set()
+    run_until(lambda: window.local_online.latest is not None)
+    frames(window)
+    if away == "tab":
+        window.main.stack.set_visible_child_name(name)
+    else:
+        window.nav.pop()
+    run_until(lambda: view.get_mapped() and names(view)[0] == first)
+    frames(window)
+    assert len(view.store) == 301
     assert abs(adjustment.get_value() - 8000) < 500
 
 
