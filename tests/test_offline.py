@@ -8,7 +8,7 @@ import threading
 import pytest
 from gi.repository import Gio, GLib
 from phosh_toolkit import router
-from phosh_toolkit.download_queue import DONE, Job
+from phosh_toolkit.download_queue import DONE, Job, Queue
 
 from conftest import run_until
 from nauta import connection, offline, offline_sync, settings
@@ -388,6 +388,24 @@ def test_queuing_a_collection_wakes_the_rows_once(manager, conn):
         context.iteration(False)
     # download() itself, then one for the six songs the engine queued.
     assert len(changes) == 2
+
+
+def test_a_large_playlist_is_queued_with_one_write(manager, conn, monkeypatch):
+    manager.downloader.set_allowed(False)
+    song = fetch(conn, ALBUM, ALBUM_ID).songs[0]
+    songs = [{**song, "id": f"tr-{n}", "title": f"Song {n}"} for n in range(300)]
+    writes = []
+    real = Queue.save
+    monkeypatch.setattr(Queue, "save",
+                        lambda queue: writes.append(len(queue)) or real(queue))
+    manager.download(PLAYLIST, "pl-large", offline_sync.Fresh("Large", songs))
+    assert writes == [300]
+    assert [job.id for job in manager.downloader.jobs()] == [s["id"] for s in songs]
+    # A song the server replaced: its old job goes before the new one comes.
+    songs[7] = {**songs[7], "size": 12345}
+    manager.download(PLAYLIST, "pl-large", offline_sync.Fresh("Large", songs))
+    assert writes == [300, 299, 300]
+    assert manager.downloader.get("tr-7").size == 12345
 
 
 @pytest.mark.parametrize("change", [{"suffix": "ogg"}, {"size": 12345}])

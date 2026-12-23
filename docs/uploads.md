@@ -65,7 +65,8 @@ sources:
   has a part of (`getAlbum`, one call each) and leaves out what it has
   ("Already on the server"), so a stale page never sends a song twice. In
   Offline Mode nothing is asked or queued. A song that is twice in a
-  playlist is queued once. A file of the same
+  playlist is queued once; all songs are queued with one write of the
+  queue file (`Uploader.add_many()`). A file of the same
   name and length on the server counts as sent, another file of that name
   is never replaced ("Another file with this name is on the server").
 - **Path**: `<Album Artist>/<Album>/<disc>-<track> <Title>.<ext>`, each

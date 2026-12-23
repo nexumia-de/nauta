@@ -201,9 +201,15 @@ def test_many_songs_are_written_once(ready, monkeypatch):
     assert window.uploads.add(local_songs(window)) == 0
     assert writes == [2]
     # And they are all in the file.
-    saved = uploads.SongQueue(window.offline.root / "uploads.json",
-                              job_type=uploads.UploadJob)
+    saved = uploads.Queue(window.offline.root / "uploads.json",
+                          job_type=uploads.UploadJob)
     assert len(saved) == 2
+    # Undo brings them back with one write as well.
+    [batch] = window.uploads.batches()
+    cancelled = window.uploads.cancel(batch)
+    writes.clear()
+    window.uploads.undo(cancelled)
+    assert writes == [2]
 
 
 def button(widget, tooltip):
@@ -219,8 +225,8 @@ def test_a_song_twice_in_a_playlist_is_sent_once(ready):
     menu, _group = collection_menu(window, [first, second, first])
     assert "Upload 2 songs to Server" in all_labels(menu)
     assert window.uploads.add([first, second, first]) == 2
-    saved = uploads.SongQueue(window.offline.root / "uploads.json",
-                              job_type=uploads.UploadJob)
+    saved = uploads.Queue(window.offline.root / "uploads.json",
+                          job_type=uploads.UploadJob)
     assert len(saved) == 2
 
 

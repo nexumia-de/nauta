@@ -110,17 +110,6 @@ def blocked_reason(error):
     return str(error)
 
 
-class SongQueue(Queue):
-    """The toolkit's queue, which writes its whole file for every job
-    added: a library of 2000 songs would take half a minute. While
-    `filling`, nothing is written; the last job of add() writes them all
-    (nexumia-de/phosh-toolkit#170)."""
-    filling = False
-
-    def save(self):
-        return True if self.filling else super().save()
-
-
 class Uploads(GObject.Object):
     """The uploads of the signed-in account in `root`. `offline`
     (nauta.offline.Offline) says on which networks they may run: the same
@@ -148,8 +137,8 @@ class Uploads(GObject.Object):
         self._fresh = False         # songs were sent since it looked last
         self._change_pending = False
         self._block_reported = False
-        self._queue = SongQueue(root / "uploads.json", job_type=UploadJob)
-        self.uploader = Uploader(root, self._no_folder, self._notify, self._queue)
+        self.uploader = Uploader(root, self._no_folder, self._notify,
+                                 Queue(root / "uploads.json", job_type=UploadJob))
         self._handlers = [
             (offline, offline.connect("changed", lambda o: self._update())),
             (connection, connection.connect("state-changed", self._on_state))]
@@ -222,25 +211,17 @@ class Uploads(GObject.Object):
         return [s for s in songs if s["id"] not in known]
 
     def add(self, songs):
-        """Queue these local songs; how many were new."""
-        queued = {job.id for job in self.uploader.jobs()}
+        """Queue these local songs, each once; how many were new."""
         jobs = []
         for song in songs:
             song = self.local.songs.get(song["id"])
-            if song is None or song["id"] in queued:
+            if song is None:
                 continue
-            queued.add(song["id"])
             album = self.local.albums.get(song.get("albumId")) or {}
             jobs.append(UploadJob(
                 song["id"], song["path"], target(song, album.get("artist")),
                 song.get("size")))
-        try:
-            for n, job in enumerate(jobs, 1):
-                self._queue.filling = n < len(jobs)
-                self.uploader.add(job)
-        finally:
-            self._queue.filling = False
-        return len(jobs)
+        return sum(self.uploader.add_many(jobs))
 
     # --- the list -------------------------------------------------------------
 
@@ -273,8 +254,8 @@ class Uploads(GObject.Object):
         jobs, sent = cancelled
         for song_id, path in sent.items():
             self.sent.add(song_id, path)
+        self.uploader.add_many(jobs)
         for job in jobs:
-            self.uploader.add(job)
             if job.state == PAUSED:
                 self.uploader.pause(job.id)
         self._changed()
