@@ -273,11 +273,11 @@ class Store(Places, Requality):
 
     def plan(self, song_id, ext):
         """The format of a conversion about to be downloaded (its
-        file's suffix). The path of a file never changes once chosen."""
+        file's suffix). The path of a file never changes once chosen.
+        The caller saves, once for all songs it plans."""
         entry = self.songs[song_id]
         if not entry.get("ext"):
             entry["ext"] = ext
-            self.save()
 
     def path(self, song_id):
         """The file of a downloaded song, or None. While a song is
