@@ -40,7 +40,8 @@ page keeps all its songs on the phone. Tapping it again takes them off
 at once; a toast offers Undo and the files go when the toast is gone.
 Undo also brings back songs another removal took meanwhile; a song
 whose file is gone by then is downloaded again. A collection
-downloaded again before Undo stays as it is now.
+downloaded again before Undo stays as it is now. A playlist comes back
+with the edits made in Nauta meanwhile ([outbox](outbox.md#playlist-edits-and-the-conflict-rule)).
 Song rows show a small download mark wherever the song appears, and a
 downloaded song plays from its file, with no request to the server.
 The Download button is part of the row under Play and Shuffle, next
@@ -366,8 +367,9 @@ with the last one.
 - **Liked Songs**: `getStarred2`; liking or unliking a song in Nauta
   syncs Liked Songs (only) at once.
 - When: at start, when downloads become allowed, after editing a
-  playlist or a like, and every 6 hours while the app runs (it runs in
-  the background while music plays).
+  playlist or a like, after Undo of a removal (playlists or Liked
+  Songs: no sync read them meanwhile), and every 6 hours while the app
+  runs (it runs in the background while music plays).
 - A collection the server no longer has (error 70) is kept as it is: a
   mistaken deletion on the server does not empty the phone. A network
   error ends the sync; the next one catches up.

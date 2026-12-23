@@ -6,6 +6,7 @@ directory, no network, no GTK."""
 import json
 import logging
 import os
+import weakref
 from pathlib import Path
 
 from phosh_toolkit import download_storage
@@ -44,6 +45,15 @@ def listed(record, data):
             "songCount": len(record["songs"] if songs is None else songs)}
 
 
+def edited(record, data, ops):
+    """The page data `data` (None: not there) with the user's own edits,
+    whose name `record` gets; its `changed` is from before them."""
+    if data is not None:
+        data = outbox.applied(ops, data)
+    record["changed"], record["name"] = "", data["name"] if data else record["name"]
+    return data
+
+
 class Store(Places, Requality):
     """`root` is the directory of one account's downloads; the index is
     root/offline.json, song files are below root/songs, snapshots of
@@ -63,6 +73,8 @@ class Store(Places, Requality):
         # Files an entry has left behind (another quality, a song the
         # server replaced); the caller deletes them (take_stale()).
         self.stale = []
+        # The Removals someone still holds: Undo may restore them.
+        self._removals = weakref.WeakSet()
         # False when the index could not be read, in this run or an
         # earlier one (offline.bad is there): song files not in the
         # index may still be wanted, so none is deleted as stray.
@@ -184,17 +196,18 @@ class Store(Places, Requality):
         """The server took edits of the user's own (nauta.outbox): the
         playlist's name and page data get them. Its `changed` is from
         before them, unknown until the next sync, which also brings the
-        songs to keep up to date. False when it is not downloaded."""
+        songs to keep up to date. A removal that can be undone gets them
+        too. False when it is not downloaded."""
+        collection_key = key(PLAYLIST, playlist_id)
+        for removal in self._removals:
+            if key(removal.record["kind"], removal.record["id"]) == collection_key:
+                removal.snapshot = edited(removal.record, removal.snapshot, ops)
         record = self.get(PLAYLIST, playlist_id)
         if record is None:
             return False
-        collection_key = key(PLAYLIST, playlist_id)
-        data = self.snapshot(collection_key)
-        if data is not None:
-            data = outbox.applied(ops, data)
-        name = data["name"] if data else record["name"]
-        if record["changed"] or record["name"] != name:
-            record["changed"], record["name"] = "", name
+        before = record["changed"], record["name"]
+        data = edited(record, self.snapshot(collection_key), ops)
+        if (record["changed"], record["name"]) != before:
             self.save()
         if data is not None:
             self._write_snapshot(collection_key, data)
@@ -246,13 +259,16 @@ class Store(Places, Requality):
         except OSError:
             pass
         self.save()
-        return Removal(record, dropped, snapshot, entries)
+        removal = Removal(record, dropped, snapshot, entries)
+        self._removals.add(removal)
+        return removal
 
     def restore(self, removal):
         """Undo remove_collection(). A song another removal took away
         in the meantime comes back too; one whose file is gone by now
         is downloaded again. A collection downloaded again before the
         undo stays as it is now."""
+        self._removals.discard(removal)
         record = removal.record
         collection_key = key(record["kind"], record["id"])
         if collection_key in self.collections:

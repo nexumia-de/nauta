@@ -566,3 +566,29 @@ def test_a_download_while_an_edit_is_on_its_way_does_not_double_it(
         assert on_phone(window) == [*start, extra["id"]]
     finally:
         late.go.set()
+
+
+def test_undo_of_the_download_removal_has_the_edits_made_meanwhile(
+        window, demo, monkeypatch):  # noqa: F811
+    """#209: the connection goes before a sync has read the playlist again.
+    An offline edit made then is sent, not dropped for the own edit."""
+    page = open_playlist(window, demo)
+    start, state = shown(page), window.connection.state
+    download(window, demo)
+    toasts = []
+    monkeypatch.setattr(window.toasts, "add_toast", toasts.append)
+    page.download.emit("clicked")
+    assert window.offline.store.get("playlist", COMMUTE) is None
+    page._remove(0)
+    run_until(lambda: settled(window), 10)
+    assert demo._find_playlist(COMMUTE)["entries"] == start[1:]
+    monkeypatch.setattr(window.offline, "sync", lambda *args: None)
+    (offer,) = [t for t in toasts if t.get_title() == "Removed from this phone"]
+    offer.emit("button-clicked")
+    _, page = opened_offline(window)
+    assert shown(page) == start[1:] == on_phone(window)
+    page._remove(0)
+    window.connection._set_state(state)
+    run_until(lambda: settled(window), 10)
+    assert demo._find_playlist(COMMUTE)["entries"] == start[2:]
+    assert not refused_as_conflict(window)
