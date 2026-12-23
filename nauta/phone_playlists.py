@@ -107,6 +107,11 @@ class PhonePlaylists:
         self._making[playlist_id] = {}
         return songs
 
+    def is_making(self, playlist_id):
+        """Whether the server is asked to make it: what is added now is
+        sent after the answer."""
+        return playlist_id in self._making
+
     def making_ended(self, playlist_id):
         """The server answered. The songs found since start_making()."""
         return self._making.pop(playlist_id, {})

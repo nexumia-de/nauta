@@ -7,6 +7,7 @@ import logging
 
 from nauta import favourites
 from nauta.local_state import insertions
+from nauta.outbox_sender import BEHIND
 from nauta.phone_playlists import is_phone
 
 log = logging.getLogger("nauta.local")
@@ -122,23 +123,35 @@ def make_on_server(window, playlist_id, found=None, done=None):
                       lambda result, error: window.playlists_changed())
             return
         made = {"id": playlist["id"], "name": now[0]}
-        _catch_up(sender, made, name, ids, now)
+        behind = _catch_up(window, made, name, ids, now)
         if late:
             _into_playlist(window, state, made["id"], late)
         for page in window.nav.get_navigation_stack():
             if hasattr(page, "made_on_server"):
                 page.made_on_server(playlist_id, made, songs)
-        window.playlists_changed()
+        if not behind:
+            window.playlists_changed()
+        elif window.main is not None:
+            # An open page shows the later changes already; it reads the
+            # playlist once the server has them, else it would lack them
+            # and the next move of a row would take them out.
+            window.main.playlists_changed()
         done(made, None)
     conn.call(lambda: conn.api.create_playlist(name, ids), answer)
 
 
-def _catch_up(sender, made, name, ids, now):
-    """Send what was changed while the playlist was being made."""
+def _catch_up(window, made, name, ids, now):
+    """Send what was changed while the playlist was being made; whether
+    there was something. The pages reload when it is sent."""
+    sender = window.sender
+
     def done(error, queued):
         if error is not None:
             log.info("local: edits of playlist %s: %s", made["id"], error)
+        if queued is not BEHIND:    # else the outbox says when it is sent
+            window.playlists_changed()
     if now[0] != name:
         sender.edit_playlist(made, {"op": "rename", "name": now[0]}, done)
     if now[1] != ids:
         sender.edit_playlist(made, {"op": "order", "songs": now[1]}, done)
+    return now[0] != name or now[1] != ids

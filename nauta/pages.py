@@ -270,8 +270,9 @@ class PlaylistPage(LoadingPage):
     def _fetch_phone(self):
         """A playlist of the phone (docs/local-music.md#phone-playlists):
         build() adds its songs."""
-        kept = self.window.local_state.playlists.get(self.playlist["id"])
-        self.loaded(kept and {"id": self.playlist["id"], **kept},
+        kept = next((p for p in self.window.local_state.phone_playlists()
+                     if p["id"] == self.playlist["id"]), None)
+        self.loaded(kept and {k: kept[k] for k in ("id", "name", "coverArt")},
                     None if kept else "This playlist was deleted")
 
     def made_on_server(self, playlist_id, made, songs):

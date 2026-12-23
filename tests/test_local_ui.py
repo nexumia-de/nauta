@@ -387,6 +387,14 @@ def test_a_playlist_of_only_local_songs_stays_until_the_server_has_one(
     run_until(lambda: not window.sender.outbox.entries and made["name"] == "Mix", 15)
 
 
+def test_the_page_of_a_phone_playlist_has_the_cover_of_its_row(window, demo, swell):
+    song = {**swell, "coverArt": "local-cover:x"}
+    playlist = window.local_state.create("Mix", [swell, song])
+    window.show_playlist(playlist)
+    shown, = window.local_state.phone_playlists()
+    assert shown["coverArt"] == visible(window).playlist["coverArt"] == "local-cover:x"
+
+
 def test_songs_found_while_the_playlist_is_made_follow(window, demo, folder):
     """Uploads reach the server one after the other."""
     from nauta.local_handover import hand_over
@@ -422,6 +430,49 @@ def test_the_page_does_not_empty_the_playlist_just_made(window, demo, swell):
     assert made["entries"] == [song["id"], other["id"]]
     page._moved(1, 0)
     run_until(lambda: made["entries"] == [other["id"], song["id"]], 15)
+
+
+def test_a_song_added_while_the_playlist_is_made_stays(window, demo, swell):
+    """Two of the server's songs added one after the other on a slow
+    connection: the open page keeps the second until the server has it."""
+    import threading
+
+    from nauta import playlist_edit
+    first, second = [s for s in demo.library["songs"]
+                     if s["title"] != "Morning Swell"][:2]
+    playlist = window.local_state.create("Mix", [swell])
+    window.show_playlist(playlist)
+    page = visible(window)
+    api, before = window.connection.api, len(demo.playlists)
+    make, save = api.create_playlist, api.set_playlist_songs
+    make_now, save_now = threading.Event(), threading.Event()
+    api.create_playlist = lambda *args: make_now.wait(15) and make(*args)
+    api.set_playlist_songs = lambda *args: save_now.wait(15) and save(*args)
+    titles = ["Morning Swell", first["title"], second["title"]]
+    reads = []
+    try:
+        playlist_edit.add_songs(window, playlist, [first])
+        playlist_edit.add_songs(window, playlist, [second])
+        # The server is there: nothing waits for it.
+        assert window.toasts_seen[-1] == "Added to “Mix”"
+        make_now.set()
+        run_until(lambda: len(demo.playlists) == before + 1
+                  and not window.local_state.playlists, 15)
+        made = demo.playlists[-1]
+        # The server has only the first song yet: the page does not read
+        # that version.
+        window.read("playlist", lambda *answer: reads.append(answer), made["id"])
+        run_until(lambda: reads, 15)
+        assert len(reads[0][0]["entry"]) == 1
+        assert [s["title"] for s in page.songs] == titles
+        save_now.set()
+        run_until(lambda: made["entries"] == [first["id"], second["id"]], 15)
+        run_until(lambda: page.server_playlist is not None, 15)
+        assert [s["title"] for s in page.songs] == titles
+    finally:
+        make_now.set()
+        save_now.set()
+        del api.create_playlist, api.set_playlist_songs
 
 
 def test_a_server_song_makes_the_playlist_when_the_server_is_there(

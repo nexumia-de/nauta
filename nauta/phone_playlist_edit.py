@@ -35,7 +35,7 @@ def _keep_or_make(window, playlist, songs, done=None):
         if error is not None:
             window.toast(f"“{name}” stays on this phone, the server can't "
                          f"make it: {error}")
-        elif made is None:
+        elif made is None and not window.local_state.is_making(playlist["id"]):
             window.toast(f"Added to “{name}”. {LATER}")
         else:
             window.toast(f"Added to “{name}”")

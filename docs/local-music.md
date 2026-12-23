@@ -351,8 +351,10 @@ songs is on the server (the owner's decision in #116; #138).
   is tried again with the next connection or search.
 - **Changed meanwhile**: a playlist is made once at a time; a song added, a
   new order or name while the request runs is sent after it, as is a song the
-  search finds meanwhile (uploads arrive one by one); a playlist
-  deleted meanwhile is deleted on the server. An open page, a dialog and an
+  search finds meanwhile (uploads arrive one by one). An open page reads the
+  server's playlist only once it has these changes: the next move of a row
+  saves the list as the page shows it. A playlist deleted meanwhile is
+  deleted on the server. An open page, a dialog and an
   Undo go on with the server's id (`LocalState.current`, for this session).
 - **Not covered**: when the server made the playlist but its answer was
   lost, the next try makes a second one (the outbox has the same gap).
@@ -397,7 +399,8 @@ liking in Now Playing and Liked Songs with the mark, a playlist page with a
 local entry (count, order, Undo), the hand-over through the demo server
 (like, playlist entry at the start), the phone's playlists (made through the
 demo server by the hand-over, by an added song and after being offline; a
-refusal; a row moved before the page read the new playlist), Music Folders in Preferences, the phone's pages,
+refusal; a row moved before the page read the new playlist; a song added
+while it is made; the cover), Music Folders in Preferences, the phone's pages,
 a local-only album after the server's, the demo's *Low Tide* playing its
 file and showing the bonus track, and playing a local file. The audio files
 are made by GStreamer at test time (`nauta/demo_local.py`). `conftest.py` makes the default Music folder
