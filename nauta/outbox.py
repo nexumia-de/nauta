@@ -290,6 +290,24 @@ def apply(op, name, songs):
     return name, songs
 
 
+def replaced(playlist, name, songs):
+    """The page data `playlist` with another name and other songs."""
+    def length(entries):
+        return sum(s.get("duration") or 0 for s in entries)
+    duration = (playlist.get("duration") or 0) \
+        + length(songs) - length(playlist.get("entry") or [])
+    return {**playlist, "name": name, "entry": songs, "songCount": len(songs),
+            "duration": max(duration, 0)}
+
+
+def applied(ops, playlist):
+    """The page data `playlist` with the edits `ops`."""
+    name, songs = playlist.get("name") or "", playlist.get("entry") or []
+    for op in ops:
+        name, songs = apply(op, name, songs)
+    return replaced(playlist, name, songs)
+
+
 def reordered(songs, ids):
     """`songs` in the order `ids`, which the user made on a list that may be
     older: a song taken out since does not come back, one added since keeps
