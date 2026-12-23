@@ -51,12 +51,12 @@ MeTube does download, on the server.
 
 | Screen | Narrow (≤ 700 sp) | Wide |
 |---|---|---|
-| Setup | icon, "Welcome to Jukebox", the Server group (Home Network only when already set, [connection](connection.md#sign-in-and-the-password)); Connect in the bottom bar (`suggested-action`, 44 px, `.nauta-bottom-button`), below it Use Without a Server (`flat`, [local music](local-music.md#without-a-server)); main menu with Report a Problem… and About | clamped |
+| Setup | icon, "Welcome to Jukebox", the Server group (Home Network only when already set, [connection](connection.md#sign-in-and-the-password)); Connect in the bottom bar (`suggested-action`, 44 px, `.nauta-bottom-button`), below it Use Without a Server (`flat`, [local music](local-music.md#without-a-server)); main menu with Report a Problem…, What's New and About | clamped |
 | Sign In | user name, password or API key; Sign In in the bottom bar | clamped |
 | Library | Albums / Artists / Playlists / Search in an `AdwViewStack`, switcher at the bottom (`AdwViewSwitcherBar`) | switcher in the header |
 | Albums | two columns of cover cards (`GtkGridView`, recycled) on the window background like the other views (`gridview.nauta-grid { background: none; }`, not the grid view's own sheet, #127) | as many columns as fit |
 | Library header | Downloaded filter toggle (`drive-harddisk-symbolic`, "Show Downloaded Only"; also on Liked Songs and Search). `folder-download-symbolic` means only the Download action and the downloaded mark (#128) | same |
-| Main menu | Refresh Library first (F5; no pull to refresh, [local music](local-music.md#refresh-library)), then Offline Mode, Find New Music, Devices and Listening Together, Preferences, Report a Problem…, About, Quit | same |
+| Main menu | Refresh Library first (F5; no pull to refresh, [local music](local-music.md#refresh-library)), then Offline Mode, Find New Music, Devices and Listening Together, Preferences, Report a Problem…, [What's New](release-channels.md#whats-new-in-the-app), About, Quit | same |
 | Albums header | sort button (`view-sort-descending-symbolic`) beside the main menu, Albums view only | same |
 | Playlists | Liked Songs, Smart Downloads (while switched on, subtitle "Automatic · n songs") and the New Playlist… row (an `AdwButtonRow`: it opens a dialog, so no chevron, #73), then the playlists (`boxed-list`); without a server only Liked Songs ([local music](local-music.md#without-a-server)) | clamped to 800 px |
 | Album, playlist | cover 200 px, title, artist (flat button in the accent colour with `go-next-symbolic`, so touch screens show it opens the artist, #73), details; Play and Shuffle pills of equal width whose labels ellipsize, so the page never needs more than 360 px (#66, `tests/test_phone_width.py`); below them one row of 44 px flat buttons: star (album), Download, "⋮"; song list (the artist under a song only when it differs from the album's, #73) with a download mark (`folder-download-symbolic`, 14 px) on downloaded songs and "⋮" per row | same, clamped to 900 px |
@@ -72,7 +72,7 @@ MeTube does download, on the server.
 | Album or playlist | title (`title-2`), details and song count (`dimmed`), "Add All to Library" pill (`suggested-action`), songs with an Add to Library button each | clamped to 800 px |
 | Library Requests | MeTube's running ("In Progress") and finished downloads to the server with cancel / remove | clamped to 800 px |
 | Set Up MeTube | intro, the connection form for MeTube, audio format, Connect | same |
-| Downloads and Uploads | Preferences → Offline → Downloads: Uploads (one row per album, `transfer_row`: title, status, 44 px Pause / Resume / Retry and Cancel, a bar), In Progress, Downloaded; "Downloaded Music" without uploads ([uploads](uploads.md)) | clamped to 700 px |
+| Downloads and Uploads | Preferences → Offline → Downloads: Uploads (one row per album, `transfer_row`: title, status, 44 px Pause / Resume / Try Again and Cancel, a bar), In Progress, Downloaded; "Downloaded Music" without uploads ([uploads](uploads.md)) | clamped to 700 px |
 | Devices | `AdwDialog` (bottom sheet on phones): Play On (this device, the account's other devices, a check where it plays), the volume there while this device is the remote, Listen Together (Start a Session, Join with Code); in a session the code (`title-1`), its QR code (198 px, always dark on white so that cameras read it, #92), who listens, Leave or End Session ([devices](connect.md)) | 420×600 |
 
 Every page is pushed onto one `AdwNavigationView`, so the swipe back

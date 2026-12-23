@@ -37,7 +37,7 @@ sources:
 - **The list** is the one of the downloads (Preferences → Offline →
   Downloads, also from the Uploads row on General), titled Downloads and
   Uploads while there are uploads: one row per album with its progress,
-  Pause, Resume, Retry with the reason, Cancel with Undo.
+  Pause, Resume, Try Again with the reason, Cancel with Undo.
 - **Networks**: as for downloads: Wi-Fi unless Download Using Mobile Data
   is on, Only at Home, nothing in Offline Mode.
 - The local file stays and keeps playing from the phone.
@@ -115,7 +115,7 @@ scan with a stand-in, what the server lacks) and
 the toolkit's WebDAV stand-in (`tests/lib/webdav_server.py` of the
 checkout the shared package comes from): an album with a like, a play and
 a playlist entry, a song the server has, a user who may not scan, networks,
-a read-only folder and Retry, cancel and Undo, a wrong login repaired in
+a read-only folder and Try Again, cancel and Undo, a wrong login repaired in
 Preferences, another start.
 
 **Not tested**: a real Navidrome with rclone or nginx, a real proxy with a

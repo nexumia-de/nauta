@@ -299,7 +299,7 @@ Preferences → **Offline** (`offline_preferences.py`)[^nauta-55]:
   pass the limit is downloaded as far as it fits; the rest fails with
   kind `space`, shown as "Waiting for space, 120 MB missing" on the
   button, the collection's page and the list. Raising the limit, removing
-  a collection or tapping Retry queues them again (`retry_space`). A
+  a collection or tapping Try Again queues them again (`retry_space`). A
   song that was downloading at that moment may have measured the room
   before it grew (the engine measures once per start, on its worker
   thread); if it then fails for space, it is queued once more

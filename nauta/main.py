@@ -16,6 +16,11 @@ from nauta import (APP_ID, NAME, NIGHTLY, REPO, REPO_URL, SUPPORT_URL,  # noqa: 
 
 log = logging.getLogger("nauta")
 
+# The metainfo in the source tree, for the release notes when Nauta runs
+# without being installed.
+SOURCE_METAINFO = (Path(__file__).resolve().parent.parent / "data"
+                   / "de.nexumia.Nauta.metainfo.xml")
+
 
 def demo_folder():
     """A new folder for the demo's data, removed when the app quits."""
@@ -126,6 +131,7 @@ class Application(Adw.Application):
         self.downloads = None
         self.musicbrainz = None
         self.link = None
+        self.whats_new = None
         for name, callback in (("about", self._on_about),
                                ("find-music", self._on_find_music),
                                ("preferences", self._on_preferences),
@@ -199,7 +205,7 @@ class Application(Adw.Application):
             GLib.Variant.new_boolean(self.connection.account.offline_mode))
         action.connect("change-state", self._on_offline_mode)
         self.add_action(action)
-        from phosh_toolkit import feedback, style
+        from phosh_toolkit import feedback, style, whats_new
         style.apply(self.connection.account.style)
         # Report a Problem: no `client`, the connection's own one carries
         # the music server's certificate and proxy login, which must never
@@ -207,8 +213,16 @@ class Application(Adw.Application):
         from nauta.keyring import KEYRING
         feedback.install(self, repo=REPO, app_name=NAME,
                          version=VERSION_LABEL, keyring=KEYRING)
+        # What's New (docs/release-channels.md#whats-new-in-the-app).
+        self.whats_new = whats_new.install(self, source=SOURCE_METAINFO)
 
     def do_activate(self):
+        window = self._present_window()
+        # The demo stores nothing, and its screenshots show no toast.
+        if not os.environ.get("NAUTA_DEMO"):
+            self.whats_new.announce(window.toasts.add_toast)
+
+    def _present_window(self):
         from nauta.window import Window
         # A window hidden while music plays is not "active" any more.
         window = self.props.active_window or next(iter(self.get_windows()), None)
@@ -221,12 +235,14 @@ class Application(Adw.Application):
                 # libadwaita's striped header bar for development builds.
                 window.add_css_class("devel")
         window.present()
+        return window
 
     def do_open(self, files, *_):
         """A join link (docs/connect.md#the-join-link), also as the start
-        of the app."""
-        self.activate()
-        self.get_windows()[0].join_links.open(files[0].get_uri())
+        of the app. What's New waits for the next start without a link: its
+        toast would delay the link's own or run out behind its dialog."""
+        window = self._present_window()
+        window.join_links.open(files[0].get_uri())
 
     def _on_offline_mode(self, action, value):
         # A window hidden while music plays is not "active".
@@ -380,7 +396,7 @@ class Application(Adw.Application):
             dialog.present(window)
 
     def _on_about(self, *_):
-        from phosh_toolkit import feedback
+        from phosh_toolkit import feedback, release_notes
         dialog = Adw.AboutDialog(
             application_name=NAME,
             application_icon=APP_ID,
@@ -392,6 +408,7 @@ class Application(Adw.Application):
             comments="Listen to your Navidrome library on a Phosh phone. Not "
                      "affiliated with the Navidrome project.",
         )
+        release_notes.add_to(dialog, APP_ID, SOURCE_METAINFO)
         dialog.add_link("Support Development", SUPPORT_URL)
         # Data sources of the discography (docs/discography.md#licences).
         dialog.add_acknowledgement_section("Discography", [
