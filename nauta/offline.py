@@ -17,6 +17,7 @@ from nauta import offline_quality, settings
 from nauta.offline_extras import Extras
 from nauta.offline_fetch import Source
 from nauta.local_library import is_local
+from nauta.offline_finished import Finished, TakeFinished, fits
 from nauta.offline_folder import CHECK_EVERY, Folder
 from nauta.offline_jobs import Jobs, unlink
 from nauta.offline_move import Move
@@ -54,7 +55,7 @@ def connection_root(connection):
                 or account_root(connection.account))
 
 
-class Offline(Manage, Jobs, Folder, Move, GObject.Object):
+class Offline(Manage, Jobs, Folder, TakeFinished, Move, GObject.Object):
     """Signals: "changed" when a song finished, a collection was added,
     removed or brought up to date, or the network condition moved;
     "problem" (message) for something the user should read once."""
@@ -74,6 +75,7 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
                            else connection.account.download_folder or None)
         self._source = Source(connection, self._on_streaming)
         self._folder_problem = None
+        self.finished = Finished(self.root / "finished.json")
         self.downloader = self._make_downloader(WORKERS)
         self._change_pending = False
         # Songs that were downloading when the room last grew, see Manage.
@@ -108,6 +110,7 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         self.downloader.limit = offline_quality.limit_bytes(
             connection.account.download_limit)
         self.check_folders()
+        self._take_finished()
         if self.store.readable:
             # Not after a broken index: the files may still be wanted.
             for stray in self.store.stray_files():
@@ -355,13 +358,13 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
                 # Nobody wants it, or the server replaced the song with
                 # another format while this file finished.
                 unlink(self.downloader.root / job.target)
-            elif job.size == ((entry["size"] or None) if job.resumable else None) \
-                    and self.store.finish(job.id, job.done,
-                                          keep_old=self._again is not None):
+            elif fits(job, entry) and self.store.finish(
+                    job.id, job.done, keep_old=self._again is not None):
                 self.extras.add(job.id)
                 self._unlink_stale()
                 # Not kept twice.
                 self.cache.forget(job.id)
+            self.finished.drop(job.id, job.target)
         elif job is not None and job.state == FAILED and job.error == SPACE:
             self.failed_for_space(job.id)
         elif job is not None and job.state == FAILED and job.error == EXISTS:
