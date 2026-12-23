@@ -133,13 +133,21 @@ class Subsonic:
         answer = self.call("getAlbumList2", type=kind, size=size, offset=offset)
         return (answer.get("albumList2") or {}).get("album") or []
 
-    def artists(self):
-        """All artists, flattened from the A–Z index."""
-        answer = self.call("getArtists")
+    def artist_index(self):
+        """(artists, articles, navidrome): all artists, flattened from
+        the A–Z index, the words the server leaves out when it sorts them
+        ("The El La"), and whether it says it is Navidrome."""
+        whole = self.call("getArtists")
+        answer = whole.get("artists") or {}
         out = []
-        for index in (answer.get("artists") or {}).get("index") or []:
+        for index in answer.get("index") or []:
             out += index.get("artist") or []
-        return out
+        return (out, answer.get("ignoredArticles") or "",
+                whole.get("type") == "navidrome")
+
+    def artists(self):
+        """All artists in the server's order."""
+        return self.artist_index()[0]
 
     def artist(self, artist_id):
         """The artist with its "album" list."""

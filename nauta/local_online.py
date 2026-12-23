@@ -30,8 +30,10 @@ class Stopped(Exception):
 
 
 def catalogue(api, stopped=lambda: False):
-    """(albums, artists): every album and artist of the server. Read until
-    an empty answer: a server may answer fewer than PAGE albums a call.
+    """(albums, artists, articles, navidrome): every album and artist of
+    the server, the articles it ignores when it sorts and whether it is
+    Navidrome. Read until an empty answer: a server may answer fewer than
+    PAGE albums a call.
     Raises Stopped between two calls once stopped() is true."""
     def go_on():
         if stopped():
@@ -46,7 +48,7 @@ def catalogue(api, stopped=lambda: False):
     else:
         log.warning("local: the server's album list was cut at %d", len(albums))
     go_on()
-    return albums, api.artists()
+    return (albums, *api.artist_index())
 
 
 def in_thread(work):
@@ -80,7 +82,7 @@ class Online:
         self._clock = clock
         self._start = start
         self._lock = threading.Lock()
-        self._lists = None         # (albums, artists) as last read
+        self._lists = None         # catalogue() as last read
         self._read_at = None       # when; None: to be read again
         self._retry_at = None      # not before, after a failure
         self._reading = False
