@@ -352,6 +352,7 @@ On the phone, with the Flatpak from the first release with #116:
 - [ ] Without a server (#132; Sign Out first, or the Nightly app): Use Without a
   Server shows your `~/Music`, plays in flight mode and is still there after a
   restart; Preferences → General → Connect to a Server… and signing in adds the
-  server's music.
+  server's music. Songs liked before are still in Playlists → Liked Songs, and
+  those the server has too get their star there (another client shows it).
 
 Result into [local music](local-music.md).

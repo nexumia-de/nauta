@@ -39,10 +39,7 @@ class MainPage(Adw.NavigationPage):
                 [v[2] for v in VIEWS], (AlbumsView, ArtistsView, PlaylistsView, SearchView)):
             view = cls(window)
             self.views[name] = view
-            page = self.stack.add_titled_with_icon(view, name, title, icon)
-            # A song only on the phone can't be liked or put into a playlist
-            # yet (#131, #138): the view would stay empty.
-            page.set_visible(not (self.serverless and name == "playlists"))
+            self.stack.add_titled_with_icon(view, name, title, icon)
         self._listen(self.stack, "notify::visible-child", self._on_view)
         self._listen(self.stack, "notify::visible-child", self._on_chosen)
 
@@ -157,9 +154,7 @@ class MainPage(Adw.NavigationPage):
 
     def show_view(self, index):
         if 0 <= index < len(VIEWS):
-            view = self.views[VIEWS[index][0]]
-            if self.stack.get_page(view).get_visible():
-                self.stack.set_visible_child(view)
+            self.stack.set_visible_child(self.views[VIEWS[index][0]])
 
     def show_search(self):
         """The Search view with its entry focused (Ctrl+F)."""

@@ -242,7 +242,9 @@ def test_what_waits_is_handed_over_when_the_server_has_the_song(
     window.favourites.set_liked("song", local, True)
     window.local_state.play(local, at=1234)
     window.local_state.add("pl-commute", [local], None)
-    # A server page read online looks for the waiting song.
+    # A server page read online looks for the waiting song, once the
+    # server's lists are there (a page read before does not).
+    run_until(lambda: window.local_online.latest is not None, 15)
     window.show_album({"id": LOW_TIDE, "name": "Low Tide"})
     page = visible(window)
     run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
@@ -266,6 +268,33 @@ def test_an_open_playlist_shows_the_song_handed_over(window, demo, swell):
     run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
     hand_over(window, {swell["id"]: song})
     run_until(lambda: page.songs[0]["id"] == song["id"], 15)
+
+
+def test_many_plays_are_handed_over_with_one_write(window, demo, swell, monkeypatch):
+    """The plays of months without a server: a write for each of them held
+    up the window for seconds."""
+    from nauta.local_handover import hand_over
+    from nauta.outbox import Outbox
+    from nauta.play_history import History, now_ms
+    song, now, state = on_server(window, demo), now_ms(), window.local_state
+    history = window.offline.smart.history
+    before = len(history.songs.get(song["id"], {"plays": ()})["plays"])
+    for n in range(120):
+        state.play(swell, at=now - n)
+    kept, writes = [], []
+    monkeypatch.setattr(window.sender, "flush", lambda: None)
+    monkeypatch.setattr(Outbox, "save", lambda box: kept.append(len(box.entries)))
+    monkeypatch.setattr(History, "save", lambda h: writes.append(h))
+    hand_over(window, {swell["id"]: song})
+    entries = window.sender.outbox.entries
+    assert kept == [120] and writes == [history]
+    assert {(e["song"], e["time"]) for e in entries} == \
+        {(song["id"], now - n) for n in range(120)}
+    assert len(history.songs[song["id"]]["plays"]) == before + 120
+    assert not state.plays
+    monkeypatch.undo()
+    window.sender.flush()
+    run_until(lambda: not window.sender.outbox.entries, 15)
 
 
 def test_what_the_server_does_not_take_waits_again(window, demo, swell):

@@ -20,6 +20,8 @@ class LikedPage(LoadingPage):
         self._route = window.connection.connect("state-changed", self._on_state)
         self.downloaded = offline_button.filter_toggle()
         self.downloaded.connect("toggled", self._on_downloaded)
+        # Without a server everything is on the phone.
+        self.downloaded.set_visible(not window.connection.serverless)
         self.header_bar.pack_end(self.downloaded)
         # "hidden" comes while the page is still in the view.
         self.connect("notify::parent", self._on_parent)
@@ -100,8 +102,10 @@ class LikedPage(LoadingPage):
         if not (songs or found["album"] or found["artist"]):
             body.append(Adw.StatusPage(
                 icon_name="non-starred-symbolic", title="Nothing Liked Yet",
-                description="Like songs, albums and artists with the star "
-                            "or in a song's menu"))
+                description="Like songs with the star in Now Playing or in "
+                            "a song's menu" if window.connection.serverless
+                else "Like songs, albums and artists with the star "
+                     "or in a song's menu"))
         return page(body)
 
     def _local_likes(self, shown):

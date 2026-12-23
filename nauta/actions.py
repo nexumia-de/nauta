@@ -121,13 +121,15 @@ class SongActions:
         local = is_local(song["id"])
         # Its album and artist are pages of the phone. (Next to a server's
         # library they are still left out.) Without a server there are no
-        # likes or playlists.
-        pages = not local or window.connection.serverless
-        if not window.connection.serverless:
+        # playlists yet (#138), and only the phone's songs can be liked.
+        serverless = window.connection.serverless
+        pages = not local or serverless
+        if local or not serverless:
             liked = window.favourites.liked(song)
             mine.append("Remove from Liked Songs" if liked else "Add to Liked Songs",
                         "item.like")
             actions["like"] = lambda: self.toggle_like(favourites.SONG, song)
+        if not serverless:
             mine.append("Add to Playlist…", "item.add-to-playlist")
             actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(
                 window, [song])

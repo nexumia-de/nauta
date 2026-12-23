@@ -144,9 +144,7 @@ def test_the_library_is_the_music_folders_and_nothing_is_asked(
     assert not main.banner.get_revealed() and main.title.get_subtitle() == ""
     assert not main.downloaded.get_visible()
     shown = [p.get_name() for p in main.stack.get_pages() if p.get_visible()]
-    assert shown == ["albums", "artists", "search"]
-    window.show_view(2)         # Ctrl+3, the hidden Playlists view
-    assert main.stack.get_visible_child_name() == "albums"
+    assert shown == ["albums", "artists", "playlists", "search"]
 
     # Search, without the row that looks for new music.
     window.show_search("less")
@@ -172,16 +170,59 @@ def test_the_library_is_the_music_folders_and_nothing_is_asked(
     assert "On this phone" not in [w.get_tooltip_text() for w in descendants(page)]
     labels = all_labels(SongActions(window).song_menu(songs[0], 0)[0])
     assert {"Play Next", "Go to Album", "Go to Artist"} <= set(labels)
+    assert "Add to Playlist…" not in labels and "Song Radio" not in labels
     window.player.play(songs, 0)
     window.player.add(songs)
     run_until(lambda: window.player.position > 0.3, 15)
     assert len(window.player.queue) == 4
     window.show_now_playing()
-    assert not visible(window).like.get_visible()
     assert not visible(window).lyrics.get_visible()
     window.player.next()
     run_until(lambda: window.player.song["title"] == "Less"
               and window.player.position > 0.1, 15)
+    assert requests == []
+
+
+def test_songs_are_liked_without_a_server(start, folder, requests):
+    chosen(folder, remote_url="http://127.0.0.1:9", smart_downloads=True)
+    window = start()
+    run_until(lambda: window.local.has_songs(), 30)
+    songs = sorted(window.local.songs.values(), key=lambda s: s["track"])
+
+    # The Playlists view has Liked Songs and nothing a server is needed for.
+    window.show_view(2)
+    view = window.main.views["playlists"]
+    run_until(lambda: view.get_visible_child_name() == "content", 15)
+    assert "Liked Songs" in texts(view)
+    assert not {"New Playlist…", "Smart Downloads"} & set(texts(view))
+    window.show_liked()
+    page = visible(window)
+    run_until(lambda: "Nothing Liked Yet" in texts(page), 15)
+    assert not page.downloaded.get_visible()
+
+    # From a song's menu and in Now Playing.
+    menu, group = SongActions(window).song_menu(songs[0], 0)
+    assert "Add to Liked Songs" in all_labels(menu)
+    group.activate_action("like", None)
+    run_until(lambda: [s["title"] for s in getattr(page, "songs", ())]
+              == ["Nothing"], 15)
+    assert "Remove from Liked Songs" in all_labels(
+        SongActions(window).song_menu(songs[0], 0)[0])
+    window.player.play(songs, 1)
+    window.show_now_playing()
+    now = visible(window)
+    assert now.like.get_visible() and now.like.get_icon_name() == "non-starred-symbolic"
+    now.like.emit("clicked")
+    assert now.like.get_icon_name() == "starred-symbolic"
+    window.nav.pop()
+    run_until(lambda: [s["title"] for s in page.songs] == ["Less", "Nothing"], 15)
+    # A song of an earlier account's queue is not on the phone.
+    assert "Add to Liked Songs" not in all_labels(
+        SongActions(window).song_menu({"id": "s1", "title": "Far"}, 0)[0])
+    window.destroy()
+
+    window = start()        # kept across a restart
+    assert window.favourites.liked(songs[0]) and window.favourites.liked(songs[1])
     assert requests == []
 
 
@@ -259,6 +300,8 @@ def test_a_server_added_later_joins_its_music(start, folder, demo, monkeypatch):
     songs = list(window.local.songs.values())
     window.player.play(songs, 0)
     run_until(lambda: window.player.position > 0.1, 15)
+    window.favourites.set_liked("song", songs[0], True)
+    window.local_state.play(songs[1], at=5)
 
     dialog = PreferencesDialog(window)
     assert dialog.music is not None and not hasattr(dialog, "offline_page")
@@ -289,6 +332,11 @@ def test_a_server_added_later_joins_its_music(start, folder, demo, monkeypatch):
     assert not settings.Store().load().without_server
     # The server's downloads get a directory of their own.
     assert window.offline.root != root
+    # The likes and plays came along and wait for the server's songs.
+    assert window.favourites.liked(songs[0])
+    assert (songs[1]["id"], 5) in [(p["song"]["id"], p["time"])
+                                   for p in window.local_state.plays]
+    assert not (root / "local-only.json").exists()
     run_until(lambda: window.connection.state == "remote", 15)
     # The page may show the server's albums first: its lists are read in the
     # background, and the album only on the phone comes with them (#152).

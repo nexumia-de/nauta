@@ -139,6 +139,11 @@ class Sender(GObject.Object):
         self.outbox.play(song_id, at)
         self.flush()
 
+    def plays(self, plays):
+        """Earlier plays, [(song id, time in ms)]."""
+        self.outbox.plays(plays)
+        self.flush()
+
     def star(self, kind, item_id, liked):
         self.outbox.star(kind, item_id, liked)
         self.flush()
