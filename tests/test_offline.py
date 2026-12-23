@@ -8,7 +8,9 @@ import threading
 import pytest
 from gi.repository import Gio, GLib
 from phosh_toolkit import router
-from phosh_toolkit.download_queue import DONE, Job, Queue
+from phosh_toolkit.download_fetch import SPACE
+from phosh_toolkit.download_queue import DONE, FAILED, PAUSED, QUEUED, Job, Queue
+from phosh_toolkit.http import AUTH, HttpError
 
 from conftest import run_until
 from nauta import connection, offline, offline_sync, settings
@@ -477,6 +479,49 @@ def test_jobs_nobody_wants_leave_the_queue_with_one_write(manager, large):
     manager.store.remove_collection(PLAYLIST, "pl-large")
     manager._resume_queue()
     assert writes == [0] and manager.downloader.jobs() == []
+
+
+def test_a_large_queued_playlist_is_paused_and_resumed_with_one_write(manager, large):
+    _songs, writes = large
+    manager.pause_collection(PLAYLIST, "pl-large")
+    assert writes == [300]
+    assert {job.state for job in manager.downloader.jobs()} == {PAUSED}
+    manager.resume_collection(PLAYLIST, "pl-large")
+    assert writes == [300, 300]
+    assert {job.state for job in manager.downloader.jobs()} == {QUEUED}
+
+
+def fail(manager, song_ids, kind):
+    for song_id in song_ids:
+        job = manager.downloader.queue.get(song_id)
+        job.state, job.error = FAILED, kind
+
+
+def test_songs_that_waited_for_space_are_queued_again_with_one_write(manager, large):
+    songs, writes = large
+    ids = [s["id"] for s in songs]
+    fail(manager, ids[:200], SPACE)
+    fail(manager, ids[200:250], "http")
+    manager.retry_space()
+    assert writes == [300]
+    # A song that failed for another reason is not tried again.
+    assert [job.id for job in manager.downloader.jobs()
+            if job.state == FAILED] == ids[200:250]
+
+
+def test_a_retry_after_a_block_is_one_write_and_leaves_what_the_user_paused(
+        manager, large):
+    songs, writes = large
+    ids = [s["id"] for s in songs]
+    manager.downloader.pause_many(ids[:10])
+    fail(manager, ids[10:], "http")
+    manager.downloader._blocked = HttpError(AUTH, "signed out")
+    writes.clear()
+    manager.retry_unpaused()
+    assert writes == [300] and manager.downloader.blocked is None
+    assert [job.id for job in manager.downloader.jobs()
+            if job.state == PAUSED] == ids[:10]
+    assert {job.state for job in manager.downloader.jobs()} == {PAUSED, QUEUED}
 
 
 @pytest.mark.parametrize("change", [{"suffix": "ogg"}, {"size": 12345}])
