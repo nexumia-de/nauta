@@ -1,15 +1,17 @@
 """Downloads in a folder the user chose (docs/offline.md): readable
 names, the default unchanged, a folder that goes away, removal that
 touches only the app's own files, Move Downloads in both directions."""
+import errno
 import json
 import os
+import threading
 import time
 
 import pytest
-from phosh_toolkit import router
+from phosh_toolkit import download_publish, router
 
 from conftest import run_until
-from nauta import connection, offline, offline_move, offline_names, offline_sync, settings
+from nauta import connection, offline, offline_names, offline_sync, settings
 from nauta.demo import AUDIO_BYTES, PASSWORD
 from nauta.offline_entries import entry_targets
 from nauta.offline_store import ALBUM, SMART, SMART_ID, Store
@@ -413,15 +415,190 @@ def test_a_name_in_the_new_folder_is_not_overwritten(conn, card):
         manager.close()
 
 
-def appear_during_copy(monkeypatch, wanted):
-    """The user's file comes while the first song is being copied."""
-    real = offline_move.shutil.copyfileobj
+def on_second_chunk(monkeypatch, act):
+    """`act()` once, in the worker, when copy_new() asks for the second
+    time whether to go on: the first song's part file is on the disk.
+    Returns that part's path once it was there."""
+    real, asks, parts = download_publish.copy_new, [], []
 
-    def copy(src, dst, size):
-        if not wanted.exists():
+    def copy_new(source, target, cancelled=None, root=None):
+        def ask():
+            asks.append(None)
+            if len(asks) == 2:
+                part = download_publish.part_path(target)
+                parts.extend([part] if part.is_file() else [])
+                act()
+            return cancelled()
+        real(source, target, ask, root)
+    monkeypatch.setattr(download_publish, "copy_new", copy_new)
+    return parts
+
+
+def test_stop_ends_the_move_inside_a_song(conn, card, monkeypatch):
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        result, stops = [], []
+        parts = on_second_chunk(monkeypatch, lambda: stops[0]())
+        begin = threading.Event()
+        on_main = manager._on_main
+        monkeypatch.setattr(     # the worker waits until stop() is known
+            manager, "_on_main", lambda call: begin.wait(10) and on_main(call))
+        stops.append(manager.move_downloads(
+            lambda done, total: None, result.append))
+        begin.set()
+        run_until(lambda: result, 30)
+        # Stopped, not failed; the part and the new folders are gone.
+        assert len(parts) == 1
+        assert (result[0].moved, result[0].failed, result[0].stopped) \
+            == (0, 0, True)
+        assert list(card.iterdir()) == []
+        assert len(manager.movable()) == 6
+        assert manager.status(ALBUM, ALBUM_ID)[0] == offline.FINISHED
+    finally:
+        manager.close()
+
+
+def test_closing_ends_the_move_inside_a_song(conn, card, monkeypatch):
+    manager = offline.Offline(conn)
+    reached, closed = threading.Event(), threading.Event()
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        parts = on_second_chunk(
+            monkeypatch, lambda: (reached.set(), closed.wait(10)))
+        manager.move_downloads(lambda done, total: None, lambda result: None)
+        run_until(reached.is_set, 30)
+    finally:
+        manager.close()
+        closed.set()
+    run_until(lambda: not [t for t in threading.enumerate()
+                           if t.name == "download-move"], 10)
+    assert len(parts) == 1
+    assert list(card.iterdir()) == []
+    assert len(list(manager.root.glob("songs/*"))) == 6
+
+
+def test_a_folder_that_goes_away_during_the_move_is_not_made_again(
+        conn, card, monkeypatch):
+    """The card is taken out between the choice of the name and the
+    copy: no folder in its place on the phone's own storage."""
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        real = download_publish.copy_new
+
+        def copy_new(*args, **kwargs):
+            if card.is_dir():
+                card.rmdir()
+            real(*args, **kwargs)
+        monkeypatch.setattr(download_publish, "copy_new", copy_new)
+        result = moved(manager)
+        assert (result.moved, result.failed, result.stopped) == (0, 1, False)
+        assert not card.exists()
+        assert len(list(manager.root.glob("songs/*"))) == 6
+    finally:
+        manager.close()
+
+
+def test_the_old_file_goes_only_when_the_new_name_is_on_the_disk(
+        conn, card, monkeypatch):
+    """The directory is synced after the copy got its name; if that
+    fails, the song stays where it was. (A fake os.fsync: no real card,
+    no real power cut.)"""
+    manager = offline.Offline(conn)
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        real = os.fsync
+
+        def fsync(fd):
+            path = os.readlink(f"/proc/self/fd/{fd}")
+            if os.path.isdir(path) and path.startswith(str(card)):
+                raise OSError(errno.EIO, "Input/output error")
+            real(fd)
+        monkeypatch.setattr(os, "fsync", fsync)
+        result = moved(manager)
+        assert (result.moved, result.failed) == (0, 6)
+        assert files(card) == []
+        assert len(list(manager.root.glob("songs/*"))) == 6
+    finally:
+        manager.close()
+
+
+def test_a_second_move_waits_for_the_song_of_the_stopped_one(
+        conn, card, monkeypatch):
+    """Stop closes the dialog while the last sync of a song still runs
+    on a slow card, and the user moves again: two workers on one song
+    would use one part and one name, and copy_new() of the second
+    removes what the first has just moved. (The slow card is a fake
+    os.fsync.)"""
+    manager = offline.Offline(conn)
+    syncing, second, first_done = (threading.Event() for _ in range(3))
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        songs = conn.api.album(ALBUM_ID)["song"]
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        real_copy, real_sync, copies = download_publish.copy_new, os.fsync, []
+
+        def copy_new(source, target, cancelled=None, root=None):
+            copies.append(target)
+            asks = []
+
+            def ask():
+                asks.append(None)
+                if len(copies) == 2 and len(asks) == 2:
+                    second.set()
+                    first_done.wait(5)
+                return cancelled()
+            real_copy(source, target, ask, root)
+
+        def fsync(fd):
+            if not syncing.is_set():
+                syncing.set()
+                second.wait(1)      # not reached: the second one waits
+            real_sync(fd)
+        monkeypatch.setattr(download_publish, "copy_new", copy_new)
+        monkeypatch.setattr(os, "fsync", fsync)
+        one, two = [], []
+        stop = manager.move_downloads(
+            lambda done, total: None,
+            lambda result: (one.append(result), first_done.set()))
+        run_until(syncing.is_set, 30)
+        stop()
+        manager.move_downloads(lambda done, total: None, two.append)
+        run_until(lambda: one and two, 30)
+        assert (one[0].moved, one[0].stopped) == (1, True)
+        assert (two[0].moved, two[0].failed) == (5, 0)
+        assert all(manager.path(s["id"]).stat().st_size == AUDIO_BYTES
+                   for s in songs)
+        assert len(files(card)) == 6
+    finally:
+        manager.close()
+
+
+def appear_during_copy(monkeypatch, wanted):
+    """The user's file comes while the first song is being copied: its
+    data is written, its name not given yet."""
+    real = os.fsync
+
+    def fsync(fd):
+        if wanted.parent.is_dir() and not wanted.exists():
             wanted.write_bytes(b"mine")
-        real(src, dst, size)
-    monkeypatch.setattr(offline_move.shutil, "copyfileobj", copy)
+        real(fd)
+    monkeypatch.setattr(os, "fsync", fsync)
 
 
 @pytest.mark.parametrize("no_links", [False, True])

@@ -1,20 +1,24 @@
 """Move Downloads (docs/offline.md): the songs that are finished go to
 the folder chosen now, one at a time. A mixin of `nauta.offline.Offline`.
 
-The order keeps every song playable: the copy is written under a hidden
-name and renamed, the index is changed on the main loop, and only then
-the old file is deleted. A stop, a lost card or a crash leaves songs
-either at the old or at the new place, never in neither."""
+The order keeps every song playable: the toolkit's `copy_new()` writes
+the copy under a hidden name and renames it, the index is changed on the
+main loop, and only then the old file is deleted. A stop, a lost card or
+a crash leaves songs either at the old or at the new place, never in
+neither."""
 import logging
 import os
-import shutil
 import threading
-from pathlib import Path
 
 from gi.repository import GLib
 from phosh_toolkit import download_publish
 
-PUBLISH_TRIES = 20
+NAME_TRIES = 20
+
+# One move at a time, also after the account was opened again: a stopped
+# one may still sync its last song when the next starts, and two
+# copy_new() to one name remove each other's files.
+_moving = threading.Lock()
 
 log = logging.getLogger("nauta.offline")
 
@@ -44,19 +48,30 @@ class Move:
         total = len(self.movable())
         result, stop = Moved(), threading.Event()
         threading.Thread(
-            target=self._move, args=(result, stop, total, progress, finished),
+            target=self._move_alone,
+            args=(result, stop, total, progress, finished),
             daemon=True, name="download-move").start()
         return stop.set
 
+    def _move_alone(self, *args):
+        with _moving:
+            self._move(*args)
+
     def _move(self, result, stop, total, progress, finished):
+        def stopped():
+            return stop.is_set() or self._closed
+
         names = self._on_main(self.store.names)
         for song_id in self._on_main(self.movable):
-            if stop.is_set() or self._closed:
+            if stopped():
                 result.stopped = True
                 break
             try:
-                if self._move_one(song_id, names):
+                if self._move_one(song_id, names, stopped):
                     result.moved += 1
+            except InterruptedError:    # an OSError: a stop, no failure
+                result.stopped = True
+                break
             except OSError as e:
                 result.failed += 1
                 result.problem = str(e)
@@ -68,33 +83,32 @@ class Move:
         GLib.idle_add(self._moved, result, finished,
                       priority=GLib.PRIORITY_DEFAULT)
 
-    def _move_one(self, song_id, names):
-        plan = self._on_main(lambda: self.store.plan_move(song_id, names))
-        if plan is None:
-            return False
-        source, target, folder, rel = plan
-        if not Path(source).is_file():
-            return False
-        if folder:
-            # The folder itself must be there: never made on a card
-            # that is out.
-            if not Path(folder).is_dir():
-                raise FileNotFoundError("The download folder is not there")
-        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        part = target.with_name("." + target.name + ".part")
-        try:
-            with open(source, "rb") as src, open(part, "wb") as dst:
-                shutil.copyfileobj(src, dst, 1024 * 1024)
-                dst.flush()
-                os.fsync(dst.fileno())
-            target, rel = self._publish(song_id, part, target, folder, rel,
-                                        names)
-        except OSError:
-            part.unlink(missing_ok=True)
-            raise
-        if target is None:
-            part.unlink(missing_ok=True)
-            return False        # the song stays where it is
+    def _move_one(self, song_id, names, stopped):
+        """Move one song; False if it stays where it is. A taken name
+        is never replaced: in the user's folder the next free one is
+        planned, below the app's own directory the song stays."""
+        for _ in range(NAME_TRIES):
+            plan = self._on_main(lambda: self.store.plan_move(song_id, names))
+            if plan is None:
+                return False
+            source, target, folder, rel = plan
+            if not source.is_file():
+                return False
+            try:
+                # Never makes the root itself, on a card that is out.
+                download_publish.copy_new(source, target, stopped,
+                                          root=folder or self.store.root)
+            except FileExistsError:
+                log.info("move %s: the name is taken", song_id)
+                if not folder:
+                    return False
+                continue
+            return self._commit(song_id, source, target, folder, rel)
+        return False
+
+    def _commit(self, song_id, source, target, folder, rel):
+        """The copy is on the disk: the index gets its place and the old
+        file goes, or the copy if the song changed meanwhile."""
         kept = self._on_main(
             lambda: self.store.commit_move(song_id, source, folder, rel))
         if not kept:
@@ -105,28 +119,6 @@ class Move:
             return False
         self._on_main(self._unlink_stale)
         return True
-
-    def _publish(self, song_id, part, target, folder, rel, names):
-        """Give the finished copy its name without replacing a file
-        that is there now (toolkit `publish_new`). A taken name in the
-        user's folder is left alone and the next free one is tried; a
-        taken name below the app's own directory, or no free name, is
-        a refusal: (None, None) and the song stays at its old place."""
-        for _ in range(PUBLISH_TRIES):
-            try:
-                download_publish.publish_new(part, target)
-                return target, rel
-            except FileExistsError:
-                log.info("move %s: %s appeared, trying another name",
-                         song_id, target.name)
-            if not folder:
-                return None, None
-            plan = self._on_main(lambda: self.store.plan_move(song_id, names))
-            if plan is None:
-                return None, None
-            target, rel = plan[1], plan[3]
-            target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        return None, None
 
     def _moved(self, result, finished):
         if not self._closed:
