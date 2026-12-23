@@ -47,6 +47,7 @@ class Socket:
         message.add_flags(Soup.MessageFlags.NO_REDIRECT)
         if http.certificate is not None:
             message.set_tls_client_certificate(http.certificate)
+        message.connect("network-event", _before_handshake)
         key = origin(url)
         if http.cookies.get(key):
             message.props.request_headers.replace("Cookie", http.cookies[key])
@@ -92,3 +93,12 @@ class Socket:
         if connection is not None and \
                 connection.get_state() == Soup.WebsocketState.OPEN:
             connection.close(Soup.WebsocketCloseCode.NORMAL, None)
+
+
+def _before_handshake(_message, event, connection):
+    """Keep this connection's TLS session from later ones: glib-networking
+    stores it for the whole process and finds it again whatever client
+    certificate they have, so the music server on the same host would take
+    a removed certificate for still there (#212)."""
+    if event == Gio.SocketClientEvent.TLS_HANDSHAKING:
+        connection.set_property("session-resumption-enabled", False)
