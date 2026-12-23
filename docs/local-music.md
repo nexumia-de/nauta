@@ -162,7 +162,9 @@ the first page waited for them and held all others on a lock):
   asking the server again: the Albums and Artists views take the local items
   between the server's (`library.View.merge_local`, `widgets.update_store`:
   only those rows change, so the place stays; a list at its top stays at the
-  top), search results and open album and artist pages are shown again at the
+  top; a scrolled list behind another tab or page takes them when it is shown
+  again, because GTK then focuses a card and scrolls to it, which was the top
+  when albums had come in above, #164), search results and open album and artist pages are shown again at the
   same place, and the songs of an open playlist or of Liked Songs are noted as
   files (`Favourites` asks the server for Liked Songs itself, so
   `LikedPage` notes them, also when it loads later). A view still reading its

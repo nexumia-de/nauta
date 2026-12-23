@@ -1,6 +1,6 @@
 """The views of the main page: Albums, Artists and Playlists, each
 loaded on first show from the server or the phone (docs/offline.md)."""
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk
 
 from nauta import playlist_edit, smart_page, text, widgets
 from nauta.local_merge import MAX_ALBUMS, MERGED, from_phone
@@ -51,10 +51,11 @@ class View(Gtk.Stack):
         self.window = window
         self.loaded = False
         self._generation = 0
-        # The answers are still coming, and the local songs changed
-        # meanwhile (merge_local).
+        # The answers are still coming, or the view is scrolled and not
+        # on screen, and the local songs changed meanwhile (merge_local).
         self._reading = False
         self._merge_due = False
+        self.connect("map", self._on_map)
         # Show only what is on the phone (MainPage's Downloaded toggle).
         self.only_downloaded = False
 
@@ -91,13 +92,32 @@ class View(Gtk.Stack):
             if online is not None and online.latest is not None:
                 self.merge_local(online.latest)
 
+    def _on_map(self, _view):
+        """Shown again: do the merge that waited for it, once the focus
+        is set too and before the next frame is drawn."""
+        def shown():
+            if not self._reading:
+                self.finished()
+            return GLib.SOURCE_REMOVE
+        if self._merge_due:
+            GLib.idle_add(shown, priority=GLib.PRIORITY_DEFAULT)
+
+    @property
+    def _scrolled(self):
+        content = self.get_child_by_name("content")
+        return isinstance(content, Gtk.ScrolledWindow) and \
+            content.get_vadjustment().get_value() != 0
+
     def merge_local(self, overlay):
         """The local songs or the server's lists changed (`overlay`,
         nauta.local_merge): the server's items stay, the local ones
         between them are chosen again (nauta.local_pages)."""
         if not self.loaded or self.phone:
             return
-        if self._reading:
+        if self._reading or (self._scrolled and not self.get_mapped()):
+            # When a tab is shown, GTK focuses a card of its grid and
+            # scrolls there: to the top, if items came in above
+            # meanwhile (#164).
             self._merge_due = True
         elif self.get_visible_child_name() == "content" and \
                 not from_phone(entry.data for entry in getattr(self, "store", ())):
@@ -111,9 +131,7 @@ class View(Gtk.Stack):
         if bool(wanted) != bool(len(self.store)):
             self.load()     # a list instead of the empty page, or back
             return
-        content = self.get_child_by_name("content")
-        top = isinstance(content, Gtk.ScrolledWindow) and \
-            content.get_vadjustment().get_value() == 0
+        top = not self._scrolled
         widgets.update_store(self.store, wanted)
         if top and wanted:
             # Else the first item stays the first one seen, with new
