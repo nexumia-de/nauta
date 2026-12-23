@@ -229,8 +229,7 @@ class Offline(Manage, Jobs, Folder, Move, GObject.Object):
         for undo() or finish_removal(); the files stay until then."""
         removal = self.store.remove_collection(kind, item_id)
         if removal is not None:
-            for song_id in removal.dropped:
-                self.downloader.cancel(song_id)
+            self.downloader.cancel_many(removal.dropped)
             self.emit("changed")
         return removal
 

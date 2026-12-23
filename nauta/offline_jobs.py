@@ -24,7 +24,7 @@ log = logging.getLogger("nauta.offline")
 class Jobs:
     def _enqueue(self, song_ids):
         names = self.store.names() if self.store.folder else None
-        jobs, planned = [], False
+        jobs, outdated, planned = [], [], False
         for song_id in song_ids:
             entry = self.store.songs.get(song_id)
             if entry is None:
@@ -35,7 +35,7 @@ class Jobs:
                     if not self._format_known(song_id, quality):
                         # A job for the quality before would only fetch
                         # a file that is thrown away.
-                        self.downloader.cancel(song_id)
+                        outdated.append(song_id)
                         continue
                     self.store.plan(song_id, self._codec)
                     planned = True
@@ -54,8 +54,10 @@ class Jobs:
                     (job.target, job.size):
                 # The server replaced the file while the old one waited,
                 # or the quality changed.
-                self.downloader.cancel(song_id)
+                outdated.append(song_id)
             jobs.append(job)
+        # Before the new jobs come: the queue takes no id twice.
+        self.downloader.cancel_many(outdated)
         if planned:
             # Once for all songs: it writes the whole index (#199).
             self.store.save()
@@ -144,16 +146,18 @@ class Jobs:
         """Queue what the index wants and the queue does not have; drop
         queued jobs nobody wants (also those of songs that are complete
         again: Download Again was undone)."""
+        unwanted = []
         for job in self.downloader.jobs():
             entry = self.store.songs.get(job.id)
             if entry is None or entry["done"]:
-                self.downloader.cancel(job.id)
+                unwanted.append(job.id)
+        self.downloader.cancel_many(unwanted)
         self._enqueue(self.store.unfinished())
 
     def _discard(self, dropped):
         """Delete the files of songs no collection holds."""
+        self.downloader.cancel_many(dropped)
         for song_id, entry in dropped.items():
-            self.downloader.cancel(song_id)
             self._source.formats.pop(song_id, None)
             for target in entry_targets(song_id, entry):
                 remove(self.root, target)

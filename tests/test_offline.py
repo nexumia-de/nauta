@@ -430,6 +430,55 @@ def test_a_large_playlist_is_queued_with_one_write(manager, conn, monkeypatch):
     assert manager.downloader.get("tr-7").size == 12345
 
 
+@pytest.fixture
+def large(manager, conn, monkeypatch):
+    """A playlist of 300 songs that waits in the queue: its songs and the
+    list of the queue's length at each write of its file from now on."""
+    manager.downloader.set_allowed(False)
+    song = fetch(conn, ALBUM, ALBUM_ID).songs[0]
+    songs = [{**song, "id": f"tr-{n}", "title": f"Song {n}"} for n in range(300)]
+    manager.download(PLAYLIST, "pl-large", offline_sync.Fresh("Large", songs))
+    writes = []
+    real = Queue.save
+    monkeypatch.setattr(Queue, "save",
+                        lambda queue: writes.append(len(queue)) or real(queue))
+    return songs, writes
+
+
+def test_a_large_queued_playlist_is_removed_with_one_write(manager, large):
+    songs, writes = large
+    removal = manager.remove(PLAYLIST, "pl-large")
+    assert writes == [0] and manager.downloader.jobs() == []
+    manager.undo(removal)
+    assert writes == [0, 300]
+    assert [job.id for job in manager.downloader.jobs()] == [s["id"] for s in songs]
+    manager.finish_removal(manager.remove(PLAYLIST, "pl-large"))
+    assert writes == [0, 300, 0]    # nothing is left to cancel at the end
+
+
+def test_songs_replaced_on_the_server_leave_the_queue_with_one_write(manager, large):
+    songs, writes = large
+    # All files are others now: every old job goes before the new ones come.
+    songs = [{**s, "size": 12345} for s in songs]
+    manager.download(PLAYLIST, "pl-large", offline_sync.Fresh("Large", songs))
+    assert writes == [0, 300]
+    assert {job.size for job in manager.downloader.jobs()} == {12345}
+
+
+def test_songs_taken_off_a_playlist_leave_the_queue_with_one_write(manager, large):
+    songs, writes = large
+    manager.download(PLAYLIST, "pl-large", offline_sync.Fresh("Large", songs[:10]))
+    assert writes == [10]
+    assert [job.id for job in manager.downloader.jobs()] == [s["id"] for s in songs[:10]]
+
+
+def test_jobs_nobody_wants_leave_the_queue_with_one_write(manager, large):
+    _songs, writes = large
+    manager.store.remove_collection(PLAYLIST, "pl-large")
+    manager._resume_queue()
+    assert writes == [0] and manager.downloader.jobs() == []
+
+
 @pytest.mark.parametrize("change", [{"suffix": "ogg"}, {"size": 12345}])
 def test_a_file_finished_after_the_song_was_replaced_does_not_count(
         manager, conn, change):

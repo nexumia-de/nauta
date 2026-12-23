@@ -13,7 +13,7 @@ from nauta import offline, offline_jobs, offline_quality, offline_sync
 from nauta.demo import AUDIO_BYTES, AUDIO_SECONDS
 from nauta.offline_store import ALBUM, PLAYLIST, Store, entry_target, target_for
 from test_offline import (ALBUM_ID, PLAYLIST_ID, conn, fetch, finished,  # noqa: F401
-                          manager)
+                          large, manager)
 
 
 def use(conn, quality):
@@ -71,6 +71,15 @@ def test_a_large_playlist_is_planned_with_one_write_of_the_index(
     # Nothing new to plan: no write.
     manager._resume_queue()
     assert writes == [0]
+
+
+def test_jobs_of_the_quality_before_leave_the_queue_with_one_write(
+        manager, conn, large):      # noqa: F811
+    songs, writes = large
+    use(conn, "opus-96")
+    # The server has not said yet what it converts to: the jobs go, none come.
+    manager.download(PLAYLIST, "pl-large", offline_sync.Fresh("Large", songs))
+    assert writes == [0] and manager.downloader.jobs() == []
 
 
 def test_a_converted_album_finishes_while_frames_are_slow(
