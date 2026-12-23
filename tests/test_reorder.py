@@ -143,10 +143,12 @@ def test_the_list_scrolls_at_its_edges_while_dragging(window, demo):
 def test_a_failed_save_shows_the_servers_order(window, demo, saves, monkeypatch):
     page = open_playlist(window, demo)
     start = ids(page.songs)
+    answers = []
     monkeypatch.setattr(window.sender, "edit_playlist",
-                        lambda playlist, op, done: done(RuntimeError("Server error"), False))
+                        lambda playlist, op, done: answers.append(done))
     page._move(5, 0)
     assert page.list.get_row_at_index(0).song["id"] == start[5]
+    answers.pop()(RuntimeError("Server error"), False)
     assert window.toasts_seen[-1] == "Can't save the order: Server error"
     run_until(lambda: page.stack.get_visible_child_name() == "content"
               and ids(r.song for r in rows(page.list)) == start)
@@ -154,11 +156,11 @@ def test_a_failed_save_shows_the_servers_order(window, demo, saves, monkeypatch)
 
 @pytest.mark.parametrize("edit", ["remove", "add"])
 def test_a_move_right_after_an_edit_keeps_the_edit(window, demo, monkeypatch, edit):
-    """On a slow connection the page still shows the songs from before the
-    edit (#186)."""
+    """The order is made on a list from before the edit (#186)."""
     from nauta import playlist_edit
     page = open_playlist(window, demo)
-    start = ids(page.songs)
+    before = list(page.songs)
+    start = ids(before)
     extra = next(s for s in demo.library["songs"] if s["id"] not in start)
     api, calls, go = window.connection.api, [], threading.Event()
     real = api.update_playlist
@@ -176,8 +178,10 @@ def test_a_move_right_after_an_edit_keeps_the_edit(window, demo, monkeypatch, ed
             playlist_edit.add_songs(window, page.playlist, [extra])
             expected = [start[-1], *start[:-1], extra["id"]]
         run_until(lambda: calls, 10)
-        assert ids(page.songs) == start
-        page._move(len(start) - 1, 0)
+        # As if the page had not shown the edit yet: the order saved is
+        # that of the songs from before it.
+        page.songs[:] = before
+        page._moved(len(start) - 1, 0)
     finally:
         go.set()
     run_until(lambda: not window.sender.unsettled("pl-commute")

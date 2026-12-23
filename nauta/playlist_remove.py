@@ -23,13 +23,16 @@ def remove(window, playlist, songs, indexes):
             server.append({"index": place, "song": song})
         place += 1
 
+    # Gone at once, like the server's on the page. None: handed over to the
+    # server meanwhile.
+    entries = list(filter(None, (
+        state.remove(playlist["id"], song[ENTRY]) for song in local)))
+
     def done(error, queued):
         if error is not None:
+            _restore(window, state, playlist, entries)
             window.toast(f"Can't remove {_what(len(indexes))}: {error}")
             return
-        # None: handed over to the server meanwhile.
-        entries = [] if window.local_state is not state else list(filter(None, (
-            state.remove(playlist["id"], song[ENTRY]) for song in local)))
         count = len(server) + len(entries)
         if not count:
             window.toast("The playlist changed, nothing was removed")
@@ -48,6 +51,15 @@ def remove(window, playlist, songs, indexes):
         {**p, "song": p["song"]["id"]} for p in server]}, done)
 
 
+def _restore(window, state, playlist, entries):
+    """Put the local `entries` back, unless another account's state is
+    there by now."""
+    if window.local_state is state:
+        # Backwards: each place is the one of when it was taken out.
+        for n, entry in reversed(entries):
+            state.insert(playlist["id"], n, entry)
+
+
 def _what(count):
     return "the song" if count == 1 else "the songs"
 
@@ -61,9 +73,7 @@ def _put_back(window, state, playlist, server, entries):
     if now["id"] != playlist["id"]:         # made on the server meanwhile
         add_songs(window, now, [entry["song"] for _, entry in entries])
         return
-    # Backwards: each place is the one of when it was taken out.
-    for n, entry in reversed(entries):
-        state.insert(playlist["id"], n, entry)
+    _restore(window, state, playlist, entries)
     if not server:
         window.playlists_changed()
         return

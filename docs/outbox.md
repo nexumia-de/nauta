@@ -79,9 +79,17 @@ its own temporary folder, like its downloads.
 
 # Playlist edits and the conflict rule
 
-- With the route off, an edit is applied to the page at once: the page
-  shows the playlist as the server last said it plus the waiting edits
-  (`Outbox.edited`). Edits of one playlist join one entry, with the
+- An edit shows on the open page at once, connected or not (#193): the
+  page shows the playlist as the server has it, as far as known
+  (`PlaylistPage.server_playlist`), plus the edits it lacks
+  (`Sender.edited`: the direct one on its way, then those in the outbox).
+  An edit the server took moves from the second to the first
+  ("playlist-saved"), so it neither goes missing nor counts twice until the
+  page has read the new version. A refused one is dropped, which brings the
+  server's version back. "playlist-edited" makes the open pages look again,
+  before the next frame and once for several edits; the page is only filled
+  again when its songs or name differ, and during a drag when that ends.
+- Edits of one playlist join one entry, with the
   `changed` time of the playlist the user saw when the first edit was
   made.
 - Before the first edit of an entry is sent the server's playlist is
@@ -135,8 +143,8 @@ its own temporary folder, like its downloads.
 - A playlist page reads no version while an edit of its playlist is on its
   way, direct or from the outbox (`Sender.when_settled`, #167): the answer
   could be from before or after the edit, so the page would lack a song
-  handed over from the phone or apply an edit twice. An open page keeps its
-  songs until then, a new one its spinner; an answer that comes after an
+  handed over from the phone or apply an edit twice. An open page shows its
+  songs with the edit until then, a new one its spinner; an answer that comes after an
   edit began is asked for again. Once the app is offline no page waits: it
   shows the phone's version at once, as the edit's answer may take as long
   as the request's timeout.
@@ -159,7 +167,8 @@ requests with their times, retry after a failure, one refused play among
 good ones, likes, a lost server, playlist edits in order, the conflict,
 a new playlist, a restart. `tests/test_player.py`: a played song goes
 through the outbox. `tests/test_library_ui.py`: a playlist page edited
-offline.
+offline. `tests/test_playlist_edits_ui.py`: an open page shows direct edits
+before the server answers, and the server's version after a refusal.
 
 # Not verified
 

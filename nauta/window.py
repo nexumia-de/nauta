@@ -249,6 +249,10 @@ class Window(Adw.ApplicationWindow):
             self.sender.connect("star-refused", lambda s, kind, item, liked, message:
                                 self.toast(f"Can't save this: {message}"))
             self.sender.connect("playlists-changed", lambda s: self.playlists_changed())
+            self.sender.connect("playlist-edited", lambda s, playlist_id: [
+                page.edited() for page in self._playlist_pages(playlist_id)])
+            self.sender.connect("playlist-saved", lambda s, playlist_id, op: [
+                page.edit_saved(op) for page in self._playlist_pages(playlist_id)])
             self.favourites.attach(self.sender)
             self.player.sender = self.sender
 
@@ -400,6 +404,11 @@ class Window(Adw.ApplicationWindow):
     def show_lyrics(self):
         if self.player.song is not None:
             self.nav.push(LyricsPage(self))
+
+    def _playlist_pages(self, playlist_id):
+        return [page for page in self.nav.get_navigation_stack()
+                if isinstance(page, PlaylistPage)
+                and page.playlist["id"] == playlist_id]
 
     def playlists_changed(self):
         """Playlists were edited here or the outbox sent or dropped edits:

@@ -1,0 +1,242 @@
+"""An open playlist page shows the user's own edits at once, before the
+server answers (#193, docs/outbox.md). The answers are held back or
+refused by hand, against the demo server. Needs a display."""
+import os
+import threading
+
+import pytest
+
+from conftest import run_until
+
+if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+    pytest.skip("needs a display", allow_module_level=True)
+
+from phosh_toolkit import router  # noqa: E402
+from phosh_toolkit.http import SERVER  # noqa: E402
+
+from nauta import playlist_edit  # noqa: E402
+from nauta.api import SubsonicError  # noqa: E402
+from nauta.pages import scrolled_to  # noqa: E402
+from test_library_ui import window  # noqa: E402,F401
+from test_local_ui import add_folder, folder, labels  # noqa: E402,F401
+from test_reorder import finger_on, ids, open_playlist, rows  # noqa: E402
+
+pytestmark = pytest.mark.usefixtures("quiet")
+
+COMMUTE = "pl-commute"
+
+
+class Gate:
+    """Calls of `names` of the API wait for go(), then reach the server, or
+    fail with `error`."""
+
+    def __init__(self, monkeypatch, api, *names):
+        self.calls, self.error, self._go = [], None, threading.Event()
+        for name in names:
+            monkeypatch.setattr(api, name, self._held(name, getattr(api, name)))
+
+    def _held(self, name, real):
+        def call(*args, **kwargs):
+            self.calls.append(name)
+            self._go.wait(15)
+            if self.error is not None:
+                raise self.error
+            return real(*args, **kwargs)
+        return call
+
+    def go(self, error=None):
+        self.error = error
+        self._go.set()
+
+
+@pytest.fixture
+def saves(window, monkeypatch):  # noqa: F811
+    gate = Gate(monkeypatch, window.connection.api,
+                "update_playlist", "set_playlist_songs")
+    yield gate
+    gate.go()
+
+
+def shown(page):
+    return ids(r.song for r in rows(page.list))
+
+
+def settled(window):  # noqa: F811
+    return not window.sender.on_its_way(COMMUTE) and not window.sender.outbox.entries
+
+
+def other_song(demo, page):
+    return next(s for s in demo.library["songs"] if s["id"] not in ids(page.songs))
+
+
+def record(page, monkeypatch):
+    """The songs of every version the page shows from now on."""
+    seen, build = [], page.build
+
+    def recorded(playlist):
+        body = build(playlist)
+        seen.append(ids(page.songs))
+        return body
+    monkeypatch.setattr(page, "build", recorded)
+    return seen
+
+
+def test_two_quick_removals_leave_at_once(window, demo, saves, monkeypatch):  # noqa: F811
+    page = open_playlist(window, demo)
+    start = shown(page)
+    seen = record(page, monkeypatch)
+    page._remove(0)
+    run_until(lambda: shown(page) == start[1:], 5)
+    page._remove(0)
+    run_until(lambda: shown(page) == start[2:], 5)
+    run_until(lambda: saves.calls, 5)
+    assert demo._find_playlist(COMMUTE)["entries"] == start     # not answered yet
+    saves.go()
+    run_until(lambda: settled(window), 10)
+    assert demo._find_playlist(COMMUTE)["entries"] == start[2:]
+    changed = demo._playlist(demo._find_playlist(COMMUTE), False)["changed"]
+    run_until(lambda: page.playlist["changed"] == changed, 10)
+    # No version in between brought a song back.
+    assert all(s in (start[1:], start[2:]) for s in seen)
+    assert seen[-1] == start[2:]
+
+
+def test_an_added_song_and_a_new_name_show_at_once(window, demo, saves):  # noqa: F811
+    page = open_playlist(window, demo)
+    start, extra = shown(page), other_song(demo, page)
+    playlist_edit.add_songs(window, page.playlist, [extra])
+    run_until(lambda: shown(page) == [*start, extra["id"]], 5)
+    assert f"{len(start) + 1} songs" in "\n".join(labels(page))
+    rename = playlist_edit.rename_playlist(window, page.playlist)
+    rename.entry.set_text("Tram")
+    rename.emit("response", "ok")
+    run_until(lambda: page.get_title() == "Tram", 5)
+    assert demo._find_playlist(COMMUTE)["entries"] == start
+    saves.go()
+    run_until(lambda: settled(window), 10)
+    assert demo._find_playlist(COMMUTE)["entries"] == [*start, extra["id"]]
+    assert demo._find_playlist(COMMUTE)["name"] == "Tram"
+
+
+def test_a_refused_edit_shows_the_servers_version_again(window, demo, saves):  # noqa: F811
+    page = open_playlist(window, demo)
+    start = shown(page)
+    page._remove(1)
+    run_until(lambda: shown(page) == start[:1] + start[2:], 5)
+    saves.go(SubsonicError(SERVER, "Not allowed"))
+    run_until(lambda: shown(page) == start, 10)
+    assert window.toasts_seen[-1] == "Can't remove the song: Not allowed"
+
+
+def test_an_edit_is_not_shown_twice_while_the_page_reads(
+        window, demo, monkeypatch):  # noqa: F811
+    """The server has the first edit and the page still waits for the new
+    version: another edit neither loses the first nor shows it twice."""
+    page = open_playlist(window, demo)
+    start, extra = shown(page), other_song(demo, page)
+    seen = record(page, monkeypatch)
+    reads = Gate(monkeypatch, window.connection.api, "playlist")
+    try:
+        playlist_edit.add_songs(window, page.playlist, [extra])
+        run_until(lambda: demo._find_playlist(COMMUTE)["entries"][-1] == extra["id"]
+                  and not window.sender.on_its_way(COMMUTE) and reads.calls, 10)
+        assert shown(page) == [*start, extra["id"]]
+        # Moving a row reads the list first, so it stays on its way.
+        page._move(0, 1)
+        page.edited()
+        run_until(lambda: not page._edit_shown, 5)
+        moved = [start[1], start[0], *start[2:], extra["id"]]
+        assert shown(page) == moved
+    finally:
+        reads.go()
+    run_until(lambda: settled(window)
+              and demo._find_playlist(COMMUTE)["entries"] == moved, 10)
+    run_until(lambda: ids(page.server_playlist["entry"]) == moved
+              and shown(page) == moved, 10)
+    assert all(s.count(extra["id"]) == 1 for s in seen)
+
+
+def test_an_edit_during_a_drag_waits_for_its_end(window, demo, saves):  # noqa: F811
+    page = open_playlist(window, demo)
+    start, extra = shown(page), other_song(demo, page)
+    row = page.list.get_row_at_index(0)
+    page.reorder.begin(None, row)
+    finger_on(page.reorder, page.list.get_row_at_index(2))
+    run_until(lambda: row.get_index() == 2)
+    playlist_edit.add_songs(window, page.playlist, [extra])
+    run_until(lambda: not page._edit_shown and saves.calls, 5)
+    assert row.get_parent() is page.list and row.get_index() == 2
+    page.reorder.end()
+    moved = [*start[1:3], start[0], *start[3:], extra["id"]]
+    run_until(lambda: shown(page) == moved, 5)
+    saves.go()
+    run_until(lambda: settled(window)
+              and demo._find_playlist(COMMUTE)["entries"] == moved, 10)
+
+
+def test_the_place_stays_when_the_edit_and_the_answer_come(
+        window, demo, saves):  # noqa: F811
+    window.set_default_size(360, 500)
+    page = open_playlist(window, demo)
+
+    def content():
+        return page.stack.get_child_by_name("content")
+    adjustment = content().get_vadjustment()
+    run_until(lambda: adjustment.get_upper() - adjustment.get_page_size() > 150)
+    adjustment.set_value(120)
+    old = content()
+    page._remove(0)
+    run_until(lambda: content() is not old, 5)
+    # Also when the next version comes before this one has a size.
+    assert scrolled_to(content()) == 120
+    page.loaded(page.playlist, None)
+    assert scrolled_to(content()) == 120
+    run_until(lambda: content().get_vadjustment().get_value() == 120, 5)
+    # Scrolled on while the server takes its time.
+    content().get_vadjustment().set_value(60)
+    old = content()
+    saves.go()
+    run_until(lambda: settled(window) and content() is not old, 10)
+    run_until(lambda: content().get_vadjustment().get_page_size() > 0, 5)
+    assert content().get_vadjustment().get_value() == 60
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_local_entries_go_with_the_servers_songs(
+        window, demo, folder, saves, refused):  # noqa: F811
+    add_folder(window, folder)
+    local = next(iter(window.local.songs.values()))
+    state = window.local_state
+    start = demo._find_playlist(COMMUTE)["entries"][:]
+    state.add(COMMUTE, [local], start[0])
+    page = open_playlist(window, demo)
+    before = [start[0], local["id"], *start[1:]]
+    assert shown(page) == before
+    page._remove_songs(page.songs, [1, 2])
+    run_until(lambda: shown(page) == [start[0], *start[2:]], 5)
+    saves.go(SubsonicError(SERVER, "Not allowed") if refused else None)
+    if refused:
+        run_until(lambda: shown(page) == before, 10)
+        assert state.count(COMMUTE) == 1
+        return
+    run_until(lambda: "Removed 2 songs" in window.undos, 10)
+    window.undos["Removed 2 songs"]()
+    run_until(lambda: shown(page) == before, 5)
+    run_until(lambda: demo._find_playlist(COMMUTE)["entries"] == start, 10)
+
+
+def test_an_edit_on_its_way_stays_when_the_connection_goes(
+        window, demo, saves):  # noqa: F811
+    page = open_playlist(window, demo)
+    start, extra = shown(page), other_song(demo, page)
+    state = window.connection.state
+    playlist_edit.add_songs(window, page.playlist, [extra])
+    run_until(lambda: saves.calls and shown(page) == [*start, extra["id"]], 5)
+    window.connection._set_state(router.OFFLINE)
+    page._remove(0)
+    assert shown(page) == [*start[1:], extra["id"]]
+    window.connection._set_state(state)
+    saves.go()
+    run_until(lambda: settled(window), 10)
+    assert demo._find_playlist(COMMUTE)["entries"] == [*start[1:], extra["id"]]
+    assert shown(page) == [*start[1:], extra["id"]]
