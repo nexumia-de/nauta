@@ -237,6 +237,12 @@ def _changed(playlist, name, songs):
             "duration": max(duration, 0)}
 
 
+def _outdated(playlist):
+    """`playlist` without its `changed`: that is from before an edit of the
+    user's own, which must not count as somebody else's (docs/outbox.md)."""
+    return {**playlist, "changed": None}
+
+
 def _places(songs):
     """What tells two lists of rows apart."""
     return [(s.get("id"), s.get(ENTRY)) for s in songs]
@@ -306,11 +312,15 @@ class PlaylistPage(LoadingPage):
             self.loaded(playlist, None)
 
     def edit_saved(self, op):
-        """The server took the edit: it is part of its version now."""
+        """The server took the edit: it is part of its version now, whose
+        `changed` is not known until the page has read it."""
         if self.server_playlist is not None:
-            self.server_playlist = _changed(self.server_playlist, *apply(
+            self.server_playlist = _outdated(_changed(self.server_playlist, *apply(
                 op, self.server_playlist.get("name") or "",
-                self.server_playlist.get("entry") or []))
+                self.server_playlist.get("entry") or [])))
+        self.playlist = _outdated(self.playlist)
+        if self._held is not None and self._held[0] is not None:
+            self._held = _outdated(self._held[0]), self._held[1]
 
     def _with_local(self, playlist):
         """Its songs with those only on this phone in their place
@@ -412,7 +422,7 @@ class PlaylistPage(LoadingPage):
         extras = []
         if self.editable:
             extras = [("Rename…", lambda: playlist_edit.rename_playlist(
-                          window, playlist)),
+                          window, self.playlist)),
                       # The phone's goes at once, with Undo.
                       ("Delete Playlist" if phone else "Delete Playlist…", lambda: playlist_edit.delete_playlist(
                           window, playlist, self._deleted))]

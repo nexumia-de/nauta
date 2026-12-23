@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from conftest import run_until
+from conftest import run_until, visible
 
 if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
     pytest.skip("needs a display", allow_module_level=True)
@@ -14,7 +14,7 @@ if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
 from phosh_toolkit import router  # noqa: E402
 from phosh_toolkit.http import SERVER  # noqa: E402
 
-from nauta import playlist_edit  # noqa: E402
+from nauta import offline_sync, playlist_edit  # noqa: E402
 from nauta.api import SubsonicError  # noqa: E402
 from nauta.pages import scrolled_to  # noqa: E402
 from test_library_ui import window  # noqa: E402,F401
@@ -240,3 +240,111 @@ def test_an_edit_on_its_way_stays_when_the_connection_goes(
     run_until(lambda: settled(window), 10)
     assert demo._find_playlist(COMMUTE)["entries"] == [*start[1:], extra["id"]]
     assert shown(page) == [*start[1:], extra["id"]]
+
+
+def changed(demo):
+    return demo._playlist(demo._find_playlist(COMMUTE), False)["changed"]
+
+
+def has(demo, window, songs):  # noqa: F811
+    return settled(window) and demo._find_playlist(COMMUTE)["entries"] == songs
+
+
+def refused_as_conflict(window):  # noqa: F811
+    return any("changed on the server" in t for t in window.toasts_seen)
+
+
+@pytest.mark.parametrize("own", ["direct", "undo", "outbox"])
+def test_an_offline_edit_right_after_an_own_one_is_sent(
+        window, demo, monkeypatch, own):  # noqa: F811
+    """The connection goes before the page has read the playlist again: its
+    `changed` is from before the user's own edit, which is no conflict (#205)."""
+    page = open_playlist(window, demo)
+    start, state = shown(page), window.connection.state
+    now = [start[0], *start[2:]]
+    if own == "undo":       # sent without a `changed` of its own
+        page._remove(1)
+        run_until(lambda: has(demo, window, now) and window.undos
+                  and page.playlist["changed"] == changed(demo), 10)
+    with monkeypatch.context() as patch:
+        patch.setattr(window, "read", lambda *args, **kwargs: None)  # no answer
+        if own == "undo":
+            window.undos.popitem()[1]()
+            now = start
+        else:
+            if own == "outbox":
+                window.connection._set_state(router.OFFLINE)
+            page._remove(1)
+            window.connection._set_state(state)
+        run_until(lambda: has(demo, window, now) and shown(page) == now, 10)
+        window.connection._set_state(router.OFFLINE)
+        page._remove(0)
+        assert shown(page) == now[1:]
+    window.connection._set_state(state)
+    run_until(lambda: settled(window), 10)
+    assert demo._find_playlist(COMMUTE)["entries"] == now[1:]
+    assert not refused_as_conflict(window)
+    run_until(lambda: page.playlist["changed"] == changed(demo), 10)
+
+
+def test_an_edit_elsewhere_still_wins_once_the_page_has_read_again(
+        window, demo):  # noqa: F811
+    page = open_playlist(window, demo)
+    start, extra, state = shown(page), other_song(demo, page), window.connection.state
+    page._remove(1)
+    now = [start[0], *start[2:]]
+    run_until(lambda: has(demo, window, now)
+              and page.playlist["changed"] == changed(demo), 10)
+    window.connection._set_state(router.OFFLINE)
+    page._remove(0)
+    playlist = demo._find_playlist(COMMUTE)
+    playlist["entries"].append(extra["id"])
+    demo._touch(playlist)
+    window.connection._set_state(state)
+    run_until(lambda: refused_as_conflict(window), 10)
+    assert playlist["entries"] == [*now, extra["id"]]
+
+
+def test_a_version_held_back_by_a_drag_is_older_than_the_own_edit(
+        window, demo, saves):  # noqa: F811
+    page = open_playlist(window, demo)
+    start, extra, state = shown(page), other_song(demo, page), window.connection.state
+    page.reorder.begin(None, page.list.get_row_at_index(0))
+    playlist_edit.add_songs(window, page.playlist, [extra])
+    run_until(lambda: page._held is not None and saves.calls, 5)
+    window.read = lambda *args, **kwargs: None      # the page's next read
+    saves.go()
+    run_until(lambda: has(demo, window, [*start, extra["id"]]), 10)
+    window.connection._set_state(router.OFFLINE)
+    page.reorder.end()      # not moved: the version held back is shown
+    del window.read
+    page._remove(0)
+    window.connection._set_state(state)
+    run_until(lambda: settled(window), 10)
+    assert demo._find_playlist(COMMUTE)["entries"] == [*start[1:], extra["id"]]
+    assert not refused_as_conflict(window)
+
+
+def test_the_downloaded_playlist_is_older_than_the_own_edit(
+        window, demo, monkeypatch):  # noqa: F811
+    """Opened from the phone, or chosen in "Add to Playlist…", before the
+    download was compared with the server again."""
+    page = open_playlist(window, demo)
+    start, state = shown(page), window.connection.state
+    window.offline.download("playlist", COMMUTE, offline_sync.playlist(
+        demo._playlist(demo._find_playlist(COMMUTE), True)))
+    monkeypatch.setattr(window.offline, "sync", lambda *args: None)
+    page._remove(1)
+    run_until(lambda: has(demo, window, [start[0], *start[2:]]), 10)
+    window.connection._set_state(router.OFFLINE)
+    window.nav.pop()
+    (found,) = playlist_edit.downloaded_playlists(window)
+    assert not found["changed"]
+    window.show_playlist(found)
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content", 10)
+    page._remove(0)
+    window.connection._set_state(state)
+    run_until(lambda: settled(window), 10)
+    assert demo._find_playlist(COMMUTE)["entries"] == start[2:]
+    assert not refused_as_conflict(window)

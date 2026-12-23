@@ -140,6 +140,13 @@ its own temporary folder, like its downloads.
   playlist again. It then shows the server's version and keeps its new
   `changed` as the base of the next offline edit; with an old base, the
   server's `changed` from our own sent edits would count as a conflict.
+- When the server takes an edit, every `changed` held here is from before
+  it, so it is forgotten until the playlist is read again (#205):
+  `PlaylistPage.edit_saved` for the open pages (also a version held back by
+  a drag), `Store.outdate` for a downloaded playlist, also across a
+  restart. An edit made offline before that read has no base and is sent
+  without a conflict check. If another device changed the playlist in that
+  gap, both edits stay instead of the server's version winning.
 - A playlist page reads no version while an edit of its playlist is on its
   way, direct or from the outbox (`Sender.when_settled`, #167): the answer
   could be from before or after the edit, so the page would lack a song
@@ -168,7 +175,9 @@ good ones, likes, a lost server, playlist edits in order, the conflict,
 a new playlist, a restart. `tests/test_player.py`: a played song goes
 through the outbox. `tests/test_library_ui.py`: a playlist page edited
 offline. `tests/test_playlist_edits_ui.py`: an open page shows direct edits
-before the server answers, and the server's version after a refusal.
+before the server answers, the server's version after a refusal, and an
+offline edit right after an own one that is sent, while one made elsewhere
+still wins.
 
 # Not verified
 

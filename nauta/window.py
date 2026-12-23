@@ -251,8 +251,7 @@ class Window(Adw.ApplicationWindow):
             self.sender.connect("playlists-changed", lambda s: self.playlists_changed())
             self.sender.connect("playlist-edited", lambda s, playlist_id: [
                 page.edited() for page in self._playlist_pages(playlist_id)])
-            self.sender.connect("playlist-saved", lambda s, playlist_id, op: [
-                page.edit_saved(op) for page in self._playlist_pages(playlist_id)])
+            self.sender.connect("playlist-saved", self._on_playlist_saved)
             self.favourites.attach(self.sender)
             self.player.sender = self.sender
 
@@ -409,6 +408,14 @@ class Window(Adw.ApplicationWindow):
         return [page for page in self.nav.get_navigation_stack()
                 if isinstance(page, PlaylistPage)
                 and page.playlist["id"] == playlist_id]
+
+    def _on_playlist_saved(self, sender, playlist_id, op):
+        """The server took an edit: what the pages and the phone hold is
+        older than it until they are read again."""
+        for page in self._playlist_pages(playlist_id):
+            page.edit_saved(op)
+        if self.offline is not None:
+            self.offline.store.outdate(PLAYLIST, playlist_id)
 
     def playlists_changed(self):
         """Playlists were edited here or the outbox sent or dropped edits:
