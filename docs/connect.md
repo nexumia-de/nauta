@@ -4,7 +4,7 @@ title: Play on another device and listen together
 description: The sync service (server/nauta_sync) and its protocol, how a device signs in, groups and their state, the clock and drift, the client's link, follower and Devices dialog, the join link and its QR code, setting it up, running the container, and the demo devices.
 tags: [sync, connect, listen-together, websocket, playback, server]
 resource: ../nauta/sync/
-generated: { by: claude-code/2.1.337, at: 2026-12-23T04:20:00Z }
+generated: { by: claude-code/2.1.337, at: 2026-12-23T17:00:00Z }
 sources:
   - id: decision
     title: Decision record "Play on another device and listen together"
@@ -194,6 +194,14 @@ session's, so it is there after a restart too.
 
 The handshake follows no redirect: a proxy's login page on another host
 would get the client certificate, the cookies and the proxy login.
+
+It also keeps its TLS session from later connections
+(`session-resumption-enabled` off at `TLS_HANDSHAKING`). glib-networking
+stores session tickets for the whole process, so with the sync service
+and the music server on the same host and port, requests were still
+accepted with a certificate that had been removed (#212,
+[shared connection](../../phosh-toolkit/docs/shared-connection.md#a-changed-client-certificate-http)).
+`tests/test_sync_socket.py` pins it.
 
 A device that can't play the current song (offline and not downloaded,
 or a stream error) stays quiet, says so once with `unavailable`, and the
