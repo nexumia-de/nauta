@@ -611,3 +611,24 @@ def test_they_wait_for_the_server_when_it_is_away(left, demo):
               and (songs[1]["id"], True) in demo.scrobbles
               and any(p["name"] == "On the Road" for p in demo.playlists), 15)
     run_until(lambda: not state.playlists, 15)
+
+
+def test_a_sync_before_the_likes_answer_does_not_strand_them(left, demo):
+    """The sync takes a song out of the downloads (gone from its playlist on
+    another device) before the server's likes are there: what was done with
+    it is still handed over."""
+    from nauta.offline_store import ALBUM
+    window, files, songs = left
+    demo.starred.discard(songs[0]["id"])
+    window.favourites.set_liked("song", files[0], True)
+    window.local_state.play(files[1], at=5)
+    load, held = window.favourites.load, []
+    window.favourites.load = held.append
+    sign_in_again(window, demo)
+    window.favourites.load = load
+    window.offline.store.remove_collection(ALBUM, ALBUM_ID)
+    assert not window.offline.store.own_files()
+    load(held[0])
+    run_until(lambda: songs[0]["id"] in demo.starred, 15)
+    run_until(lambda: (songs[1]["id"], True) in demo.scrobbles, 15)
+    assert not window.local_state.pending

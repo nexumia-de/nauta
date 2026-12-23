@@ -331,11 +331,12 @@ request looks for them, so it works offline too: likes and plays go to the
 outbox, and a [phone's playlist](#phone-playlists) gets the server's songs
 (`on_server`) and is made at the next connection.
 
-It runs at each start of an account's library, once `Favourites.load` has
-answered or failed: the answer replaces the list of likes, and a like sent
-before it would be missing in it. A download that is played or liked under its
-local id after that (a queue that went on through the sign-in) is handed over
-at the next start.
+It runs at each start of an account's library. The songs are looked up at once
+(`own_downloads`), because a sync may take one out of the index a moment
+later; they are handed over once `Favourites.load` has answered or failed: the
+answer replaces the list of likes, and a like sent before it would be missing
+in it. A download that is played or liked under its local id after that (a
+queue that went on through the sign-in) is handed over at the next start.
 
 ## What a file only on the phone can't do
 

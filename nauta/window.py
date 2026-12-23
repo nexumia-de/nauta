@@ -15,7 +15,8 @@ from nauta.images import Covers
 from nauta.main_page import MainPage
 from nauta.musicbrainz import MusicBrainz
 from nauta.liked import LikedPage
-from nauta.local_handover import hand_over, hand_over_downloads, make_waiting
+from nauta.local_handover import (hand_over, hand_over_downloads, make_waiting,
+                                  own_downloads)
 from nauta.local_music import LocalMusic
 from nauta.local_state import LocalState
 from nauta.lyrics import LyricsPage
@@ -312,9 +313,12 @@ class Window(Adw.ApplicationWindow):
         self.main = MainPage(self)
         self.main.set_wide(self._wide)
         self.nav.replace([self.main])
-        # After the answer (or without one, offline): it would replace the
-        # likes handed over meanwhile.
-        self.favourites.load(lambda found, error: hand_over_downloads(self))
+        # Looked up now: a sync may take songs out of the index before the
+        # answer. Handed over after it (or without one, offline): it would
+        # replace the likes handed over meanwhile.
+        state, own = self.local_state, own_downloads(self)
+        self.favourites.load(
+            lambda found, error: hand_over_downloads(self, state, own))
         self.link.reconnect()
         make_waiting(self)
 
