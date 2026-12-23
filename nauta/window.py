@@ -16,7 +16,7 @@ from nauta.images import Covers
 from nauta.main_page import MainPage
 from nauta.musicbrainz import MusicBrainz
 from nauta.liked import LikedPage
-from nauta.local_handover import hand_over
+from nauta.local_handover import hand_over, make_waiting
 from nauta.local_music import LocalMusic
 from nauta.local_state import LocalState
 from nauta.lyrics import LyricsPage
@@ -320,6 +320,7 @@ class Window(Adw.ApplicationWindow):
         self.nav.replace([self.main])
         self.favourites.load()
         self.link.reconnect()
+        make_waiting(self)
 
     def read(self, method, done, *args, only_downloaded=False):
         """Ask for library data from the server or the phone
@@ -487,12 +488,16 @@ class Window(Adw.ApplicationWindow):
                                     "Preferences → New Music."))
 
     def _on_route(self, *_):
-        """Finding new music needs the network: off while offline."""
+        """Finding new music needs the network: off while offline. The
+        phone's playlists that wait for the server are made there."""
         app = self.get_application()
         for name in ("find-music", "find-music-for"):
             action = app.lookup_action(name) if app is not None else None
             if action is not None:
                 action.set_enabled(self.connection.state != connection_module.OFFLINE)
+        if self.connection.state not in (connection_module.CONNECTING,
+                                         connection_module.OFFLINE):
+            make_waiting(self)
 
     def _on_signed_out(self, *_):
         self.player.clear()

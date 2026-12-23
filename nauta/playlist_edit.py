@@ -1,14 +1,17 @@
 """Dialogs that change playlists (docs/library.md): add songs to one (or
 to a new one), rename, delete, save a new order. Afterwards
-window.playlists_changed() reloads the Playlists view."""
+window.playlists_changed() reloads the Playlists view. The phone's own
+playlists (nauta.phone_playlists) are changed on the phone, without a
+request."""
 from gi.repository import Adw, Gtk
 
-from nauta import text, widgets
+from nauta import phone_playlist_edit, text, widgets
 from nauta.local_library import is_local
 from nauta.local_state import END
+from nauta.offline_button import phone_mark
 from nauta.offline_store import PLAYLIST
-
-LATER = "It is sent when the server can be reached again."
+from nauta.phone_playlist_edit import LATER
+from nauta.phone_playlists import is_phone
 
 
 def editable(window, playlist):
@@ -17,6 +20,45 @@ def editable(window, playlist):
     owner = playlist.get("owner")
     return not playlist.get("readonly") and \
         (not owner or owner == window.connection.account.user_name)
+
+
+def playlist_row(window, playlist, subtitle):
+    """A row of a list of playlists; the phone's own have the mark, next
+    to a server's."""
+    phone = is_phone(playlist["id"]) and not window.connection.serverless
+    return widgets.nav_row(
+        playlist.get("name"), subtitle, covers=window.covers,
+        cover_id=playlist.get("coverArt"), icon="view-list-bullet-symbolic",
+        mark=phone_mark() if phone else None)
+
+
+def add_songs(window, playlist, songs):
+    """Add songs, the server's and those only on this phone, to a
+    playlist of the server or of the phone."""
+    playlist = phone_playlist_edit.current(window, playlist)
+    if is_phone(playlist["id"]):
+        phone_playlist_edit.add(window, playlist, songs)
+        return
+    server = [s for s in songs if not is_local(s["id"])]
+
+    def done(error, queued):
+        if error is not None:
+            window.toast(f"Can't add to “{playlist.get('name')}”: {error}")
+            return
+        window.toast(f"Added to “{playlist.get('name')}”"
+                     + (f". {LATER}" if queued is True else ""))
+        window.playlists_changed()
+
+    def send():
+        if server:
+            window.sender.edit_playlist(
+                playlist, {"op": "add", "songs": server}, done)
+    if len(server) < len(songs):
+        # The playlist's last song is read before the server's songs
+        # are added after it.
+        add_local(window, playlist, songs, toast=not server, then=send)
+    else:
+        send()
 
 
 def choose_playlist(window, songs):
@@ -32,26 +74,7 @@ def choose_playlist(window, songs):
 
     def add_to(playlist):
         dialog.close()
-        server = [s for s in songs if not is_local(s["id"])]
-
-        def done(error, queued):
-            if error is not None:
-                window.toast(f"Can't add to “{playlist.get('name')}”: {error}")
-                return
-            window.toast(f"Added to “{playlist.get('name')}”"
-                         + (f". {LATER}" if queued is True else ""))
-            window.playlists_changed()
-
-        def send():
-            if server:
-                window.sender.edit_playlist(
-                    playlist, {"op": "add", "songs": server}, done)
-        if len(server) < len(songs):
-            # The playlist's last song is read before the server's songs
-            # are added after it.
-            add_local(window, playlist, songs, toast=not server, then=send)
-        else:
-            send()
+        add_songs(window, playlist, songs)
 
     def loaded(playlists, error):
         if error is not None and window.sender.queue_after(error):
@@ -65,20 +88,16 @@ def choose_playlist(window, songs):
             return
         box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         box.add_css_class("boxed-list")
-        # A playlist of only songs on this phone is not made yet (#138).
-        if not all(is_local(s["id"]) for s in songs):
-            new = widgets.button_row("New Playlist…", "list-add-symbolic")
-            new.connect("activated", lambda r: (dialog.close(),
-                                                new_playlist(window, songs)))
-            box.append(new)
-        for playlist in playlists:
+        new = widgets.button_row("New Playlist…", "list-add-symbolic")
+        new.connect("activated", lambda r: (dialog.close(),
+                                            new_playlist(window, songs)))
+        box.append(new)
+        state = window.local_state
+        for playlist in playlists + (state.phone_playlists() if state else []):
             if not editable(window, playlist):
                 continue
-            row = widgets.nav_row(playlist.get("name"),
-                                  text.songs(playlist.get("songCount")),
-                                  covers=window.covers,
-                                  cover_id=playlist.get("coverArt"),
-                                  icon="view-list-bullet-symbolic")
+            row = playlist_row(window, playlist,
+                               text.songs(playlist.get("songCount")))
             row.connect("activated", lambda r, p=playlist: add_to(p))
             box.append(row)
         body = Adw.Clamp(child=box, margin_top=12, margin_bottom=12,
@@ -87,7 +106,10 @@ def choose_playlist(window, songs):
             child=body, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True),
             "list")
         stack.set_visible_child_name("list")
-    conn.call(conn.api.playlists, loaded)
+    if conn.serverless:
+        loaded([], None)
+    else:
+        conn.call(conn.api.playlists, loaded)
     dialog.present(window)
     return dialog
 
@@ -163,34 +185,43 @@ def _name_dialog(window, heading, response_label, name, on_name):
 
 
 def new_playlist(window, songs=(), done=None):
-    """Ask for a name and make a playlist with `songs`."""
+    """Ask for a name and make a playlist with `songs`: on the phone when
+    one of them is only there or there is no server, then on the server if
+    it has one of them (docs/local-music.md#phone-playlists);
+    done(playlist)."""
     songs = list(songs)
-    server = [s for s in songs if not is_local(s["id"])]
-    local = len(server) < len(songs)
 
     def make(name):
+        if window.local_state is not None and (
+                window.connection.serverless
+                or any(is_local(s["id"]) for s in songs)):
+            phone_playlist_edit.create(window, name, songs, done)
+            return
+
         def answer(playlist, error, queued):
             if error is not None:
                 window.toast(f"Can't make the playlist: {error}")
                 return
             if queued:
-                window.toast(f"“{name}” is made when the server can be reached again"
-                             + (", without the songs only on this phone"
-                                if local else ""))
+                window.toast(f"“{name}” is made when the server can be reached again")
                 return
-            if local and playlist and playlist.get("id"):
-                add_local(window, playlist, songs, toast=False, tail=None,
-                          read=False)
             window.toast(f"Added to “{name}”" if songs else f"Made “{name}”")
             window.playlists_changed()
             if done:
                 done(playlist)
-        window.sender.create_playlist(name, server, answer)
+        window.sender.create_playlist(name, songs, answer)
     return _name_dialog(window, "New Playlist", "Create", "", make)
 
 
 def rename_playlist(window, playlist, done=None):
     def rename(name):
+        now = phone_playlist_edit.current(window, playlist)
+        if is_phone(now["id"]):
+            phone_playlist_edit.rename(window, now, name)
+            if done:
+                done(name)
+            return
+
         def answer(error, queued):
             if error is not None:
                 window.toast(f"Can't rename the playlist: {error}")
@@ -200,13 +231,18 @@ def rename_playlist(window, playlist, done=None):
             window.playlists_changed()
             if done:
                 done(name)
-        window.sender.edit_playlist(playlist, {"op": "rename", "name": name}, answer)
+        window.sender.edit_playlist(now, {"op": "rename", "name": name}, answer)
     return _name_dialog(window, "Rename Playlist", "Rename",
                         playlist.get("name") or "", rename)
 
 
 def delete_playlist(window, playlist, done=None):
-    """Ask, then delete."""
+    """Ask, then delete. A playlist of the phone goes at once, with
+    Undo."""
+    playlist = phone_playlist_edit.current(window, playlist)
+    if is_phone(playlist["id"]):
+        phone_playlist_edit.delete(window, playlist, done)
+        return None
     conn = window.connection
     dialog = Adw.AlertDialog(
         heading="Delete Playlist?",

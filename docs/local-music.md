@@ -1,10 +1,10 @@
 ---
 type: Concept
 title: Local music
-description: Songs from folders on the phone in the library - the Music Folders setting, the scanner and its index, how albums are grouped, how a file is matched with a song the phone or the server has, how the phone's and the server's pages and the player use them, the demo folder, the use without a server account, likes, playlist entries and plays of songs only on the phone and their hand-over to the server, and what of issue 116 is still to do.
+description: Songs from folders on the phone in the library - the Music Folders setting, the scanner and its index, how albums are grouped, how a file is matched with a song the phone or the server has, how the phone's and the server's pages and the player use them, the demo folder, the use without a server account, likes, playlist entries, plays and playlists of songs only on the phone and their hand-over to the server, and what of issue 116 is still to do.
 tags: [local-music, library, scanner, gstreamer, flatpak, offline]
 resource: ../nauta/local_music.py
-generated: { by: claude-code/2.1.332, at: 2026-12-23T00:30:00Z }
+generated: { by: claude-code/2.1.332, at: 2026-12-23T02:00:00Z }
 sources:
   - id: nauta-116
     resource: https://github.com/nexumia-de/nauta/issues/116
@@ -215,9 +215,10 @@ the Music Folders.
   stays: it scans the music folders. Song and album menus have Go to Album and
   Go to Artist, which open the phone's pages.
 - **Likes**: a song is liked in its menu and in Now Playing, as any song only
-  on the phone ([hand-over](#hand-over)). The **Playlists** view holds just
-  Liked Songs; Add to Playlist… and New Playlist… are left out until playlists
-  of only the phone's songs exist (#138).
+  on the phone ([hand-over](#hand-over)). The **Playlists** view holds
+  Liked Songs and the [phone's playlists](#phone-playlists), without the
+  "Only on this phone" mark, since everything is; Add to Playlist… and New
+  Playlist… work without a request.
 - **Empty library**: "Looking for Music" while the scan runs
   (`LocalMusic.scanning`, signal "scanned"), then "No Music Yet" with a button to
   the Music Folders; a folder added there shows "Looking for Music" again.
@@ -227,8 +228,8 @@ the Music Folders.
   Server…* opens the setup page on top of the library (back changes nothing).
   After the sign-in `Window.show_library` closes the library of the use without
   a server and opens the account's; `local_online` merges the server's music as
-  for any account. What plays goes on: a local song keeps its id. The likes
-  and plays kept so far (`offline/without-server/local-only.json`) move into
+  for any account. What plays goes on: a local song keeps its id. The likes,
+  plays and playlists kept so far (`offline/without-server/local-only.json`) move into
   the account's `local-only.json` (`LocalState.adopt`, at every start of an
   account's library while that file is there) and go to the server like any
   other. The old file is removed only once the new one is written; doing it
@@ -284,9 +285,9 @@ decision in #116[^nauta-131]).
   the page didn't show stay as they were). Liked Songs with only local
   likes shows them, not "Nothing Liked Yet". Other
   devices see only the server's songs. New Playlist with some local songs
-  makes the server playlist with its songs and keeps the local ones (not
-  when the playlist waits in the outbox: the toast says so). A playlist of
-  only local songs is not made yet (no New Playlist… then): #138.
+  makes the server playlist with its songs and keeps the local ones (see
+  the [phone's playlists](#phone-playlists), which also hold them while the
+  server can't be reached).
 - **Plays**: the player keeps a local song's play with its time.
 - **Mark**: a song row of a local id has the `phone-symbolic` mark "Only on
   this phone" (a download or a file of a server song keeps "Downloaded" /
@@ -325,12 +326,43 @@ decision in #116[^nauta-131]).
   and the artist page asks no server for popular songs and similar
   artists.
 
+## Phone playlists
+
+A playlist of only songs on this phone stays on the phone until one of its
+songs is on the server (the owner's decision in #116; #138).
+
+- **Kept** in `local-only.json` (`nauta/phone_playlists.py`, part of
+  `LocalState`): `playlists` {id: {name}} with ids `local-pl:…`, their songs
+  in `entries` under that id, all with `after` None. The key is new and
+  missing in older files, which open as before.
+- **Shown** after the server's playlists in Playlists and in the Add to
+  Playlist dialog with the `phone-symbolic` mark "Only on this phone", also
+  offline and with the toggle On This Phone; the page says "Only on this
+  phone" and has no Download. Rename, a new order and Remove act on the
+  phone at once; Delete Playlist too, with Undo instead of a question.
+- **New Playlist…** makes one on the phone when a chosen song is only there
+  or there is no server; an empty one next to a server is the server's.
+- **Made on the server** (`local_handover.make_on_server`: `createPlaylist`
+  with the songs the server has, then the others become local entries after
+  the server song before them) when the hand-over finds one of its songs, or
+  when a song of the server is added to it. While the server can't be
+  reached that song waits in the phone's playlist, and `make_waiting` makes
+  it at the next connection. A refusal leaves the playlist on the phone; it
+  is tried again with the next connection or search.
+- **Changed meanwhile**: a playlist is made once at a time; a song added, a
+  new order or name while the request runs is sent after it, as is a song the
+  search finds meanwhile (uploads arrive one by one). An open page reads the
+  server's playlist only once it has these changes: the next move of a row
+  saves the list as the page shows it. A playlist deleted meanwhile is
+  deleted on the server. An open page, a dialog and an
+  Undo go on with the server's id (`LocalState.current`, for this session).
+- **Not covered**: when the server made the playlist but its answer was
+  lost, the next try makes a second one (the outbox has the same gap).
+
 # Still to do
 
 What of #116 is not here:
 
-- A playlist of only songs on the phone, made on the server once one of
-  its songs is there, and playlists without a server: #138.
 - The place of local-only artists beside names with "The" and sort names:
   #146.
 - On the phone: scan time and memory for the owner's `~/Music`, a folder on
@@ -352,7 +384,9 @@ track, search, Liked Songs and playlists noting their files) and
 merge without files or when the lists fail, no page waiting for them, the
 minute after a failure, `forget()`, Offline Mode and Sign Out);
 `tests/test_local_state.py`: likes and plays on disk, a broken file,
-the likes and plays of the use without a server taken over,
+the likes, plays and playlists of the use without a server taken over,
+the phone's playlists (on disk, order, Undo, made on the server, changed or
+deleted meanwhile, a file without them),
 playlist entries in their place, removal with Undo, a new order, the
 hand-over (entries that stay keep their place, a song the server did not
 take) and where its songs are inserted, `Online` searching the
@@ -363,7 +397,10 @@ their files, the place kept, a scan and Refresh Library;
 `tests/test_local_ui.py`: a local song's menu, a local album's menu,
 liking in Now Playing and Liked Songs with the mark, a playlist page with a
 local entry (count, order, Undo), the hand-over through the demo server
-(like, playlist entry at the start), Music Folders in Preferences, the phone's pages,
+(like, playlist entry at the start), the phone's playlists (made through the
+demo server by the hand-over, by an added song and after being offline; a
+refusal; a row moved before the page read the new playlist; a song added
+while it is made; the cover), Music Folders in Preferences, the phone's pages,
 a local-only album after the server's, the demo's *Low Tide* playing its
 file and showing the bonus track, and playing a local file. The audio files
 are made by GStreamer at test time (`nauta/demo_local.py`). `conftest.py` makes the default Music folder

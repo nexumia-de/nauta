@@ -58,7 +58,8 @@ a `GtkPopoverMenu`, built when it opens:
 
 Album and playlist pages have the same queue and playlist entries for
 all their songs in a "⋮" next to Play and Shuffle; albums also Album Radio
-and Go to Artist, own playlists Rename… and Delete Playlist….
+and Go to Artist, own playlists Rename… and Delete Playlist… (without a
+question, with Undo, for a [playlist of the phone](local-music.md#phone-playlists)).
 
 # Swipe (`swipe.py`)
 

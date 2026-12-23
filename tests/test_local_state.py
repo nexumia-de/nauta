@@ -60,6 +60,86 @@ def test_the_state_of_the_use_without_a_server_is_taken_over_once(tmp_path):
     assert len(s.plays) == 3
 
 
+def test_the_playlists_of_the_use_without_a_server_are_taken_over_once(tmp_path):
+    old = LocalState(tmp_path / "without-server" / "local-only.json")
+    first = old.create("Mix", [L1, L2])["id"]
+    empty = old.create("Later")["id"]
+    kept = old.path.read_text()
+    s = state(tmp_path)
+    mine = s.create("Mine", [L1])["id"]
+    s.adopt(old.path)
+    assert not old.path.exists()
+    s.rename(first, "Renamed")
+    old.path.write_text(kept)
+    s.adopt(old.path)
+    for found in (s, state(tmp_path)):
+        assert set(found.playlists) == {first, empty, mine}
+        assert found.playlists[first]["name"] == "Renamed"
+        assert [found.count(i) for i in (first, empty, mine)] == [2, 0, 1]
+
+
+def test_a_file_of_before_the_phones_playlists_opens(tmp_path):
+    (tmp_path / "local-only.json").write_text(json.dumps(
+        {"likes": {"local:1": L1}, "plays": [{"song": L1, "time": 5}],
+         "entries": {"pl": [{"key": "k", "after": None, "song": L2}]}}))
+    s = state(tmp_path)
+    assert s.liked("local:1") and len(s.plays) == 1 and s.count("pl") == 1
+    assert s.playlists == {} and s.phone_playlists() == []
+
+
+def test_a_playlist_of_the_phone(tmp_path):
+    s = state(tmp_path)
+    mix = s.create("Mix", [L1])["id"]
+    s.append(mix, [L2])
+    s.create("a first")
+    assert s.pending == {"local:1", "local:2"}
+    s = state(tmp_path)         # also on disk
+    assert [(p["name"], p["songCount"]) for p in s.phone_playlists()] == \
+        [("a first", 0), ("Mix", 2)]
+    shown = s.merged(mix, [])
+    assert [m["id"] for m in shown] == ["local:1", "local:2"]
+    assert s.set_order(mix, shown[::-1]) == []
+    assert [m["id"] for m in s.merged(mix, [])] == ["local:2", "local:1"]
+    deleted = s.delete(mix)
+    assert mix not in s.playlists and not s.pending
+    s.undelete(deleted)
+    assert [m["id"] for m in s.merged(mix, [])] == ["local:2", "local:1"]
+
+
+def test_a_playlist_of_the_phone_is_made_on_the_server(tmp_path):
+    s = state(tmp_path)
+    mix = s.create("Mix", [L1, L2, S3, L1])["id"]
+    assert s.waiting() == [mix]         # a song of the server
+    assert s.hand_over({"local:2": S2})["playlists"] == [mix]
+    sent = s.start_making(mix, {"local:2": S2})
+    assert [x["id"] for x in sent.values()] == ["s2", "s3"]
+    # Only once at a time; what is found meanwhile is kept.
+    assert s.start_making(mix, {"local:1": S1}) is None
+    assert s.making_ended(mix) == {"local:1": S1}
+    # Changed while the server makes it.
+    s.append(mix, [S1])
+    s.rename(mix, "Mixed")
+    assert s.made(mix, "pl-1", sent) == ("Mixed", ["s2", "s3", "s1"])
+    for found in (s, state(tmp_path)):
+        assert not found.playlists and list(found.entries) == ["pl-1"]
+        assert [m["id"] for m in found.merged("pl-1", [S2, S3, S1])] == \
+            ["local:1", "s2", "s3", "local:1", "s1"]
+    assert s.current({"id": mix, "name": "Mix"})["id"] == "pl-1"
+
+
+def test_a_playlist_the_server_did_not_make_stays(tmp_path):
+    s = state(tmp_path)
+    mix = s.create("Mix", [L1, S1])["id"]
+    assert s.start_making(mix, {})
+    assert s.making_ended(mix) == {}
+    sent = s.start_making(mix, {})
+    assert sent and s.count(mix) == 2
+    # Deleted while the server makes it.
+    s.delete(mix)
+    assert s.made(mix, "pl-1", sent) is None
+    assert not s.entries
+
+
 def test_the_old_state_stays_when_it_could_not_be_taken_over(tmp_path):
     old = LocalState(tmp_path / "without-server" / "local-only.json")
     old.set_liked(L1, True)

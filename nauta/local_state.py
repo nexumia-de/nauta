@@ -1,6 +1,6 @@
 """What the user did with songs that are only on this phone
-(docs/local-music.md): likes, playlist entries with their place and plays,
-kept until the song is found on the server and handed over to it. Pure
+(docs/local-music.md): likes, playlist entries with their place, plays and
+playlists of their own (nauta.phone_playlists), kept until the song is found on the server and handed over to it. Pure
 bookkeeping over one file per account, no GTK."""
 import json
 import logging
@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 
 from nauta.local_library import is_local
+from nauta.phone_playlists import PhonePlaylists, is_phone
 from nauta.play_history import FIELDS, now_ms
 
 log = logging.getLogger("nauta.local")
@@ -35,12 +36,14 @@ def _entry(after, song):
     return {"key": uuid.uuid4().hex, "after": after, "song": song}
 
 
-class LocalState:
+class LocalState(PhonePlaylists):
     """`likes` {local song id: song}, `plays` [{"song", "time" (ms)}],
     `entries` {playlist id: [{"key", "after": the server song it
-    follows, None at the start, "song"}]} in the order shown."""
+    follows, None at the start, "song"}]} in the order shown; `playlists`
+    see PhonePlaylists."""
 
     def __init__(self, path):
+        super().__init__()
         self.path = Path(path)
         self.likes, self.plays, self.entries = {}, [], {}
         # The local song ids waiting for the server; read by a worker
@@ -66,6 +69,13 @@ class LocalState:
                     if _song(e) and "after" in e
                     and isinstance(e["after"], (str, type(None)))]
                 for p, items in entries.items() if isinstance(items, list)}
+            # Not in the files of before the phone's playlists.
+            playlists = data.get("playlists")
+            self.playlists = {
+                i: {"name": p["name"]} for i, p in playlists.items()
+                if is_phone(i) and isinstance(p, dict)
+                and isinstance(p.get("name"), str)} \
+                if isinstance(playlists, dict) else {}
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError) as e:
@@ -78,7 +88,8 @@ class LocalState:
             self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             temporary = self.path.with_suffix(".tmp")
             temporary.write_text(json.dumps(
-                {"likes": self.likes, "plays": self.plays, "entries": self.entries},
+                {"likes": self.likes, "plays": self.plays, "entries": self.entries,
+                 "playlists": self.playlists},
                 separators=(",", ":")))
             os.replace(temporary, self.path)
         except OSError as e:
@@ -87,15 +98,15 @@ class LocalState:
         return True
 
     def adopt(self, path):
-        """Take over the likes and plays kept in the file `path` by the use
-        without a server (it has no playlists), and remove the file once
-        they are saved here. Doing it twice adds nothing twice. All or
+        """Take over the likes, plays and playlists kept in the file `path`
+        by the use without a server, and remove the file once they are
+        saved here. Doing it twice adds nothing twice. All or
         nothing: were they used here while the file stays, the next start
         would bring back plays that the server has got meanwhile."""
         other = LocalState(path)
-        if not (other.likes or other.plays):
+        if not (other.likes or other.plays or other.playlists):
             return
-        before = self.likes, self.plays
+        before = self.likes, self.plays, self.playlists, self.entries
         self.likes = {**self.likes, **{i: s for i, s in other.likes.items()
                                        if i not in self.likes}}
         known = {(p["song"]["id"], p["time"]) for p in self.plays}
@@ -103,6 +114,10 @@ class LocalState:
             self.plays + [p for p in other.plays
                           if (p["song"]["id"], p["time"]) not in known],
             key=lambda p: p["time"])
+        new = [i for i in other.playlists if i not in self.playlists]
+        self.playlists = {**self.playlists, **{i: other.playlists[i] for i in new}}
+        self.entries = {**self.entries,
+                        **{i: other.entries.get(i, []) for i in new}}
         saved = self.save()
         try:
             if saved:
@@ -111,7 +126,7 @@ class LocalState:
             log.warning("local state: %s", e)
             saved = False
         if not saved:
-            self.likes, self.plays = before
+            self.likes, self.plays, self.playlists, self.entries = before
             self.save()
         self._changed(save=False)
 
@@ -119,7 +134,8 @@ class LocalState:
         self.entries = {p: e for p, e in self.entries.items() if e}
         self.pending = frozenset(
             [*self.likes, *(p["song"]["id"] for p in self.plays),
-             *(e["song"]["id"] for items in self.entries.values() for e in items)])
+             *(e["song"]["id"] for items in self.entries.values() for e in items
+               if is_local(e["song"]["id"]))])
         if save:
             self.save()
 
@@ -148,6 +164,10 @@ class LocalState:
 
     # --- playlist entries ---------------------------------------------
 
+    @staticmethod
+    def new_entry(after, song):
+        return _entry(after, _fields(song))
+
     def count(self, playlist_id):
         return len(self.entries.get(playlist_id, ()))
 
@@ -161,7 +181,7 @@ class LocalState:
         items = self.entries.setdefault(playlist_id, [])
         for song in songs:
             if is_local(song.get("id")):
-                items.append(_entry(after, _fields(song)))
+                items.append(self.new_entry(after, song))
                 added.append(song)
             else:
                 after = song["id"]
@@ -231,7 +251,7 @@ class LocalState:
         """`found` {local song id: the server's song}: takes out the likes
         and plays of them. {"likes": [(server song, song)], "plays":
         [(server song, time)], "playlists": [ids of the playlists with
-        entries of them, which stay until take()]}."""
+        entries of them, which stay until take() or made()]}."""
         likes = [(found[i], self.likes.pop(i)) for i in list(self.likes)
                  if i in found]
         plays = [(found[p["song"]["id"]], p["time"]) for p in self.plays

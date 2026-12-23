@@ -120,8 +120,9 @@ class SongActions:
         # no radio. A menu item has no tooltip to say why, so it is left out.
         local = is_local(song["id"])
         # Its album and artist are pages of the phone. (Next to a server's
-        # library they are still left out.) Without a server there are no
-        # playlists yet (#138), and only the phone's songs can be liked.
+        # library they are still left out.) Without a server only the
+        # phone's songs can be liked and put into playlists: another is of
+        # an earlier account's queue.
         serverless = window.connection.serverless
         pages = not local or serverless
         if local or not serverless:
@@ -129,7 +130,6 @@ class SongActions:
             mine.append("Remove from Liked Songs" if liked else "Add to Liked Songs",
                         "item.like")
             actions["like"] = lambda: self.toggle_like(favourites.SONG, song)
-        if not serverless:
             mine.append("Add to Playlist…", "item.add-to-playlist")
             actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(
                 window, [song])
@@ -188,7 +188,7 @@ def collection_menu(window, songs, kind=None, item=None, extras=()):
     # start no radio (docs/local-music.md).
     local = any(is_local(s["id"]) for s in songs) or (
         item is not None and is_local(item.get("id")))
-    if songs and not window.connection.serverless:
+    if songs:
         mine.append("Add to Playlist…", "item.add-to-playlist")
         actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(window, songs)
     _add_upload(window, songs, mine, actions)
