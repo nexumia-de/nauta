@@ -84,10 +84,11 @@ class Index:
 
 
 class Stored:
-    """`liked` gives the ids of the liked items when the app knows them
-    (nauta.favourites), else None: the Liked Songs download then says."""
+    """`liked` (Favourites.current) gives the ids of the liked items now,
+    from those that were liked when Liked Songs was downloaded."""
 
-    def __init__(self, store, extras, liked=lambda: None, local=None):
+    def __init__(self, store, extras, liked=lambda downloaded: downloaded,
+                 local=None):
         self.store = store
         self.local = local
         self.extras = extras
@@ -178,12 +179,8 @@ class Stored:
         the albums and artists they belong to."""
         index = self.index()
         found = index.snapshots.get(key(LIKED, LIKED_ID)) or {}
-        liked = self.liked()
-        if liked is None:
-            # Not loaded from the server yet: what was liked when the
-            # collection was downloaded.
-            liked = {i["id"] for field in ("song", "album", "artist")
-                     for i in found.get(field) or []}
+        liked = self.liked({i["id"] for field in ("song", "album", "artist")
+                            for i in found.get(field) or []})
 
         def wanted(item):
             return item["id"] in liked

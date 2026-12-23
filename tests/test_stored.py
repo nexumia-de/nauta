@@ -62,10 +62,19 @@ def test_playlists_and_liked_songs(phone):
     assert [s["id"] for s in phone.playlist("pl1")["entry"]] == ["s2", "s3", "s4"]
     # Liked Songs: only what is on the phone, in the collection's order.
     assert [s["id"] for s in phone.starred()["song"]] == ["s3", "s1"]
-    phone.liked = lambda: {"s2", "al2"}
+    phone.liked = lambda downloaded: {"s2", "al2"}
     found = phone.starred()
     assert [s["id"] for s in found["song"]] == ["s2"]
     assert [a["id"] for a in found["album"]] == ["al2"]
+
+
+def test_liked_songs_without_the_servers_list_has_the_later_likes(phone):
+    """What the collection held when it was downloaded, with what was liked
+    and unliked since (#166)."""
+    phone.liked = lambda downloaded: downloaded - {"s3"} | {"s2", "ar2"}
+    found = phone.starred()
+    assert [s["id"] for s in found["song"]] == ["s1", "s2"]
+    assert [a["id"] for a in found["artist"]] == ["ar2"]
 
 
 def test_search_looks_at_title_artist_and_album(phone):

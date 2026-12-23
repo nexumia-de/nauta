@@ -15,7 +15,8 @@ import gi  # noqa: E402
 gi.require_version("Gtk", "4.0")
 from phosh_toolkit.router import OFFLINE  # noqa: E402
 
-from nauta import offline, settings  # noqa: E402
+from nauta import offline, offline_sync, settings  # noqa: E402
+from nauta.offline_store import LIKED, LIKED_ID  # noqa: E402
 from test_library_ui import ALBUM, open_album, window  # noqa: E402,F401
 from test_offline_ui import children, unmetered  # noqa: E402,F401
 
@@ -101,6 +102,50 @@ def test_offline_mode_uses_no_network_and_plays_downloads(window, demo):
     window.nav.pop_to_page(window.main)
     window.main.views["albums"].load()
     assert len(albums_shown(window)) > 1
+
+
+def test_likes_made_offline_are_there_after_a_restart(window, demo):
+    """The app starts without the server: a like and an unlike of downloaded
+    songs show in Liked Songs and on the star, and still do after another
+    such start, while they wait in the outbox (#166)."""
+    page = open_album(window)
+    liked, unliked = page.album["song"][:2]
+    demo.starred -= {s["id"] for s in page.album["song"]}
+    demo.starred.add(unliked["id"])
+    download_album(window, page)
+    found = window.connection.api.starred()
+    window.offline.download(LIKED, LIKED_ID, offline_sync.liked(found))
+    run_until(lambda: window.offline.status(LIKED, LIKED_ID)[0]
+              == offline.FINISHED, 60)
+
+    def start():
+        # As in a new process: no answer of the server from before.
+        window.favourites.ids, window.favourites.loaded = set(), False
+        window.show_library()
+
+    def shown():
+        window.show_liked()
+        page = visible(window)
+        run_until(lambda: page.stack.get_visible_child_name() == "content")
+        return {s["id"] for s in page.songs}
+    window.set_offline_mode(True)
+    start()
+    before = shown()
+    assert unliked["id"] in before and liked["id"] not in before
+    window.favourites.set_liked("song", liked, True)
+    window.favourites.set_liked("song", unliked, False)
+    after = before - {unliked["id"]} | {liked["id"]}
+    for restart in (False, True):
+        if restart:
+            start()
+        assert shown() == after
+        assert window.favourites.liked(liked)
+        assert not window.favourites.liked(unliked)
+    assert unliked["id"] in demo.starred and liked["id"] not in demo.starred
+
+    window.set_offline_mode(False)
+    run_until(lambda: liked["id"] in demo.starred
+              and unliked["id"] not in demo.starred, 15)
 
 
 def test_songs_not_on_the_phone_are_greyed_out_and_skipped(window, demo):
