@@ -192,6 +192,11 @@ class Outbox:
         return any(e["type"] == PLAYLIST and e["playlist"] == playlist_id
                    for e in self.entries)
 
+    def sends_playlist(self, playlist_id):
+        """Whether edits of the playlist are being sent."""
+        return any(e["type"] == PLAYLIST and e["playlist"] == playlist_id
+                   and e["n"] in self.sending for e in self.entries)
+
     def edited(self, playlist, songs):
         """(name, songs) of a playlist with its waiting edits applied;
         `songs` are the song dicts the page has."""

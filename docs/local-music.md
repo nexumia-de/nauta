@@ -327,6 +327,10 @@ decision in #116[^nauta-131]).
   order shown stays. A like or an insert the server answers with an error
   waits on the phone again (`restore`), for the next overlay. What waits in
   the outbox follows [its rules](outbox.md): a refusal there drops it.
+  From `take` until the server has the song neither side lists it, so pages
+  read the playlist [after that](outbox.md#playlist-edits-and-the-conflict-rule)
+  (#167), and the hand-over reads it after earlier edits on their way: a
+  song keeps its place after one the server gets a moment later.
 
 ## The account's own downloads
 
@@ -438,7 +442,8 @@ local entry (count, order, Undo), the hand-over through the demo server
 (like, playlist entry at the start), the phone's playlists (made through the
 demo server by the hand-over, by an added song and after being offline; a
 refusal; a row moved before the page read the new playlist; a song added
-while it is made; the cover), Music Folders in Preferences, the phone's pages,
+while it is made; the cover), a page read while a hand-over or the outbox
+is under way, Music Folders in Preferences, the phone's pages,
 a local-only album after the server's, the demo's *Low Tide* playing its
 file and showing the bonus track, and playing a local file. The audio files
 are made by GStreamer at test time (`nauta/demo_local.py`). `conftest.py` makes the default Music folder

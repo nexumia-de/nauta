@@ -105,7 +105,10 @@ def _into_playlist(window, state, playlist_id, found):
             {**playlist, "changed": None},
             {"op": "insert", "index": index, "song": song}, done)
     conn = window.connection
-    conn.call(conn.api.playlist, read, playlist_id)
+    # After the edits on their way: the places are those of the list with
+    # them.
+    window.sender.when_settled(
+        playlist_id, lambda: conn.call(conn.api.playlist, read, playlist_id))
 
 
 def make_waiting(window):
