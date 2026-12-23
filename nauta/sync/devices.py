@@ -1,10 +1,12 @@
 """The Devices dialog (docs/connect.md#the-devices-dialog): where music
 plays, the other devices of the account to hand it to, the volume there,
-and listening together: start a session, join one with its code, see
-who listens, leave or end it."""
+and listening together: start a session (its code, also as a QR code),
+join one, see who listens, leave or end it."""
 from gi.repository import Adw, GLib, Gtk
 
+from nauta.qr_view import QrView
 from nauta.sync.follower import PLAYER, REMOTE
+from nauta.sync.join_link import link_for, spaced
 
 TOGETHER = "together"
 # Microseconds after moving the volume slider in which it stays put.
@@ -239,14 +241,17 @@ class DevicesDialog(Adw.Dialog):
         code = session.get("code") or ""
         top = Adw.PreferencesGroup(
             title="Listening Together",
-            description="Others on your music server join with this code. The "
-                        "host lets them in.")
-        code_label = Gtk.Label(label=f"{code[:3]} {code[3:]}", selectable=True,
+            description="Others on your music server scan this with their "
+                        "phone's camera or type the code. The host lets them "
+                        "in.")
+        code_label = Gtk.Label(label=spaced(code), selectable=True,
                                margin_top=12, margin_bottom=12)
         code_label.add_css_class("title-1")
         code_label.update_property([Gtk.AccessibleProperty.LABEL],
                                    [f"Join code {' '.join(code)}"])
         top.add(code_label)
+        if code:
+            top.add(QrView(link_for(code), "QR code to join this session"))
         self._add(top)
         members = Adw.PreferencesGroup(title="Listening")
         host = session.get("host")

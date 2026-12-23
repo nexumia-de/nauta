@@ -36,6 +36,7 @@ from nauta.sleep import SleepTimer
 from nauta.stored import Stored
 from nauta.smart_page import SmartPage
 from nauta.sync.attach import attach as attach_sync
+from nauta.sync.join import JoinLinks
 from nauta.sync.link import Link
 
 log = logging.getLogger("nauta.window")
@@ -78,6 +79,7 @@ class Window(Adw.ApplicationWindow):
         # Other devices and listening together (docs/connect.md).
         self.link = link or Link(connection, watch=connection.watcher is not None)
         self.follower = attach_sync(self, self.link)
+        self.join_links = JoinLinks(self)
         # Music kept on the phone (docs/offline.md), once signed in.
         self.offline = None
         # nauta.local_music.LocalMusic: songs from folders on the phone.
@@ -547,6 +549,7 @@ class Window(Adw.ApplicationWindow):
             self.quit_app()
 
     def _on_destroy(self, *_):
+        self.join_links.close()
         self.link.close()
         self._stop_offline()
         self._stop_sender()

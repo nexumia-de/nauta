@@ -121,7 +121,7 @@ def _when(ready, then, tries=50):
 class Application(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID,
-                         flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+                         flags=Gio.ApplicationFlags.HANDLES_OPEN)
         self.connection = None
         self.downloads = None
         self.musicbrainz = None
@@ -221,6 +221,12 @@ class Application(Adw.Application):
                 # libadwaita's striped header bar for development builds.
                 window.add_css_class("devel")
         window.present()
+
+    def do_open(self, files, *_):
+        """A join link (docs/connect.md#the-join-link), also as the start
+        of the app."""
+        self.activate()
+        self.get_windows()[0].join_links.open(files[0].get_uri())
 
     def _on_offline_mode(self, action, value):
         # A window hidden while music plays is not "active".
