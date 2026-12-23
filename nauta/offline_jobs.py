@@ -24,18 +24,21 @@ log = logging.getLogger("nauta.offline")
 class Jobs:
     def _enqueue(self, song_ids):
         names = self.store.names() if self.store.folder else None
-        jobs = []
+        jobs, planned = [], False
         for song_id in song_ids:
             entry = self.store.songs.get(song_id)
             if entry is None:
                 continue
             quality = offline_quality.lookup(entry.get("quality"))
             if quality.converted:
-                if not self._plan(song_id, quality):
-                    # The format is not known yet: a job for the quality
-                    # before would only fetch a file that is thrown away.
-                    self.downloader.cancel(song_id)
-                    continue
+                if not entry.get("ext"):
+                    if not self._format_known(song_id, quality):
+                        # A job for the quality before would only fetch
+                        # a file that is thrown away.
+                        self.downloader.cancel(song_id)
+                        continue
+                    self.store.plan(song_id, self._codec)
+                    planned = True
                 size, resumable = None, False
                 codec = "opus" if entry["ext"] == "opus" else "mp3"
                 self._source.formats[song_id] = (codec, quality.bitrate)
@@ -53,6 +56,9 @@ class Jobs:
                 # or the quality changed.
                 self.downloader.cancel(song_id)
             jobs.append(job)
+        if planned:
+            # Once for all songs: it writes the whole index (#199).
+            self.store.save()
         self._add(jobs)
         self._unlink_stale()
 
@@ -94,21 +100,17 @@ class Jobs:
         forget_place(entry)
         self._enqueue([song_id])
 
-    def _plan(self, song_id, quality):
-        """Whether the format of a conversion is known; if not, ask the
-        server once (on a thread) and queue again when it answered."""
-        entry = self.store.songs[song_id]
-        if entry.get("ext"):
+    def _format_known(self, song_id, quality):
+        """Whether the server has said what it converts to; if not, ask
+        it once (on a thread) and queue again when it answered."""
+        if self._codec is not None:
             return True
-        if self._codec is None:
-            if not self._probing and self.downloader.allowed:
-                self._probing = True
-                threading.Thread(
-                    target=self._probe, args=(song_id, quality.bitrate),
-                    daemon=True, name="download-format").start()
-            return False
-        self.store.plan(song_id, self._codec)
-        return True
+        if not self._probing and self.downloader.allowed:
+            self._probing = True
+            threading.Thread(
+                target=self._probe, args=(song_id, quality.bitrate),
+                daemon=True, name="download-format").start()
+        return False
 
     def _probe(self, song_id, bitrate):
         try:

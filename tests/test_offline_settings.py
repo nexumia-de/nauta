@@ -9,7 +9,7 @@ from phosh_toolkit.download_budget import Budget
 from phosh_toolkit.download_queue import FAILED, PAUSED
 
 from conftest import run_until
-from nauta import offline, offline_jobs, offline_quality
+from nauta import offline, offline_jobs, offline_quality, offline_sync
 from nauta.demo import AUDIO_BYTES, AUDIO_SECONDS
 from nauta.offline_store import ALBUM, PLAYLIST, Store, entry_target, target_for
 from test_offline import (ALBUM_ID, PLAYLIST_ID, conn, fetch, finished,  # noqa: F401
@@ -46,6 +46,31 @@ def test_a_converted_album_is_opus_at_the_chosen_bitrate(manager, conn, demo):
     # A conversion is not asked for a range.
     assert all("Range" not in str(r) for r in asked)
     assert manager.store.total_bytes() == 6 * 96 * 125 * AUDIO_SECONDS
+
+
+def test_a_large_playlist_is_planned_with_one_write_of_the_index(
+        manager, conn, monkeypatch):
+    use(conn, "opus-96")
+    manager.downloader.set_allowed(False)
+    song = fetch(conn, ALBUM, ALBUM_ID).songs[0]
+    songs = [{**song, "id": f"tr-{n}", "title": f"Song {n}"} for n in range(300)]
+    # The format is not known yet: nothing is queued.
+    manager.download(PLAYLIST, "pl-large", offline_sync.Fresh("Large", songs))
+    assert manager.downloader.jobs() == []
+
+    writes = []         # jobs in the queue at each write of the index
+    real = Store.save
+    monkeypatch.setattr(Store, "save", lambda store: writes.append(
+        len(manager.downloader.jobs())) or real(store))
+    manager._probed("opus")
+    assert writes == [0]            # once, before the jobs
+    assert len(manager.downloader.jobs()) == 300
+    # The file on the disk has the format of every song.
+    saved = Store(manager.store.root).songs
+    assert {saved[s["id"]]["ext"] for s in songs} == {"opus"}
+    # Nothing new to plan: no write.
+    manager._resume_queue()
+    assert writes == [0]
 
 
 def test_a_converted_album_finishes_while_frames_are_slow(

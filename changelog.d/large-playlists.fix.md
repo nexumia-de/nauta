@@ -1,1 +1,1 @@
-Downloading a large playlist no longer freezes the app while its songs are queued.
+Downloading a large playlist, also in a converted quality, no longer freezes the app while its songs are queued.
