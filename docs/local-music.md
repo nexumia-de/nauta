@@ -232,7 +232,9 @@ the Music Folders.
   the account's `local-only.json` (`LocalState.adopt`, at every start of an
   account's library while that file is there) and go to the server like any
   other. The old file is removed only once the new one is written; doing it
-  again adds nothing twice.
+  again adds nothing twice. If either fails (disk full), nothing is taken
+  over until the next start: plays handed over while the old file stays
+  would be sent twice.
 
 Tests: `tests/test_without_server.py`. It counts the requests of the HTTP
 clients made during the test (windows of earlier test files in the same process
@@ -299,8 +301,9 @@ decision in #116[^nauta-131]).
   request. An error of the search is logged; the page still shows.
 - **Handing over** (`nauta/local_handover.py`, main thread): likes go to
   `Favourites.set_liked` (through the outbox when offline), plays to the
-  outbox with their time (`Sender.play(id, at)`) and to the smart
-  downloads' history; playlist entries are inserted into the server's
+  outbox with their time (`Sender.plays`) and to the smart downloads'
+  history, each file written once (after months without a server it can be
+  thousands); playlist entries are inserted into the server's
   playlist after their server song (`insertions`, `insert` edits through
   the sender). The entries leave the phone only once the playlist was read
   (`LocalState.take`), so closing the app before that loses nothing; the

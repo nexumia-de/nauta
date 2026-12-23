@@ -19,10 +19,11 @@ def hand_over(window, found):
     handed = state.hand_over(found)
     for song, local in handed["likes"]:
         _like(window, state, song, local)
-    for song, at in handed["plays"]:
-        sender.play(song["id"], at)
+    # All at once: months of use without a server can be thousands.
+    if handed["plays"]:
+        sender.plays([(song["id"], at) for song, at in handed["plays"]])
         if window.offline is not None:
-            window.offline.played(song, at)
+            window.offline.smart.history.add(handed["plays"])
     for playlist_id in handed["playlists"]:
         _into_playlist(window, state, playlist_id, found)
     if handed["likes"]:

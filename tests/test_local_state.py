@@ -66,7 +66,25 @@ def test_the_old_state_stays_when_it_could_not_be_taken_over(tmp_path):
     (tmp_path / "file").write_text("")
     s = LocalState(tmp_path / "file" / "local-only.json")   # can't be written
     s.adopt(old.path)
-    assert s.liked("local:1") and LocalState(old.path).liked("local:1")
+    # Not used here either: plays handed over now would come back, and be
+    # sent again, at the next start.
+    assert not s.pending and not s.likes
+    assert LocalState(old.path).liked("local:1")
+
+
+def test_the_old_state_is_not_used_while_it_can_not_be_removed(tmp_path, monkeypatch):
+    old = LocalState(tmp_path / "without-server" / "local-only.json")
+    old.play(L1, at=5)
+    s = state(tmp_path)
+    s.play(L2, at=9)
+
+    def refuse(path, missing_ok=False):
+        raise PermissionError(path)
+    monkeypatch.setattr(type(old.path), "unlink", refuse)
+    s.adopt(old.path)
+    for found in (s, state(tmp_path)):
+        assert found.pending == {"local:2"} and len(found.plays) == 1
+    assert old.path.exists()
 
 
 def test_local_entries_follow_the_server_song_before_them(tmp_path):

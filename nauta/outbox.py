@@ -100,11 +100,12 @@ class Outbox:
         except OSError as e:
             log.warning("outbox: can't save: %s", e)
 
-    def _add(self, entry):
+    def _add(self, entry, save=True):
         self._last += 1
         entry["n"] = self._last
         self.entries.append(entry)
-        self.save()
+        if save:
+            self.save()
         return entry
 
     def _drop_pending(self, keep):
@@ -116,6 +117,12 @@ class Outbox:
     def play(self, song_id, at=None):
         return self._add({"type": PLAY, "song": song_id,
                           "time": at if at is not None else now_ms()})
+
+    def plays(self, plays):
+        """Many plays, [(song id, time in ms)], with the file written once."""
+        for song_id, at in plays:
+            self._add({"type": PLAY, "song": song_id, "time": at}, save=False)
+        self.save()
 
     def star(self, kind, item_id, liked):
         """The last action on an item wins: earlier ones not sent yet go."""

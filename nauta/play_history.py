@@ -61,11 +61,17 @@ class History:
 
     def play(self, song, at=None):
         """A song was played (counted as played, at `at` ms)."""
-        if not song.get("id"):
+        self.add([(song, at if at is not None else now_ms())])
+
+    def add(self, plays):
+        """Plays [(song, time in ms)], with the file written once."""
+        plays = [(song, at) for song, at in plays if song.get("id")]
+        if not plays:
             return
-        entry = self.songs.setdefault(song["id"], {"song": {}, "plays": []})
-        entry["song"] = {k: song[k] for k in FIELDS if song.get(k) is not None}
-        entry["plays"].append(at if at is not None else now_ms())
+        for song, at in plays:
+            entry = self.songs.setdefault(song["id"], {"song": {}, "plays": []})
+            entry["song"] = {k: song[k] for k in FIELDS if song.get(k) is not None}
+            entry["plays"].append(at)
         self.prune()
         self.save()
 

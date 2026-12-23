@@ -89,20 +89,31 @@ class LocalState:
     def adopt(self, path):
         """Take over the likes and plays kept in the file `path` by the use
         without a server (it has no playlists), and remove the file once
-        they are saved here. Doing it twice adds nothing twice."""
+        they are saved here. Doing it twice adds nothing twice. All or
+        nothing: were they used here while the file stays, the next start
+        would bring back plays that the server has got meanwhile."""
         other = LocalState(path)
         if not (other.likes or other.plays):
             return
-        self.likes.update((i, s) for i, s in other.likes.items()
-                          if i not in self.likes)
+        before = self.likes, self.plays
+        self.likes = {**self.likes, **{i: s for i, s in other.likes.items()
+                                       if i not in self.likes}}
         known = {(p["song"]["id"], p["time"]) for p in self.plays}
         self.plays = sorted(
             self.plays + [p for p in other.plays
                           if (p["song"]["id"], p["time"]) not in known],
             key=lambda p: p["time"])
+        saved = self.save()
+        try:
+            if saved:
+                other.path.unlink(missing_ok=True)
+        except OSError as e:
+            log.warning("local state: %s", e)
+            saved = False
+        if not saved:
+            self.likes, self.plays = before
+            self.save()
         self._changed(save=False)
-        if self.save():
-            other.path.unlink(missing_ok=True)
 
     def _changed(self, save=True):
         self.entries = {p: e for p, e in self.entries.items() if e}
