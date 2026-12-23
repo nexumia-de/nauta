@@ -60,6 +60,8 @@ with #72, in an own playlist of 15 or more songs and in Next Up:
   the list scrolls near the top and bottom edge.
 - [ ] A vertical flick elsewhere on a row still scrolls, a right-to-left
   swipe still runs the row's swipe, a long press still opens the menu.
+- [ ] A swipe held for a second before the finger is lifted opens no menu
+  and still runs its action (#192).
 - [ ] The playlist's new order is still there after leaving and opening
   it again.
 

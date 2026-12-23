@@ -17,7 +17,7 @@ packages=(
   python3-pytest python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
   gir1.2-soup-3.0 gir1.2-secret-1 glib-networking
   gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good
-  openssl xvfb xauth dbus appstream desktop-file-utils
+  openssl xvfb xauth xdotool dbus appstream desktop-file-utils
 )
 
 toolkit=.phosh-toolkit

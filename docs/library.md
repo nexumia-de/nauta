@@ -103,6 +103,16 @@ direction free. The gesture takes the drag only when it is mostly
 sideways, so scrolling is unaffected. Not yet tried on the phone's
 touchscreen (#28).
 
+The row's long press sits on the same widget as the swipe
+(`SwipeBox`), not on the row around it (#192). When one gesture of a
+widget claims the press, GTK ends the widget's others; the gestures of
+a parent only stop getting events. On the row, the long press's timer
+went on during a swipe: after half a second it opened the menu, and in
+Next Up the app crashed. `tests/test_swipe_pointer.py` shows it with
+real pointer events (`xdotool` on Xvfb, a mouse, GTK 4.14); the other
+tests feed the gestures' handlers and cannot. Not tried with a finger
+or on the phone ([owner checks](owner-checks.md#drag-to-reorder-72)).
+
 # Reordering (`reorder.py`)
 
 Own playlists and Next Up have a drag handle
