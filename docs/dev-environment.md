@@ -55,12 +55,9 @@ packages, fetches phosh-toolkit at the commit the manifest pins into
 service's (`server/tests`) included, in a D-Bus session of their own.
 Arguments go to pytest (`scripts/check.sh tests/test_ui.py -k header`).
 The whole run took six minutes in a cloud session (2026-12-23). Runs
-with different test files can go side by side, but with toolkit v0.18.0
-start each only when the one before is past the package installation:
-its `apt-install.sh` always calls apt, and a second run stops at apt's
-lock; later versions skip what is installed. Do not run it inside a real
-desktop or Phosh session yet: its D-Bus session may unmount the real
-document portal (nexumia-de/phosh-toolkit#178). Shared description:
+with different test files can go side by side. Do not run it inside a
+real desktop or Phosh session yet: its D-Bus session may unmount the
+real document portal (nexumia-de/phosh-toolkit#178). Shared description:
 [check command](../../phosh-toolkit/docs/check-command.md).
 
 # Run, test, screenshot
