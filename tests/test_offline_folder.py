@@ -536,6 +536,59 @@ def test_the_old_file_goes_only_when_the_new_name_is_on_the_disk(
         manager.close()
 
 
+def test_a_second_move_waits_for_the_song_of_the_stopped_one(
+        conn, card, monkeypatch):
+    """Stop closes the dialog while the last sync of a song still runs
+    on a slow card, and the user moves again: two workers on one song
+    would use one part and one name, and copy_new() of the second
+    removes what the first has just moved. (The slow card is a fake
+    os.fsync.)"""
+    manager = offline.Offline(conn)
+    syncing, second, first_done = (threading.Event() for _ in range(3))
+    try:
+        manager.download(ALBUM, ALBUM_ID, fetch(conn))
+        run_until(finished(manager), 30)
+        songs = conn.api.album(ALBUM_ID)["song"]
+        conn.account.download_folder = str(card)
+        manager.apply_folder()
+        real_copy, real_sync, copies = download_publish.copy_new, os.fsync, []
+
+        def copy_new(source, target, cancelled=None, root=None):
+            copies.append(target)
+            asks = []
+
+            def ask():
+                asks.append(None)
+                if len(copies) == 2 and len(asks) == 2:
+                    second.set()
+                    first_done.wait(5)
+                return cancelled()
+            real_copy(source, target, ask, root)
+
+        def fsync(fd):
+            if not syncing.is_set():
+                syncing.set()
+                second.wait(1)      # not reached: the second one waits
+            real_sync(fd)
+        monkeypatch.setattr(download_publish, "copy_new", copy_new)
+        monkeypatch.setattr(os, "fsync", fsync)
+        one, two = [], []
+        stop = manager.move_downloads(
+            lambda done, total: None,
+            lambda result: (one.append(result), first_done.set()))
+        run_until(syncing.is_set, 30)
+        stop()
+        manager.move_downloads(lambda done, total: None, two.append)
+        run_until(lambda: one and two, 30)
+        assert (one[0].moved, one[0].stopped) == (1, True)
+        assert (two[0].moved, two[0].failed) == (5, 0)
+        assert all(manager.path(s["id"]).stat().st_size == AUDIO_BYTES
+                   for s in songs)
+        assert len(files(card)) == 6
+    finally:
+        manager.close()
+
+
 def appear_during_copy(monkeypatch, wanted):
     """The user's file comes while the first song is being copied: its
     data is written, its name not given yet."""

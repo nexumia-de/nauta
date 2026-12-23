@@ -137,7 +137,9 @@ to downloads and Smart Downloads alike[^nauta-117].
   (#123). Stop, and closing the account, end the copy within a song (it
   is asked before every 1 MiB, #144): the part and the folders made for
   it are removed, and that song counts as not moved, not as failed. A
-  folder that goes away meanwhile is not made again. Only after the copy
+  folder that goes away meanwhile is not made again. One move runs at a
+  time: a second one waits for the song a stopped one still finishes, as
+  two copies to one name would remove each other's files. Only after the copy
   is the index changed on the main loop, and only then the old file
   deleted, so a stop, a lost card or a crash leaves every song at the
   old or the new place. Moving back to *In the App*
@@ -480,7 +482,7 @@ then switches it on (shot `offline`).
   older version, an album and Smart Downloads in a folder, removal that
   keeps the user's files, a missing folder and its return, a download that
   waits for the folder, changing the folder, Move Downloads both ways,
-  stopped between and inside songs, with a folder that goes away and a
+  stopped between and inside songs, started again at once, with a folder that goes away and a
   directory that cannot be synced (fakes, no real card); `tests/test_offline_settings_ui.py`: the row, the toast, the
   banner.
 - `tests/test_play_cache.py`: the cache on its own (sink, aborted stream,

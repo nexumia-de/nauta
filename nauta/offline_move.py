@@ -15,6 +15,11 @@ from phosh_toolkit import download_publish
 
 NAME_TRIES = 20
 
+# One move at a time, also after the account was opened again: a stopped
+# one may still sync its last song when the next starts, and two
+# copy_new() to one name remove each other's files.
+_moving = threading.Lock()
+
 log = logging.getLogger("nauta.offline")
 
 
@@ -43,9 +48,14 @@ class Move:
         total = len(self.movable())
         result, stop = Moved(), threading.Event()
         threading.Thread(
-            target=self._move, args=(result, stop, total, progress, finished),
+            target=self._move_alone,
+            args=(result, stop, total, progress, finished),
             daemon=True, name="download-move").start()
         return stop.set
+
+    def _move_alone(self, *args):
+        with _moving:
+            self._move(*args)
 
     def _move(self, result, stop, total, progress, finished):
         def stopped():
