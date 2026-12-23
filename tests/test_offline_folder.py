@@ -6,9 +6,12 @@ import json
 import os
 import threading
 import time
+from unittest import mock
 
 import pytest
-from phosh_toolkit import download_publish, router
+from phosh_toolkit import download_fetch, download_publish, download_storage, router
+from phosh_toolkit.download_fetch import SPACE
+from phosh_toolkit.download_queue import FAILED
 
 from conftest import run_until
 from nauta import connection, offline, offline_names, offline_sync, settings
@@ -260,6 +263,174 @@ def test_counting_the_folder_does_not_block_a_song_that_finishes(
         time.sleep(0.05)
     run_until(finished(manager), 30)
     manager.close()
+
+
+def in_folder(manager):
+    """What Folder._used counts in the user's folder, without the app's
+    own directory: queue.json there changes while the engine works."""
+    with mock.patch.object(download_storage, "used", return_value=0):
+        return manager._used()
+
+
+def wait_for(condition, message):
+    """Wait without the main loop: what the workers hand it stays."""
+    until = time.monotonic() + 15
+    while not condition():
+        assert time.monotonic() < until, message
+        time.sleep(0.02)
+
+
+def test_a_finished_song_counts_before_the_main_loop_hears_of_it(
+        manager, conn, card, monkeypatch):
+    # #218: published, but its job still runs (the engine syncs the
+    # directory and reserves the room, see the next test); then out of
+    # the queue, but DONE not handled; then in the index.
+    fresh = fetch(conn)
+    fresh.songs = fresh.songs[:1]
+    song_id = fresh.songs[0]["id"]
+    named, go = threading.Event(), threading.Event()
+    real = download_fetch.sync_directory
+
+    def sync_directory(directory, *args, **kwargs):
+        named.set()
+        assert go.wait(15)
+        return real(directory, *args, **kwargs)
+    monkeypatch.setattr(download_fetch, "sync_directory", sync_directory)
+    manager.download(ALBUM, ALBUM_ID, fresh)
+    try:
+        assert named.wait(15), "no song was published"
+        file = card / manager.store.songs[song_id]["path"]
+        assert file.stat().st_size == AUDIO_BYTES
+        assert manager.downloader.get(song_id) is not None
+        assert in_folder(manager) == 0
+    finally:
+        go.set()
+    wait_for(lambda: manager.downloader.get(song_id) is None, "still queued")
+    assert not manager.store.songs[song_id]["done"]
+    assert in_folder(manager) == AUDIO_BYTES
+    run_until(finished(manager), 30)
+    assert manager.store.songs[song_id]["done"]
+    assert in_folder(manager) == AUDIO_BYTES
+
+
+@pytest.mark.parametrize("running", (True, False))
+@pytest.mark.parametrize("spare", (0, -1))
+def test_a_song_starting_as_another_is_published_gets_the_exact_room(
+        manager, conn, monkeypatch, running, spare):
+    # Room for two songs, or one byte less, through the real engine: the
+    # published song takes its room once, while its job still runs and
+    # when it has left the queue. If a new phosh-toolkit breaks the case
+    # `running` with -1, its engine no longer reserves room for a
+    # published file: Folder._published() must then count that file too.
+    fresh = fetch(conn)
+    first, second = fresh.songs[:2]
+    named, go = threading.Event(), threading.Event()
+    real = download_fetch.sync_directory
+
+    def sync_directory(directory, *args, **kwargs):
+        if not named.is_set():
+            named.set()
+            assert go.wait(15)
+        return real(directory, *args, **kwargs)
+    monkeypatch.setattr(download_fetch, "sync_directory", sync_directory)
+    # Only the songs count: queue.json changes its size all the time.
+    monkeypatch.setattr(download_storage, "used", lambda root: 0)
+    manager.downloader.limit = 2 * AUDIO_BYTES + spare
+    fresh.songs = [first]
+    manager.download(ALBUM, ALBUM_ID, fresh)
+    try:
+        assert named.wait(15), "no song was published"
+        if not running:
+            go.set()
+            wait_for(lambda: manager.downloader.get(first["id"]) is None,
+                     "still queued")
+        # Another collection: this one would queue the first song again.
+        fresh.songs = [second]
+        manager.download(ALBUM, "other", fresh)
+
+        def ended():
+            job = manager.downloader.get(second["id"])
+            return job is None or job.state == FAILED
+        wait_for(ended, "the second song did not end")
+        job = manager.downloader.get(second["id"])
+        assert (job and (job.error, job.missing)) == \
+            (None if spare == 0 else (SPACE, 1))
+    finally:
+        go.set()
+
+
+def test_a_song_published_during_the_count_is_counted(
+        manager, conn, monkeypatch):
+    # Its part is gone when the count looks for it, but the list of jobs
+    # is from before.
+    fresh = fetch(conn)
+    fresh.songs = fresh.songs[:1]
+    song_id = fresh.songs[0]["id"]
+    begun, go = threading.Event(), threading.Event()
+    request, jobs = manager.downloader.open_request, manager.downloader.jobs
+
+    def open_request(job, *args, **kwargs):
+        begun.set()
+        assert go.wait(15)
+        return request(job, *args, **kwargs)
+
+    def jobs_then_publish():
+        found = jobs()
+        assert [job.id for job in found] == [song_id]
+        go.set()
+        wait_for(lambda: manager.downloader.get(song_id) is None, "still queued")
+        return found
+    manager.downloader.open_request = open_request
+    manager.download(ALBUM, ALBUM_ID, fresh)
+    try:
+        assert begun.wait(15), "no song was asked for"
+        monkeypatch.setattr(manager.downloader, "jobs", jobs_then_publish)
+        assert in_folder(manager) == AUDIO_BYTES
+    finally:
+        go.set()
+        monkeypatch.undo()
+
+
+def test_a_song_an_earlier_run_published_counts_while_it_waits(
+        manager, conn, card):
+    # The app was closed between the file's name and the end of the job:
+    # no engine reserves its room before the job runs again.
+    manager.downloader.set_allowed(False)
+    fresh = fetch(conn)
+    fresh.songs = fresh.songs[:1]
+    song_id = fresh.songs[0]["id"]
+    manager.download(ALBUM, ALBUM_ID, fresh)
+    file = card / manager.store.songs[song_id]["path"]
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(b"x" * AUDIO_BYTES)
+    assert in_folder(manager) == 0
+    manager.downloader.queue.get(song_id).published = True
+    assert in_folder(manager) == AUDIO_BYTES
+
+
+def test_a_file_of_the_user_at_a_queued_songs_name_is_not_counted(
+        manager, conn, card):
+    begun, go = threading.Event(), threading.Event()
+    real = manager.downloader.open_request
+
+    def open_request(job, *args, **kwargs):
+        begun.set()
+        assert go.wait(15)
+        return real(job, *args, **kwargs)
+    manager.downloader.open_request = open_request
+    manager.download(ALBUM, ALBUM_ID, fetch(conn))
+    try:
+        assert begun.wait(15), "no song was asked for"
+        for entry in manager.store.songs.values():      # running and waiting
+            mine = card / entry["path"]
+            mine.parent.mkdir(parents=True, exist_ok=True)
+            mine.write_bytes(b"mine")
+        assert in_folder(manager) == 0
+    finally:
+        go.set()
+    # The engine refuses the names; the songs get others and count.
+    run_until(finished(manager), 30)
+    assert in_folder(manager) == 6 * AUDIO_BYTES
 
 
 def test_removing_deletes_only_the_apps_files_and_its_empty_folders(
