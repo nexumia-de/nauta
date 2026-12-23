@@ -128,12 +128,12 @@ def space_note(window, kind, item_id):
     return note
 
 
-def follow(manager, widget, update):
-    """Run update(widget) on every "changed" of the manager while the
+def follow(manager, widget, update, signal="changed"):
+    """Run update(widget) on every `signal` of the manager while the
     widget lives. Through a weak reference: a handler holding the
     widget would keep it alive, and GTK sends "destroy" only when the
     last reference goes, so every song row ever shown would stay
-    connected. The handler goes at the first "changed" after."""
+    connected. The handler goes at the first signal after."""
     ref = widget.weak_ref()
 
     def changed(manager):
@@ -142,7 +142,7 @@ def follow(manager, widget, update):
             manager.disconnect(handler)
         else:
             update(widget)
-    handler = manager.connect("changed", changed)
+    handler = manager.connect(signal, changed)
 
 
 def album_button(window, album, songs):

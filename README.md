@@ -27,7 +27,8 @@ bottom while you browse.
 - **Your own files, with or without a server**: songs in the phone's
   Music folder and folders you add join the library; without a server
   account Nauta plays just those. See
-  [docs/local-music.md](docs/local-music.md).
+  [docs/local-music.md](docs/local-music.md). They can be copied to the
+  server's music folder ([docs/uploads.md](docs/uploads.md)).
 - **Find new music** (optional): search YouTube Music for songs,
   albums or playlists and add single songs or whole albums to
   your library through your own

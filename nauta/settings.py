@@ -71,6 +71,9 @@ class Account:
     # Used as a player for the music folders, without a server account
     # (docs/local-music.md#without-a-server); signing in ends it.
     without_server: bool = False
+    # The WebDAV folder on the server songs from this phone are copied to
+    # (docs/uploads.md), login in the keyring; "": no uploads.
+    upload_url: str = ""
     # Smart downloads (docs/smart-downloads.md): off by default (owner,
     # nexumia-de/nauta#53), how many songs they keep, and whether they
     # make room for the user's own downloads.

@@ -25,6 +25,9 @@ METHODS = ("albums", "artists", "artist", "album", "search", "starred",
 class Stopped(Exception):
     """Reading the lists was given up: Offline Mode or Sign Out."""
 
+    def __str__(self):
+        return "Offline Mode is on"
+
 
 def catalogue(api, stopped=lambda: False):
     """(albums, artists): every album and artist of the server. Read until
@@ -161,6 +164,30 @@ class Online:
         if found:
             self._found(found)
 
+    def absent(self, api, songs):
+        """Those of the local `songs` the server lacks, in their order:
+        asked before an upload. Always reads the server's lists: the ones
+        kept for the pages may be from before an album came to the server,
+        and its songs would be sent a second time. For a thread of its own;
+        raises HttpError, or Stopped in Offline Mode."""
+        def stopped():
+            return self._closed or self._quiet()
+        local = self.local
+        lists = self._fetch(api, stopped)
+        overlay = Overlay(local.songs, local.albums, local.artists, *lists)
+        there = set()
+        by_album = {}
+        for song in songs:
+            album = overlay.server_album(song)
+            if album is not None:
+                by_album.setdefault(album, []).append(song)
+        for album, mine in by_album.items():
+            if stopped():
+                raise Stopped
+            matcher = Matcher(api.album(album).get("song") or [])
+            there |= {s["id"] for s in mine if matcher.find(s) is not None}
+        return [s for s in songs if s["id"] not in there]
+
     def overlay(self, api=None):
         """The local library as it is now on the lists as last read, or
         None before the first. With `api` they are read in the background
@@ -211,6 +238,12 @@ class Online:
             except Exception:
                 log.exception("local: can't merge the server's lists")
                 return
+            try:
+                # Not only with the next page: an upload waits for this
+                # (docs/uploads.md).
+                self.hand_over(api, self._overlay)
+            except Exception as error:
+                log.warning("local: hand-over: %s", error)
             if announce and self._ready is not None:
                 self._ready()
             return

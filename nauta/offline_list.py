@@ -1,12 +1,15 @@
 """The list of what is on the phone (docs/offline.md), reached from
 Preferences → Offline → Downloads: every downloaded collection with the
 space removing it frees, and the ones still downloading, waiting or
-failing with their progress, pause, retry and reason."""
-from gi.repository import Adw, GLib, Gtk, Pango
+failing with their progress, pause, retry and reason. The songs on their
+way to the server (docs/uploads.md) stand above them."""
+from gi.repository import Adw, GLib, Gtk
 
 from nauta import offline as offline_module
 from nauta import offline_button, text
 from nauta.offline_store import ALBUM, LIKED, PLAYLIST
+from nauta.transfer_row import group, icon_button, transfer_row
+from nauta.upload_list import show_progress, upload_group
 
 KINDS = {ALBUM: "Album", PLAYLIST: "Playlist", LIKED: "Liked Songs"}
 BY_SIZE, BY_NAME = "size", "name"
@@ -27,22 +30,14 @@ def status_text(manager, info):
     return f"Downloading, {count}"
 
 
-def icon_button(icon, label, clicked):
-    button = Gtk.Button(icon_name=icon, valign=Gtk.Align.CENTER, tooltip_text=label)
-    button.add_css_class("flat")
-    button.add_css_class("circular")
-    button.set_size_request(44, 44)
-    button.update_property([Gtk.AccessibleProperty.LABEL], [label])
-    button.connect("clicked", clicked)
-    return button
-
-
 class DownloadedPage(Adw.NavigationPage):
     """`dialog` is the preferences dialog, which shows the toasts."""
 
     def __init__(self, dialog, window):
         super().__init__(title="Downloaded Music")
         self.dialog, self.manager = dialog, window.offline
+        self.uploads = window.uploads
+        self.upload_bars = {}
         self.sort = BY_SIZE
         self._pending = False
         view = Adw.ToolbarView()
@@ -67,6 +62,12 @@ class DownloadedPage(Adw.NavigationPage):
         view.set_content(self.stack)
         self.set_child(view)
         offline_button.follow(self.manager, self, lambda page: page.queue_refresh())
+        if self.uploads is not None:
+            offline_button.follow(self.uploads, self,
+                                  lambda page: page.queue_refresh())
+            offline_button.follow(
+                self.uploads, self, lambda page: show_progress(
+                    page.uploads, page.upload_bars), "progress")
         self.refresh()
 
     def queue_refresh(self):
@@ -103,10 +104,18 @@ class DownloadedPage(Adw.NavigationPage):
         waiting.sort(key=lambda c: c["name"].lower())
         while (child := self.body.get_first_child()) is not None:
             self.body.remove(child)
-        if not found:
+        sending = self.uploads.batches() if self.uploads is not None else []
+        self.upload_bars = {}
+        self.set_title("Downloads and Uploads" if sending else "Downloaded Music")
+        if not found and not sending:
             self.stack.set_visible_child_name("empty")
             return
         self.stack.set_visible_child_name("list")
+        if sending:
+            uploads, self.upload_bars = upload_group(self.dialog, self.uploads, sending)
+            self.body.append(uploads)
+        if not found:
+            return
         # Not the sum of the rows: a song two collections hold is in
         # neither row's size.
         total = self.manager.store.total_bytes()
@@ -114,63 +123,35 @@ class DownloadedPage(Adw.NavigationPage):
         summary.add_css_class("dimmed")
         self.body.append(summary)
         if waiting:
-            self.body.append(self._group("In Progress", waiting))
+            self.body.append(group("In Progress", [self._row(i) for i in waiting]))
         if done:
-            self.body.append(self._group("Downloaded", done))
-
-    def _group(self, title, items):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        label = Gtk.Label(label=title, xalign=0)
-        label.add_css_class("title-4")
-        box.append(label)
-        rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
-        rows.add_css_class("boxed-list")
-        for info in items:
-            rows.append(self._row(info))
-        box.append(rows)
-        return box
+            self.body.append(group("Downloaded", [self._row(i) for i in done]))
 
     def _row(self, info):
         manager = self.manager
         kind, item_id = info["kind"], info["id"]
         waiting = info["state"] != offline_module.FINISHED
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
-                      margin_top=6, margin_bottom=6, margin_start=12, margin_end=6)
-        line = Gtk.Box(spacing=6)
-        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True,
-                        valign=Gtk.Align.CENTER)
-        title = Gtk.Label(label=info["name"], xalign=0,
-                          ellipsize=Pango.EllipsizeMode.END)
-        subtitle = Gtk.Label(
-            label=(status_text(manager, info) if waiting else
-                   f"{KINDS.get(kind, kind)} · {text.songs(info['songs'])} · "
-                   f"{text.size(info['bytes'])}"),
-            xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
-        subtitle.add_css_class("caption")
-        subtitle.add_css_class("dimmed")
-        texts.append(title)
-        texts.append(subtitle)
-        line.append(texts)
+        buttons = []
         if info["state"] in (offline_module.FAILING, offline_module.FULL):
-            line.append(icon_button(
+            buttons.append(icon_button(
                 "view-refresh-symbolic", "Retry",
                 lambda *_: manager.resume_collection(kind, item_id)))
         elif info["state"] == offline_module.PAUSE:
-            line.append(icon_button(
+            buttons.append(icon_button(
                 "media-playback-start-symbolic", "Resume",
                 lambda *_: manager.resume_collection(kind, item_id)))
         elif waiting:
-            line.append(icon_button(
+            buttons.append(icon_button(
                 "media-playback-pause-symbolic", "Pause",
                 lambda *_: manager.pause_collection(kind, item_id)))
-        line.append(icon_button("user-trash-symbolic", "Remove from This Phone",
-                                lambda *_: self._remove(kind, item_id)))
-        box.append(line)
-        if waiting:
-            bar = Gtk.ProgressBar(fraction=info["done"] / max(1, info["songs"]),
-                                  margin_end=6)
-            box.append(bar)
-        return Gtk.ListBoxRow(child=box, activatable=False, selectable=False)
+        buttons.append(icon_button("user-trash-symbolic", "Remove from This Phone",
+                                   lambda *_: self._remove(kind, item_id)))
+        return transfer_row(
+            info["name"],
+            status_text(manager, info) if waiting else
+            f"{KINDS.get(kind, kind)} · {text.songs(info['songs'])} · "
+            f"{text.size(info['bytes'])}",
+            buttons, info["done"] / max(1, info["songs"]) if waiting else None)
 
     def _remove(self, kind, item_id):
         from nauta.offline_preferences import remove_with_undo

@@ -116,6 +116,15 @@ class Subsonic:
         `user`."""
         return self.call("getUser", base, username=user).get("user") or {}
 
+    def scan_status(self):
+        """getScanStatus: "scanning" and "lastScan" of the server's scan
+        of its music folder."""
+        return self.call("getScanStatus").get("scanStatus") or {}
+
+    def start_scan(self):
+        """startScan, for admins (error 50 for others); its status."""
+        return self.call("startScan").get("scanStatus") or {}
+
     # --- library ------------------------------------------------------
 
     def albums(self, kind="newest", size=60, offset=0):

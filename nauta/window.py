@@ -8,7 +8,7 @@ from phosh_toolkit.proxy import MediaProxy
 from nauta import NAME
 from nauta import connection as connection_module
 from nauta import downloads as downloads_module
-from nauta import local_pages
+from nauta import local_pages, upload_ui
 from nauta.artist import ArtistPage
 from nauta.favourites import Favourites
 from nauta.discography_view import ReleaseCovers
@@ -87,6 +87,9 @@ class Window(Adw.ApplicationWindow):
         # nauta.local_state.LocalState: likes, playlist entries and plays
         # of songs only on this phone.
         self.local_state = None
+        # nauta.uploads.Uploads: songs only on this phone on their way to
+        # the server (docs/uploads.md); None without a server.
+        self.uploads = None
         # nauta.stored.Stored: the library as the phone holds it; pages
         # read it through `read` while offline.
         self.library = None
@@ -220,8 +223,10 @@ class Window(Adw.ApplicationWindow):
                 self.local_state.adopt(without_server_root() / LOCAL_STATE)
             self.favourites.local = self.player.local_state = self.local_state
             state = self.local_state
+            uploads = self.uploads = upload_ui.attach(self)
             self.local_online = local_pages.attach(
-                self, self.local, pending=lambda: state.pending,
+                self, self.local, pending=lambda: state.pending if uploads is None
+                else state.pending | uploads.sent.ids,
                 found=lambda found: GLib.idle_add(self._hand_over, state, found))
             self.library = Stored(
                 self.offline.store, self.offline.extras,
@@ -264,6 +269,8 @@ class Window(Adw.ApplicationWindow):
     def _hand_over(self, state, found):
         if state is self.local_state:
             hand_over(self, found)
+            if self.uploads is not None:
+                self.uploads.found(found)
         return GLib.SOURCE_REMOVE
 
     def _on_local_changed(self, local):
@@ -288,6 +295,9 @@ class Window(Adw.ApplicationWindow):
             self.main.phone_scanned()
 
     def _stop_offline(self):
+        if self.uploads is not None:
+            self.uploads.close()
+            self.uploads = None
         if self.local is not None:
             self.local.close()
             self.local_online.close()

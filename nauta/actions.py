@@ -5,7 +5,7 @@ they open, so "Like" or "Unlike" is current."""
 from gi.repository import Gio, GLib, Gtk
 from phosh_toolkit.router import OFFLINE
 
-from nauta import favourites, playlist_edit
+from nauta import favourites, playlist_edit, upload_ui
 from nauta.local_library import is_local
 
 
@@ -133,16 +133,17 @@ class SongActions:
             mine.append("Add to Playlist…", "item.add-to-playlist")
             actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(
                 window, [song])
+        _add_upload(window, [song], mine, actions)
         for n, (label, callback) in enumerate(self.extras):
             mine.append(label, f"item.extra-{n}")
             actions[f"extra-{n}"] = lambda cb=callback: cb(index)
         menu.append_section(None, mine)
         go = Gio.Menu()
-        needs_server = []
+        needs_server = ["upload"]
         if not local:
             go.append("Song Radio", "item.radio")
             actions["radio"] = lambda: start_radio(window, song["id"], song)
-            needs_server = ["radio"]
+            needs_server.append("radio")
         if song.get("albumId") and song["albumId"] != self.album_id and pages:
             go.append("Go to Album", "item.album")
             actions["album"] = lambda: window.show_album(
@@ -159,6 +160,15 @@ class SongActions:
 
     def swiped(self, song, index):
         self.swipe[2](song, index)
+
+
+def _add_upload(window, songs, menu, actions):
+    """Upload to Server for those of `songs` only on this phone
+    (docs/uploads.md)."""
+    item = upload_ui.menu_item(window, songs)
+    if item is not None:
+        label, actions["upload"] = item
+        menu.append(label, "item.upload")
 
 
 def collection_menu(window, songs, kind=None, item=None, extras=()):
@@ -181,6 +191,7 @@ def collection_menu(window, songs, kind=None, item=None, extras=()):
     if songs and not window.connection.serverless:
         mine.append("Add to Playlist…", "item.add-to-playlist")
         actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(window, songs)
+    _add_upload(window, songs, mine, actions)
     if item is not None and kind == favourites.ALBUM and not local:
         mine.append("Album Radio", "item.radio")
         actions["radio"] = lambda: start_radio(window, item["id"])
@@ -195,7 +206,7 @@ def collection_menu(window, songs, kind=None, item=None, extras=()):
         actions["artist"] = lambda: window.show_artist(
             {"id": item["artistId"], "name": item.get("artist")})
         menu.append_section(None, go)
-    return menu, _group(actions, window, ("radio",))
+    return menu, _group(actions, window, ("radio", "upload"))
 
 
 def menu_button(build, tooltip="More"):

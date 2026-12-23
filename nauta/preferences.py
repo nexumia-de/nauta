@@ -11,6 +11,7 @@ from nauta.offline_list import DownloadedPage
 from nauta.offline_preferences import offline_page
 from nauta.setup import connection_form
 from nauta.sync.preferences import DevicesPage
+from nauta.upload_ui import folder_form, upload_all_group, valid
 from nauta.widgets import button_row
 
 
@@ -64,6 +65,10 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.music = self._music_group()
         if self.music is not None:
             general.add(self.music)
+        self.uploads = None
+        if window.uploads is not None:
+            self.uploads = upload_all_group(self, window)
+            general.add(self.uploads)
         self.add(general)
         if serverless:
             # The other pages are about the server and its downloads.
@@ -73,7 +78,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
         self.connection_page = connection_page = Adw.PreferencesPage(
             title="Connection", icon_name="network-server-symbolic")
         self.form = connection_form(window, account)
-        for group in self.form.groups:
+        self.upload_form = folder_form(window, account)
+        for group in (*self.form.groups, *self.upload_form.groups):
             connection_page.add(group)
         actions = Adw.PreferencesGroup()
         self.save = Gtk.Button(label="Save and Reconnect", halign=Gtk.Align.CENTER)
@@ -261,14 +267,22 @@ class PreferencesDialog(Adw.PreferencesDialog):
     def _on_save(self, *_):
         conn = self.window.connection
 
+        if not valid(self.upload_form):
+            return
+
         def done(answers, http):
             self.save.set_sensitive(True)
             if answers is None:
                 return
+            if not valid(self.upload_form):     # edited meanwhile
+                return
             self.form.apply(conn.account)
+            self.upload_form.apply(conn.account)
             conn.save()
             conn.load_certificate()
             conn.load_proxy_login()
+            if self.window.uploads is not None:
+                self.window.uploads.configure()
             conn.base_url = conn.api.base_url = ""
             conn.resolve()
             self.toast("Saved")

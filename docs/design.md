@@ -71,6 +71,7 @@ MeTube does download, on the server.
 | Album or playlist | title (`title-2`), details and song count (`dimmed`), "Add All to Library" pill (`suggested-action`), songs with an Add to Library button each | clamped to 800 px |
 | Library Requests | MeTube's running ("In Progress") and finished downloads to the server with cancel / remove | clamped to 800 px |
 | Set Up MeTube | intro, the connection form for MeTube, audio format, Connect | same |
+| Downloads and Uploads | Preferences → Offline → Downloads: Uploads (one row per album, `transfer_row`: title, status, 44 px Pause / Resume / Retry and Cancel, a bar), In Progress, Downloaded; "Downloaded Music" without uploads ([uploads](uploads.md)) | clamped to 700 px |
 | Devices | `AdwDialog` (bottom sheet on phones): Play On (this device, the account's other devices, a check where it plays), the volume there while this device is the remote, Listen Together (Start a Session, Join with Code); in a session the code (`title-1`), who listens, Leave or End Session ([devices](connect.md)) | 420×600 |
 
 Every page is pushed onto one `AdwNavigationView`, so the swipe back

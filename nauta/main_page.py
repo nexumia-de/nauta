@@ -193,6 +193,14 @@ class MainPage(Adw.NavigationPage):
         for name in ("albums", "artists"):
             self.views[name].merge_local(overlay)
 
+    def server_changed(self):
+        """The server has other music (it scanned an upload): the lists of
+        its albums and artists read it again."""
+        for name in ("albums", "artists"):
+            view = self.views[name]
+            if view.loaded and not view.phone:
+                view.load()
+
     def refresh(self):
         """Refresh Library: every view reads its source again."""
         for view in self.views.values():
