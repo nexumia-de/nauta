@@ -6,9 +6,10 @@ list of downloads ("Library Requests"). The words for the user say "Add
 to Library": "Download" means keeping music on the phone (#68)."""
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit.connection_form import ConnectionForm, describe_error
+from phosh_toolkit.widgets import weakly
 
 from nauta import USER_AGENT, downloads, metube, settings, text, widgets
-from nauta.closing import closed, weakly
+from nauta.closing import closed
 from nauta.ytmusic import ALBUMS, PLAYLISTS
 
 

@@ -3,8 +3,7 @@ the row's content follows the finger and uncovers an icon; past a third
 of the width the action runs when the finger is lifted. Left-to-right
 stays libadwaita's swipe back (phosh-toolkit adaptive rule 9)."""
 from gi.repository import Graphene, Gsk, Gtk
-
-from nauta.closing import weakly
+from phosh_toolkit.widgets import weakly
 
 # Pixels the finger moves sideways before the row takes the drag.
 START = 16

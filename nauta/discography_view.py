@@ -7,9 +7,9 @@ import logging
 from gi.repository import Adw, Gtk
 from phosh_toolkit import tasks
 from phosh_toolkit.images import ImageCache
+from phosh_toolkit.widgets import weakly
 
 from nauta import settings, widgets
-from nauta.closing import weakly
 from nauta.discography import Library, kinds
 from nauta.musicbrainz import ALBUM, SINGLE
 
