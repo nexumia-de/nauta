@@ -97,6 +97,21 @@ def test_select_all_none_and_back(window):
     assert visible(window) is page
 
 
+def test_ctrl_a_comes_before_the_lists_own(window):
+    """GtkListBox binds Ctrl+A itself and keeps the key from the page while
+    a song has the focus, as after Select Songs. GTK has no way to send a
+    key from here: this checks the order and the action, not the key."""
+    page = open_album(window)
+    selection = select(page, 1)
+    keys = next(c for c in selection.observe_controllers()
+                if isinstance(c, Gtk.ShortcutController) and any(
+                    s.get_trigger().to_string() == "<Control>a" for s in c))
+    assert keys.get_propagation_phase() == Gtk.PropagationPhase.CAPTURE
+    shortcut = keys.get_item(0)
+    assert shortcut.get_action().activate(0, selection, None)
+    assert len(selection.chosen) == len(page.album["song"])
+
+
 def test_the_album_menu_starts_with_nothing_selected(window):
     from nauta import actions, favourites
     page = open_album(window)

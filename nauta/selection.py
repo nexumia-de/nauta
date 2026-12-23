@@ -64,7 +64,10 @@ class SelectionPage(Adw.NavigationPage):
             bar.append(button)
         view.add_bottom_bar(Adw.Clamp(child=bar, maximum_size=600))
         self.set_child(view)
-        keys = Gtk.ShortcutController()
+        # Before the list, which has a Ctrl+A of its own that takes the key
+        # and does nothing here while a song has the focus.
+        keys = Gtk.ShortcutController(
+            propagation_phase=Gtk.PropagationPhase.CAPTURE)
         keys.add_shortcut(Gtk.Shortcut.new(
             Gtk.ShortcutTrigger.parse_string("<Control>a"),
             Gtk.CallbackAction.new(lambda *_: self.select_all() or True)))
