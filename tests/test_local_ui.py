@@ -2,6 +2,7 @@
 Folders in Preferences, the songs in the phone's pages next to the
 downloads, and playing a file from a folder. Needs a display."""
 import os
+import threading
 
 import pytest
 
@@ -12,6 +13,7 @@ if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
 
 from nauta.demo_local import make  # noqa: E402
 from nauta.liked import LikedPage  # noqa: E402
+from nauta.local_handover import make_waiting  # noqa: E402
 from nauta.local_merge import MERGED  # noqa: E402
 from nauta.preferences import PreferencesDialog  # noqa: E402
 from test_library_ui import all_labels, window  # noqa: E402,F401
@@ -432,11 +434,174 @@ def test_the_page_does_not_empty_the_playlist_just_made(window, demo, swell):
     run_until(lambda: made["entries"] == [other["id"], song["id"]], 15)
 
 
+class Held:
+    """The server's playlist saves (set_playlist_songs), held until go()
+    before they reach the server, or (`answer`) with only the answer held."""
+
+    def __init__(self, window, answer=False):
+        self.api, self.answer = window.connection.api, answer
+        self.calls, self._go = [], threading.Event()
+
+    def __enter__(self):
+        save = self.api.set_playlist_songs
+
+        def held(*args):
+            result = save(*args) if self.answer else None
+            self.calls.append(args)
+            self._go.wait(15)
+            return result if self.answer else save(*args)
+        self.api.set_playlist_songs = held
+        return self
+
+    def go(self):
+        self._go.set()
+
+    def __exit__(self, *_):
+        self.go()
+        del self.api.set_playlist_songs
+
+
+def no_search(window):
+    """The app does not look for the songs on the server itself: the test
+    hands them over when it wants to."""
+    window.local_online._found = None
+
+
+def answered(window, playlist_id):
+    """Wait until what the pages asked before was answered too."""
+    for _ in range(3):
+        reads = []
+        window.read("playlist", lambda *answer: reads.append(answer), playlist_id)
+        run_until(lambda: reads, 15)
+
+
+def test_a_page_read_during_the_hand_over_keeps_the_song(window, demo, swell):
+    """The song left the phone's entries and is on its way into the server's
+    playlist (#167): not missing on an open page, nor on one opened now."""
+    from nauta.local_handover import hand_over
+    no_search(window)
+    window.local_state.add("pl-commute", [swell], None)
+    song = on_server(window, demo)
+    window.show_playlist({"id": "pl-commute", "name": "Commute"})
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
+    ids = [s["id"] for s in page.songs]
+    after = [song["id"], *ids[1:]]
+    assert ids[0] == swell["id"]
+    with Held(window) as held:
+        hand_over(window, {swell["id"]: song})
+        run_until(lambda: held.calls, 15)
+        page.reload()
+        window.show_playlist({"id": "pl-commute", "name": "Commute"})
+        opened = visible(window)
+        answered(window, "pl-commute")
+        assert [s["id"] for s in page.songs] == ids
+        assert not hasattr(opened, "songs") or [s["id"] for s in opened.songs] == after
+        held.go()
+        run_until(lambda: [s["id"] for s in page.songs] == after, 15)
+        run_until(lambda: opened.stack.get_visible_child_name() == "content", 15)
+        assert [s["id"] for s in opened.songs] == after
+
+
+def test_a_page_read_while_the_outbox_sends_shows_an_edit_once(window, demo, swell):
+    """The server has the edit already, its answer is still to come."""
+    no_search(window)
+    song = on_server(window, demo)
+    window.show_playlist({"id": "pl-commute", "name": "Commute"})
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
+    before = [s["id"] for s in page.songs]
+    after = [song["id"], *before]
+    with Held(window, answer=True) as held:
+        window.sender.outbox.edit_playlist(
+            {**page.playlist, "changed": None}, {"op": "insert", "index": 0, "song": song})
+        window.sender.flush()
+        run_until(lambda: held.calls, 15)
+        page.reload()
+        answered(window, "pl-commute")
+        assert [s["id"] for s in page.songs] in (before, after)
+        held.go()
+        run_until(lambda: [s["id"] for s in page.songs] == after, 15)
+
+
+def test_no_page_waits_for_an_edit_once_offline(window, demo, swell):
+    """The connection is lost with an edit on its way: its answer may take
+    as long as the request's timeout, the phone's version is there now."""
+    from phosh_toolkit import router
+    no_search(window)
+    song = on_server(window, demo)
+    commute = {"id": "pl-commute", "name": "Commute"}
+    window.show_playlist(commute)
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
+    before = [s["id"] for s in page.songs]
+    state = window.connection.state
+
+    def add():
+        window.sender.edit_playlist(
+            {**page.playlist, "changed": None},
+            {"op": "insert", "index": 0, "song": song},
+            lambda *_: window.playlists_changed())
+    with Held(window) as held:
+        add()
+        run_until(lambda: held.calls, 15)
+        window.show_playlist(commute)
+        waiting = visible(window)
+        assert waiting.stack.get_visible_child_name() == "loading"
+        window.connection._set_state(router.OFFLINE)
+        window.show_playlist(commute)
+        opened = visible(window)
+        for new in (waiting, opened):
+            run_until(lambda n=new: n.stack.get_visible_child_name() != "loading", 5)
+        # A second edit, made offline, shows at once on the open page.
+        add()
+        run_until(lambda: [s["id"] for s in page.songs] == [song["id"], *before], 5)
+        window.connection._set_state(state)
+        held.go()
+        run_until(lambda: [s["id"] for s in page.songs]
+                  == [song["id"], song["id"], *before], 15)
+
+
+def test_signing_out_while_a_playlist_is_read_drops_its_answer(window):
+    """The server refused the login: the window closed the library, and the
+    sender with it, before the page gets its answer."""
+    window.show_playlist({"id": "pl-commute", "name": "Commute"})
+    page = visible(window)
+    window.connection.emit("signed-out")
+    assert window.sender is None
+    page._fetched(page._fetches, None, "refused")
+    assert page.stack.get_visible_child_name() == "loading"
+
+
+def test_a_song_found_while_the_playlist_is_made_keeps_its_place(window, demo, swell):
+    """It follows a song the server gets a moment later."""
+    from nauta.local_handover import hand_over
+    no_search(window)
+    song = on_server(window, demo)
+    first, second = [s for s in demo.library["songs"] if s["id"] != song["id"]][:2]
+    state, api = window.local_state, window.connection.api
+    playlist, before = state.create("Mix", [first]), len(demo.playlists)
+    make, make_now = api.create_playlist, threading.Event()
+    api.create_playlist = lambda *args: make_now.wait(15) and make(*args)
+    try:
+        with Held(window) as held:
+            make_waiting(window)
+            state.append(playlist["id"], [second, swell])
+            hand_over(window, {swell["id"]: song})
+            make_now.set()
+            run_until(lambda: held.calls, 15)
+            answered(window, demo.playlists[-1]["id"])
+            held.go()
+            run_until(lambda: len(demo.playlists[before]["entries"]) == 3, 15)
+    finally:
+        make_now.set()
+        del api.create_playlist
+    assert demo.playlists[before]["entries"] == [first["id"], second["id"], song["id"]]
+
+
 def test_a_song_added_while_the_playlist_is_made_stays(window, demo, swell):
     """Two of the server's songs added one after the other on a slow
     connection: the open page keeps the second until the server has it."""
-    import threading
-
     from nauta import playlist_edit
     first, second = [s for s in demo.library["songs"]
                      if s["title"] != "Morning Swell"][:2]
@@ -466,7 +631,9 @@ def test_a_song_added_while_the_playlist_is_made_stays(window, demo, swell):
         assert len(reads[0][0]["entry"]) == 1
         assert [s["title"] for s in page.songs] == titles
         save_now.set()
-        run_until(lambda: made["entries"] == [first["id"], second["id"]], 15)
+        # The app may have found the file's song on the server by now and
+        # put it before them.
+        run_until(lambda: made["entries"][-2:] == [first["id"], second["id"]], 15)
         run_until(lambda: page.server_playlist is not None, 15)
         assert [s["title"] for s in page.songs] == titles
     finally:

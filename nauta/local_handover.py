@@ -99,13 +99,16 @@ def _into_playlist(window, state, playlist_id, found):
             if error is not None:
                 log.info("local: hand-over to playlist %s: %s", playlist_id, error)
                 state.restore(playlist_id, entry, song)
-            if queued is False:     # else the outbox says when it is sent
+            if queued is not BEHIND:    # else the outbox says when it is sent
                 window.playlists_changed()
         window.sender.edit_playlist(
             {**playlist, "changed": None},
             {"op": "insert", "index": index, "song": song}, done)
     conn = window.connection
-    conn.call(conn.api.playlist, read, playlist_id)
+    # After the edits on their way: the places are those of the list with
+    # them.
+    window.sender.when_settled(
+        playlist_id, lambda: conn.call(conn.api.playlist, read, playlist_id))
 
 
 def make_waiting(window):

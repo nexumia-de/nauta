@@ -121,16 +121,22 @@ class Sender(GObject.Object):
         # Likes and playlists with a direct request on its way: their
         # entries wait for its answer (requests run in parallel).
         self._direct = set()
-        self._handler = connection.connect("state-changed",
-                                           lambda *_: self.flush())
+        # when_settled(): [(playlist id, callback)].
+        self._unsettled = []
+        self._handler = connection.connect("state-changed", self._on_state)
         self.flush()
 
     def close(self):
         self._closed = True
+        self._unsettled = []
         self.connection.disconnect(self._handler)
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
+
+    def _on_state(self, *_):
+        self.flush()
+        self._settle()      # offline, nobody waits for the edit's answer
 
     # --- for the app --------------------------------------------------
 
@@ -179,7 +185,31 @@ class Sender(GObject.Object):
             self._direct -= keys
             answer(result, error)
             self.flush()
+            self._settle()
         self.connection.call(work, finished)
+
+    def unsettled(self, playlist_id):
+        """Whether an edit of the playlist is on its way: whether a version
+        read from the server now has it can't be told. Not while offline:
+        the phone's version is read, and the answer may take as long as the
+        request's timeout."""
+        return not self.offline and (
+            (PLAYLIST, playlist_id) in self._direct
+            or self.outbox.sends_playlist(playlist_id))
+
+    def when_settled(self, playlist_id, callback):
+        """callback() once no edit of the playlist is on its way (now, when
+        there is none, or offline): what is read from the server then lacks
+        only those that wait in the outbox."""
+        if self.unsettled(playlist_id):
+            self._unsettled.append((playlist_id, callback))
+        else:
+            callback()
+
+    def _settle(self):
+        unsettled, self._unsettled = self._unsettled, []
+        for playlist_id, callback in unsettled:
+            self.when_settled(playlist_id, callback)
 
     def edit_playlist(self, playlist, op, done):
         """Edit a playlist: sent now when the server answers, else kept
@@ -273,9 +303,11 @@ class Sender(GObject.Object):
         else:
             def work():
                 api.create_playlist(entry["name"], [s["id"] for s in entry["songs"]])
-        self.connection.call(
-            work, lambda result, error: self._finished(kind, entries, progress,
-                                                       result, error))
+
+        def finished(result, error):
+            self._finished(kind, entries, progress, result, error)
+            self._settle()
+        self.connection.call(work, finished)
 
     def _finished(self, kind, entries, progress, result, error):
         if self._closed:

@@ -119,6 +119,14 @@ its own temporary folder, like its downloads.
   playlist again. It then shows the server's version and keeps its new
   `changed` as the base of the next offline edit; with an old base, the
   server's `changed` from our own sent edits would count as a conflict.
+- A playlist page reads no version while an edit of its playlist is on its
+  way, direct or from the outbox (`Sender.when_settled`, #167): the answer
+  could be from before or after the edit, so the page would lack a song
+  handed over from the phone or apply an edit twice. An open page keeps its
+  songs until then, a new one its spinner; an answer that comes after an
+  edit began is asked for again. Once the app is offline no page waits: it
+  shows the phone's version at once, as the edit's answer may take as long
+  as the request's timeout.
 - Choosing a playlist for "Add to Playlist…" while the server cannot be
   reached lists the downloaded playlists (the page data saved by
   [offline](offline.md)); a playlist that was not downloaded cannot be

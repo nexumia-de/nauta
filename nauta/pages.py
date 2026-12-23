@@ -258,6 +258,14 @@ class PlaylistPage(LoadingPage):
         if is_phone(self.playlist["id"]):
             self._fetch_phone()
             return
+        # Not while an edit is on its way: the version read could lack a
+        # song handed over to the server, which left the phone's entries
+        # (#167), or have an edit that the outbox still holds.
+        fetch = self._fetches
+        self.window.sender.when_settled(
+            self.playlist["id"], lambda: fetch == self._fetches and self._read())
+
+    def _read(self):
         if self.window.sender.offline and self.server_playlist is not None:
             # The server can't be asked: what it last said, with the edits.
             self.loaded(self._with_waiting_edits(self.server_playlist), None)
@@ -289,7 +297,11 @@ class PlaylistPage(LoadingPage):
             for s in songs_shown]
 
     def _fetched(self, fetch, playlist, error):
-        if fetch != self._fetches:
+        sender = self.window.sender
+        if fetch != self._fetches or sender is None:    # None: signed out
+            return
+        if sender.unsettled(self.playlist["id"]):
+            self.fetch()        # an edit began meanwhile
             return
         if error is None:
             self.server_playlist = playlist
