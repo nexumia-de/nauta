@@ -177,8 +177,9 @@ the old list.
   `updatePlaylist` with a `songIndexToRemove` (0-based)[^nd-pls] for each.
   The server's list is read just before and each song removed from its
   place there, as the list may have changed since it was shown. The
-  songs only on this phone go once the server took its part, so a refused
-  removal changes nothing. The toast "Removed “…”" or "Removed 3 songs"
+  rows go at once, the songs only on this phone too; when the server
+  refuses, all of them come back
+  ([outbox](outbox.md#playlist-edits-and-the-conflict-rule), #193). The toast "Removed “…”" or "Removed 3 songs"
   offers Undo (#69): an `insert-songs` edit that reads the server's songs,
   puts these back at their old indexes and saves the list like a new order,
   so edits made meanwhile stay and it needs no conflict check

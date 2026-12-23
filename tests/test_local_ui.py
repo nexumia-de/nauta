@@ -495,7 +495,8 @@ def test_a_page_read_during_the_hand_over_keeps_the_song(window, demo, swell):
         window.show_playlist({"id": "pl-commute", "name": "Commute"})
         opened = visible(window)
         answered(window, "pl-commute")
-        assert [s["id"] for s in page.songs] == ids
+        # The open page shows the song in its place at once (#193).
+        assert [s["id"] for s in page.songs] == after
         assert not hasattr(opened, "songs") or [s["id"] for s in opened.songs] == after
         held.go()
         run_until(lambda: [s["id"] for s in page.songs] == after, 15)
@@ -553,9 +554,11 @@ def test_no_page_waits_for_an_edit_once_offline(window, demo, swell):
         opened = visible(window)
         for new in (waiting, opened):
             run_until(lambda n=new: n.stack.get_visible_child_name() != "loading", 5)
-        # A second edit, made offline, shows at once on the open page.
+        # A second edit, made offline, shows at once on the open page, with
+        # the one on its way.
         add()
-        run_until(lambda: [s["id"] for s in page.songs] == [song["id"], *before], 5)
+        run_until(lambda: [s["id"] for s in page.songs]
+                  == [song["id"], song["id"], *before], 5)
         window.connection._set_state(state)
         held.go()
         run_until(lambda: [s["id"] for s in page.songs]

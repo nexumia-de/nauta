@@ -106,13 +106,18 @@ class Sender(GObject.Object):
     """Signals: "star-sent" (item id) once the server has a like or unlike;
     "star-refused" (kind, item id, liked, message) when it will never take
     it; "problem" (message) for the user; "playlists-changed" after
-    playlist edits were sent or dropped."""
+    playlist edits were sent or dropped. For the open pages of a playlist:
+    "playlist-edited" (playlist id) when edited() gives something else,
+    "playlist-saved" (playlist id, edit) for each edit the server took,
+    which edited() no longer applies."""
     __gsignals__ = {
         "star-sent": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
         "star-refused": (GObject.SignalFlags.RUN_FIRST, None,
                          (str, str, bool, str)),
         "problem": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
         "playlists-changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "playlist-edited": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
+        "playlist-saved": (GObject.SignalFlags.RUN_FIRST, None, (str, object)),
     }
 
     def __init__(self, connection, outbox):
@@ -127,6 +132,8 @@ class Sender(GObject.Object):
         # Likes and playlists with a direct request on its way: their
         # entries wait for its answer (requests run in parallel).
         self._direct = set()
+        # {playlist id: its direct edit on its way}.
+        self._edits = {}
         # when_settled(): [(playlist id, callback)].
         self._unsettled = []
         self._handler = connection.connect("state-changed", self._on_state)
@@ -194,14 +201,30 @@ class Sender(GObject.Object):
             self._settle()
         self.connection.call(work, finished)
 
-    def unsettled(self, playlist_id):
+    def on_its_way(self, playlist_id):
         """Whether an edit of the playlist is on its way: whether a version
-        read from the server now has it can't be told. Not while offline:
-        the phone's version is read, and the answer may take as long as the
+        read from the server now has it can't be told."""
+        return (PLAYLIST, playlist_id) in self._direct \
+            or self.outbox.sends_playlist(playlist_id)
+
+    def unsettled(self, playlist_id):
+        """Whether to wait for an edit on its way. Not while offline: the
+        phone's version is read, and the answer may take as long as the
         request's timeout."""
-        return not self.offline and (
-            (PLAYLIST, playlist_id) in self._direct
-            or self.outbox.sends_playlist(playlist_id))
+        return not self.offline and self.on_its_way(playlist_id)
+
+    def edited(self, playlist):
+        """(name, songs) of the server's `playlist` with the user's edits it
+        does not have yet: the one on its way, then those in the outbox."""
+        name, songs = playlist.get("name") or "", playlist.get("entry") or []
+        op = self._edits.get(playlist["id"])
+        if op is not None:
+            name, songs = apply(op, name, songs)
+        return self.outbox.edited({**playlist, "name": name}, songs)
+
+    def _tell(self, signal, *args):
+        if not self._closed:
+            self.emit(signal, *args)
 
     def when_settled(self, playlist_id, callback):
         """callback() once no edit of the playlist is on its way (now, when
@@ -227,6 +250,7 @@ class Sender(GObject.Object):
 
         def keep(first=False, check=True, queued=True):
             self.outbox.edit_playlist(playlist, op, first, check)
+            self._tell("playlist-edited", playlist["id"])
             self.flush()
             done(None, queued)
         if key in self._direct:
@@ -239,12 +263,19 @@ class Sender(GObject.Object):
             return
 
         def answer(result, error):
-            if error is not None and self.queue_after(error):
+            del self._edits[playlist["id"]]
+            if error is None:
+                self._tell("playlist-saved", playlist["id"], op)
+                done(None, False)
+            elif self.queue_after(error):
                 # Edits kept while this one was on its way come after it.
                 keep(first=True)
             else:
                 done(error, False)
+                self._tell("playlist-edited", playlist["id"])
         api = self.connection.api
+        self._edits[playlist["id"]] = op
+        self._tell("playlist-edited", playlist["id"])
         self._send_direct({key}, lambda: send_op(api, playlist["id"], op), answer)
 
     def create_playlist(self, name, songs, done):
@@ -320,7 +351,10 @@ class Sender(GObject.Object):
             return
         outbox = self.outbox
         if kind == PLAYLIST:
+            sent = entries[0]["ops"][:len(progress)]
             outbox.progress(entries[0], len(progress))
+            for op in sent:
+                self._tell("playlist-saved", entries[0]["playlist"], op)
         if error is None:
             outbox.finish(entries)
             self._delay = FIRST_RETRY

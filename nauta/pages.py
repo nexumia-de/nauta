@@ -2,7 +2,8 @@
 Every one closes with the swipe back. Search is a view of the main page
 (search_view.py). The artist page is in artist.py, Liked Songs in
 liked.py."""
-from gi.repository import Adw, Gtk, Pango
+from gi.repository import Adw, GLib, Gtk, Pango
+from phosh_toolkit.router import OFFLINE
 
 from nauta import (actions, favourites, offline_button, playlist_edit,
                    playlist_remove, reorder, text, widgets)
@@ -11,6 +12,7 @@ from nauta.local_library import is_local
 from nauta.local_merge import has_merged
 from nauta.local_state import ENTRY
 from nauta.offline_store import ALBUM, PLAYLIST
+from nauta.outbox import apply
 from nauta.phone_playlists import is_phone
 
 COVER = 200
@@ -27,12 +29,21 @@ def page(child):
 def keep_scroll(scrolled, value):
     """Scroll a new page body to `value` once its size is known."""
     adjustment = scrolled.get_vadjustment()
+    scrolled.place = value      # for scrolled_to() until then
 
     def changed(adjustment):
         if adjustment.get_page_size() > 0:
             adjustment.disconnect(handler)
             adjustment.set_value(value)
     handler = adjustment.connect("changed", changed)
+
+
+def scrolled_to(scrolled):
+    """Where a page body is scrolled to, or will be once its size is
+    known."""
+    adjustment = scrolled.get_vadjustment()
+    return adjustment.get_value() if adjustment.get_page_size() > 0 \
+        else getattr(scrolled, "place", 0.0)
 
 
 def label(value, css=(), wrap=True):
@@ -216,11 +227,28 @@ class AlbumPage(LoadingPage):
         return page(body)
 
 
+def _changed(playlist, name, songs):
+    """`playlist` with another name and other songs."""
+    def length(entries):
+        return sum(s.get("duration") or 0 for s in entries)
+    duration = (playlist.get("duration") or 0) \
+        + length(songs) - length(playlist.get("entry") or [])
+    return {**playlist, "name": name, "entry": songs, "songCount": len(songs),
+            "duration": max(duration, 0)}
+
+
+def _places(songs):
+    """What tells two lists of rows apart."""
+    return [(s.get("id"), s.get(ENTRY)) for s in songs]
+
+
 class PlaylistPage(LoadingPage):
     def __init__(self, window, playlist):
         self.playlist = playlist
-        # The playlist as the server last answered, without waiting edits.
+        # The playlist as the server has it, as far as known: its last
+        # answer and the edits it took since, without those it lacks.
         self.server_playlist = None
+        self._edit_shown = 0    # the idle source of edited()
         self._scroll = 0.0      # where the songs were scrolled to
         self.reorder = None
         self._held = None       # a version that came during a drag
@@ -229,26 +257,66 @@ class PlaylistPage(LoadingPage):
         super().__init__(window, playlist.get("name") or "Playlist")
 
     def reload(self):
-        """After an edit the songs stay on screen until the new version
-        is there, which keeps the place they were scrolled to."""
+        """After an edit the songs, with the edit, stay on screen until
+        the new version is there; both keep the place they were scrolled
+        to."""
         if closed(self):
             return
         content = self.stack.get_child_by_name("content")
         if content is None:
             super().reload()
             return
-        self._scroll = content.get_vadjustment().get_value()
+        if self.window.connection.state != OFFLINE:
+            self._show_edits()  # offline, fetch() shows them at once
         self._fetch_id += 1
         self.fetch()
 
     def loaded(self, result, error):
+        if closed(self):
+            return
         if self.reorder is not None and self.reorder.row is not None:
             # Not under the finger: shown when the drag ends.
             self._held = (result, error)
             return
-        if error is not None:
-            self._scroll = 0.0
+        content = self.stack.get_child_by_name("content")
+        self._scroll = 0.0 if error is not None or content is None \
+            else scrolled_to(content)
         super().loaded(result, error)
+
+    def edited(self):
+        """The user edited the playlist, or the server refused an edit:
+        show it before the next frame, once for several edits in a row."""
+        if not self._edit_shown:
+            self._edit_shown = GLib.idle_add(
+                self._show_edits, priority=GLib.PRIORITY_HIGH_IDLE)
+
+    def _show_edits(self):
+        """The songs with the user's edits, without asking the server;
+        nothing happens when they are on screen already."""
+        if self._edit_shown:
+            GLib.source_remove(self._edit_shown)
+            self._edit_shown = 0
+        if closed(self) or self.window.sender is None or self.server_playlist is None \
+                or self.stack.get_visible_child_name() != "content":
+            return
+        playlist = self._with_edits(self.server_playlist)
+        dragging = self.reorder is not None and self.reorder.row is not None
+        if dragging or playlist.get("name") != self.playlist.get("name") \
+                or _places(self._with_local(playlist)) != _places(self.songs):
+            self.loaded(playlist, None)
+
+    def edit_saved(self, op):
+        """The server took the edit: it is part of its version now."""
+        if self.server_playlist is not None:
+            self.server_playlist = _changed(self.server_playlist, *apply(
+                op, self.server_playlist.get("name") or "",
+                self.server_playlist.get("entry") or []))
+
+    def _with_local(self, playlist):
+        """Its songs with those only on this phone in their place
+        (docs/local-music.md#hand-over)."""
+        server, state = playlist.get("entry") or [], self.window.local_state
+        return list(server) if state is None else state.merged(playlist["id"], server)
 
     def merged(self, overlay):
         # The songs that are a file are noted; the list stays as it is.
@@ -275,7 +343,7 @@ class PlaylistPage(LoadingPage):
     def _read(self):
         if self.window.sender.offline and self.server_playlist is not None:
             # The server can't be asked: what it last said, with the edits.
-            self.loaded(self._with_waiting_edits(self.server_playlist), None)
+            self.loaded(self._with_edits(self.server_playlist), None)
             return
         fetch = self._fetches
         self.window.read("playlist",
@@ -307,21 +375,18 @@ class PlaylistPage(LoadingPage):
         sender = self.window.sender
         if fetch != self._fetches or sender is None:    # None: signed out
             return
-        if sender.unsettled(self.playlist["id"]):
+        if sender.on_its_way(self.playlist["id"]) and (
+                not sender.offline or self.server_playlist is not None):
             self.fetch()        # an edit began meanwhile
             return
         if error is None:
             self.server_playlist = playlist
-            playlist = self._with_waiting_edits(playlist)
+            playlist = self._with_edits(playlist)
         self.loaded(playlist, error)
 
-    def _with_waiting_edits(self, playlist):
-        """The playlist with the edits that wait to be sent."""
-        outbox = self.window.sender.outbox
-        if not outbox.holds_playlist(playlist["id"]):
-            return playlist
-        name, songs = outbox.edited(playlist, playlist.get("entry") or [])
-        return {**playlist, "name": name, "entry": songs, "songCount": len(songs)}
+    def _with_edits(self, playlist):
+        """The playlist with the edits the server does not have yet."""
+        return _changed(playlist, *self.window.sender.edited(playlist))
 
     def build(self, playlist):
         self.playlist = playlist
@@ -330,11 +395,7 @@ class PlaylistPage(LoadingPage):
         # A copy: a move changes it in place, so the header's Play and
         # the menus play the order shown.
         server = list(playlist.get("entry") or [])
-        # With the songs only on this phone in their place
-        # (docs/local-music.md#hand-over).
-        state = window.local_state
-        self.songs = songs = server if state is None else \
-            state.merged(playlist["id"], server)
+        self.songs = songs = self._with_local(playlist)
         duration = (playlist.get("duration") or 0) + sum(
             s.get("duration") or 0 for s in songs if ENTRY in s)
         details = f"{text.songs(len(songs))} · {text.total(duration)}"
