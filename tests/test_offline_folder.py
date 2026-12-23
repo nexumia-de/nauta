@@ -76,6 +76,27 @@ def test_the_index_names_files_in_the_users_folder(tmp_path):
     assert store.target("s1") == str(card / "Artist/Album/03 Title.flac")
 
 
+def test_the_index_knows_the_server_song_of_a_file_in_a_folder(tmp_path):
+    card = tmp_path / "card"
+    card.mkdir()
+    store = Store(tmp_path / "app", card)
+    songs = [song(id="s1", genre="Dub"), song(id="s2", track=4)]
+    store.set_collection(ALBUM, "a1", "Album", songs, snapshot={"song": songs})
+    store.set_collection(ALBUM, "a2", "No Page Data", [song(id="s3", track=5)])
+    for song_id in ("s1", "s2", "s3"):
+        store.place(song_id)
+    for song_id in ("s1", "s3"):
+        store.finish(song_id)
+    # A file at the name of a song that is not finished is the user's.
+    assert store.own_files() == {
+        str(card / "Artist/Album/03 Title.flac"): "s1",
+        str(card / "Artist/Album/05 Title.flac"): "s3"}
+    found = store.described(["s1", "s3", "gone"])
+    assert set(found) == {"s1", "s3"} and found["s1"] == songs[0]
+    assert (found["s3"]["id"], found["s3"]["title"], found["s3"]["track"]) \
+        == ("s3", "Title", 5)
+
+
 def test_a_file_of_the_user_is_never_taken_over(tmp_path):
     card = tmp_path / "card"
     (card / "Artist/Album").mkdir(parents=True)

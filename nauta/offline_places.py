@@ -10,7 +10,7 @@ come go to the new one."""
 from pathlib import Path
 
 from nauta import offline_names
-from nauta.offline_entries import entry_target, external_bytes
+from nauta.offline_entries import entry_target, entry_targets, external_bytes
 from nauta.offline_quality import ORIGINAL
 from nauta.offline_requality import forget_place
 
@@ -28,6 +28,12 @@ class Places:
             return True
         old = entry.get("old")
         return bool(with_old and old and where(old) not in self.unavailable)
+
+    def own_files(self):
+        """{path: song id} of the files Nauta wrote into folders the user
+        chose; they may be in a music folder too (docs/local-music.md)."""
+        return {str(self.root / t): i for i, e in list(self.songs.items())
+                for t in entry_targets(i, e) if Path(t).is_absolute()}
 
     # --- names ------------------------------------------------------------
 

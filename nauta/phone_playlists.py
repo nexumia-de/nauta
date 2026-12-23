@@ -79,6 +79,21 @@ class PhonePlaylists:
 
     # --- made on the server -------------------------------------------
 
+    def on_server(self, found):
+        """`found` {local song id: the server's song}: the phone's playlists
+        hold the server's songs instead, so they wait for the server
+        (waiting()). Whether there were any."""
+        changed = False
+        for playlist_id in self.playlists:
+            for entry in self.entries.get(playlist_id, ()):
+                song = found.get(entry["song"]["id"])
+                if song is not None:
+                    entry["song"] = self.new_entry(None, song)["song"]
+                    changed = True
+        if changed:
+            self._changed()
+        return changed
+
     def waiting(self):
         """The ids of the playlists that hold a song of the server: they
         could not be made there yet."""

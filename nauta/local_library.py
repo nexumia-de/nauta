@@ -26,6 +26,11 @@ def _hash(text):
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
 
 
+def song_id(path):
+    """The id of the local song in the file `path`."""
+    return SONG + _hash(path)
+
+
 def build(index):
     """(songs, albums, artists, covers): `songs` {id: song}, `albums`
     {id: album}, `artists` {id: artist}, `covers` {cover id: file path}
@@ -42,7 +47,7 @@ def build(index):
         cover = COVER + _hash(key) if entry.get("cover") else None
         if cover:
             covers.setdefault(cover, entry["cover"])
-        song = {"id": SONG + _hash(path), "title": tags.get("title") or stem,
+        song = {"id": song_id(path), "title": tags.get("title") or stem,
                 "album": tags.get("album") or UNKNOWN,
                 "artist": tags.get("artist") or album_artist,
                 "albumId": album_id, "artistId": artist_id,
