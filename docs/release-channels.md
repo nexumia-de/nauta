@@ -35,6 +35,21 @@ first release, 0.1.0, is in the metainfo already: push the tag
 `v0.1.0` after merging the first pull request, then add the repository
 to phosh-apps.
 
+# What's New in the app
+
+phosh-toolkit's [`whats_new`](../../phosh-toolkit/docs/shared-connection.md#after-an-update-whats_new)
+reads the metainfo: on the first start after an update that brought a
+feature a toast says "Updated to 0.8" with the button What's New; the
+menu entry **What's New** (`app.whats-new`) opens the notes of the missed
+releases, else of the last five. The last version is kept in
+`whats-new.json` in the app's data directory. About shows the notes of
+the newest release (`release_notes.add_to`). The demo (`NAUTA_DEMO`) shows
+no toast and stores nothing, so the screenshots stay as they are. Tests:
+`tests/test_whats_new.py`.
+
+An entry of a fragment has at most 120 characters; the *Changelog* check
+fails a pull request whose own fragments are longer.
+
 # Screenshots
 
 `release.toml` lists them; CI takes each at 360×720 and 1000×700,

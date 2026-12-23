@@ -1,1 +1,1 @@
-Songs only on this phone can be liked, put into playlists and counted as played; the server gets them once it has the song.
+Like songs that are only on this phone and put them into playlists; the server gets both once it has the song.

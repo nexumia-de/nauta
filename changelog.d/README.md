@@ -1,7 +1,7 @@
 # Changelog fragments
 
 Every pull request that changes something users notice adds one file
-here: `<slug>.<type>.md` with one sentence for users, in English, e.g.
+here: `<slug>.<type>.md` with one sentence for users (at most 120 characters), in English, e.g.
 `continue-watching.feature.md`. Types: `feature` (new), `improvement`
 (better), `fix` (repaired). Blank lines separate several entries in one
 file.

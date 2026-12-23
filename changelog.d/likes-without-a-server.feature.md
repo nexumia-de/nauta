@@ -1,1 +1,1 @@
-Without a server you can now like songs and find them in Liked Songs; when you connect to a server later, it gets your likes and plays for the songs it has.
+Like songs without a server; one you connect to later gets your likes and plays for the songs it has.

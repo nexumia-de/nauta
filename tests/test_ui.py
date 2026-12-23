@@ -206,7 +206,7 @@ def test_setup_menu_and_saved_home_network(app, demo, monkeypatch):
     model = menu.get_menu_model()
     actions = [model.get_item_attribute_value(i, "action").unpack()
                for i in range(model.get_n_items())]
-    assert actions == ["app.report-problem", "app.about"]
+    assert actions == ["app.report-problem", "app.whats-new", "app.about"]
     assert all(window.get_application().lookup_action(a.split(".")[1])
                for a in actions)
     # A local address alone is enough (an account used only at home).

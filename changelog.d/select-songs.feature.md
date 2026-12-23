@@ -1,1 +1,1 @@
-Select several songs in an album, a playlist, Liked Songs or search results and play them next, queue them, like them, put them into a playlist or take them out, all at once.
+Select several songs to play next, queue, like, or add to and remove from playlists all at once.
