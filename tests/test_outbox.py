@@ -269,6 +269,95 @@ def test_likes_made_offline_keep_the_last_action(conn, sender, demo):
     assert [r[1].rsplit("/", 1)[1] for r in stars] == ["star", "unstar"]
 
 
+def restarted(conn, sender):
+    """The likes as after a restart: the outbox read from its file."""
+    again = Sender(conn, Outbox(sender.outbox.path))
+    favourites = Favourites(conn)
+    favourites.attach(again)
+    return favourites, again
+
+
+def test_waiting_likes_are_shown_after_a_restart(conn, sender):
+    go_offline(conn)
+    favourites = Favourites(conn)
+    favourites.attach(sender)
+    favourites.set_liked("song", {"id": "a"}, True)
+    # Liked says the page data on the phone; the unlike is newer.
+    old = {"id": "b", "starred": "2026-12-01T10:00:00Z"}
+    favourites.set_liked("song", old, False)
+    assert not favourites.liked(old)
+    favourites, again = restarted(conn, sender)
+    assert not favourites.loaded
+    assert favourites.liked({"id": "a"}) and not favourites.liked(old)
+    assert favourites.current({"b", "c"}) == {"a", "c"}
+    # Liked again, the unlike no longer counts.
+    favourites.set_liked("song", old, True)
+    assert favourites.liked(old) and favourites.current({"c"}) == {"a", "b", "c"}
+    again.close()
+
+
+def test_the_servers_list_keeps_likes_still_waiting(conn, sender, demo):
+    a, b = (s["id"] for s in songs_of(demo, 2))
+    demo.starred.clear()
+    demo.starred.add(b)
+    go_offline(conn)
+    sender.outbox.star("song", a, True)
+    sender.outbox.star("song", b, False)
+    favourites, again = restarted(conn, sender)
+    answer = conn.api.starred
+    held = []
+    conn.call = lambda fn, done, *args: held.append(done)
+    favourites.load()
+    held[0](answer(), None)
+    assert favourites.loaded and favourites.ids == {a}
+    again.close()
+
+
+def test_a_like_sent_while_the_list_is_read_stays(conn, sender, demo, monkeypatch):
+    """At a start with the server there both requests run side by side: the
+    list may be from before the like, its answer come after it."""
+    song = songs_of(demo, 1)[0]["id"]
+    demo.starred.clear()
+    before = conn.api.starred()
+    sender.outbox.star("song", song, True)
+    favourites = Favourites(conn)
+    favourites.attach(sender)
+    held = held_calls(conn, monkeypatch)
+    favourites.load()
+    sender.flush()
+    held[1](None, None)                       # the like is on the server
+    assert sender.outbox.entries == []
+    held[0](before, None)
+    assert favourites.ids == {song}
+    # The next list is newer than that like: unliked elsewhere since.
+    favourites.load()
+    held[2](before, None)
+    assert favourites.ids == set()
+
+
+def test_a_refused_unlike_shows_the_like_again(conn, sender, monkeypatch):
+    old = {"id": "b", "starred": "2026-12-01T10:00:00Z"}
+    favourites = Favourites(conn)
+    favourites.attach(sender)
+    held = held_calls(conn, monkeypatch)
+    favourites.set_liked("song", old, False)
+    assert not favourites.liked(old)
+    held[0](None, SubsonicError(SERVER, "No"))
+    assert favourites.liked(old) and favourites.current({"b"}) == {"b"}
+
+
+def test_the_next_accounts_likes_start_empty(conn, sender, tmp_path):
+    go_offline(conn)
+    favourites = Favourites(conn)
+    favourites.attach(sender)
+    favourites.set_liked("song", {"id": "a"}, True)
+    favourites.loaded = True
+    other = Sender(conn, Outbox(tmp_path / "other" / "outbox.json"))
+    favourites.attach(other)
+    assert favourites.ids == set() and not favourites.loaded
+    other.close()
+
+
 def test_a_like_the_server_refuses_is_undone(conn, sender, demo, monkeypatch):
     favourites = Favourites(conn)
     favourites.attach(sender)

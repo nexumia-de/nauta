@@ -28,6 +28,10 @@ reached), these are kept in a file and sent when the route is back
 | An edit of an own playlist: add, remove, put back (Undo of a removal), new order, rename | the edit, with the playlist's `changed` time the user saw (none for put back) | `updatePlaylist` (add, remove by index, rename) or `createPlaylist` with `playlistId` (new order; put back: the server's songs read just before, in that order or with the song at its index) |
 | A new playlist | its name and songs | `createPlaylist` |
 
+Waiting likes and unlikes show in the app like sent ones, also after a
+restart without the server (`Outbox.waiting_stars`,
+[likes](library.md#likes-favouritespy), #166).
+
 "Now playing" (`submission=false`) is never kept: it is not sent while
 the route is *Offline* and not sent later. Plays made while connected go
 through the same file and leave it at once. The play queue is kept on

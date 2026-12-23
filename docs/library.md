@@ -144,6 +144,11 @@ is saved the same way.
 Navidrome's "starred" songs, albums and artists[^nd-ann]. Nauta loads
 the ids once with `getStarred2` after sign-in and keeps them current;
 a change shows at once ("changed") and is undone if the server refuses.
+Likes and unlikes that wait in the [outbox](outbox.md) count from the
+start, before and without an answer of the server, and go on top of its
+list, as does what the server took while the list was on its way (#166).
+Until the first list is there, a song's page data on the phone says
+whether it is liked, except for what was unliked here since.
 Unliking (the star or the song menu) acts at once; its toast "Removed
 from Likes" offers Undo, which likes the item again (GNOME HIG: undo,
 not confirm; #69). The same short text for songs, albums and artists:
