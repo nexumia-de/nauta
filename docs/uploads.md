@@ -60,9 +60,12 @@ sources:
   another server needs another upload address.
 - **Which songs**: the menu leaves out songs known to be on the server
   (`LocalMusic.aliases`), queued or sent. Before queueing,
-  `Online.absent()` asks the server for the albums it has a part of
-  (`getAlbum`, one call each) and leaves out what it has ("Already on the
-  server"), so a stale page never sends a song twice. A file of the same
+  `Online.absent()` reads the server's album and artist lists again (the
+  ones kept for the pages may be 15 minutes old), asks for the albums it
+  has a part of (`getAlbum`, one call each) and leaves out what it has
+  ("Already on the server"), so a stale page never sends a song twice. In
+  Offline Mode nothing is asked or queued. A song that is twice in a
+  playlist is queued once. A file of the same
   name and length on the server counts as sent, another file of that name
   is never replaced ("Another file with this name is on the server").
 - **Path**: `<Album Artist>/<Album>/<disc>-<track> <Title>.<ext>`, each

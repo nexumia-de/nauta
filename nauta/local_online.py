@@ -25,6 +25,9 @@ METHODS = ("albums", "artists", "artist", "album", "search", "starred",
 class Stopped(Exception):
     """Reading the lists was given up: Offline Mode or Sign Out."""
 
+    def __str__(self):
+        return "Offline Mode is on"
+
 
 def catalogue(api, stopped=lambda: False):
     """(albums, artists): every album and artist of the server. Read until
@@ -163,12 +166,15 @@ class Online:
 
     def absent(self, api, songs):
         """Those of the local `songs` the server lacks, in their order:
-        asked before an upload. Reads the server's lists when there are
-        none yet. For a thread of its own; raises HttpError."""
-        overlay, local = self.latest, self.local
-        if overlay is None:
-            lists = self._fetch(api, lambda: self._closed or self._quiet())
-            overlay = Overlay(local.songs, local.albums, local.artists, *lists)
+        asked before an upload. Always reads the server's lists: the ones
+        kept for the pages may be from before an album came to the server,
+        and its songs would be sent a second time. For a thread of its own;
+        raises HttpError, or Stopped in Offline Mode."""
+        def stopped():
+            return self._closed or self._quiet()
+        local = self.local
+        lists = self._fetch(api, stopped)
+        overlay = Overlay(local.songs, local.albums, local.artists, *lists)
         there = set()
         by_album = {}
         for song in songs:
@@ -176,6 +182,8 @@ class Online:
             if album is not None:
                 by_album.setdefault(album, []).append(song)
         for album, mine in by_album.items():
+            if stopped():
+                raise Stopped
             matcher = Matcher(api.album(album).get("song") or [])
             there |= {s["id"] for s in mine if matcher.find(s) is not None}
         return [s for s in songs if s["id"] not in there]

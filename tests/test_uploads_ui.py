@@ -122,7 +122,9 @@ def test_an_album_goes_to_the_server_with_what_was_kept_for_it(ready, demo, dav)
 
 
 def test_a_song_the_server_has_is_not_sent(ready, demo, dav):
+    """Also when it came to the server after the pages' lists were read."""
     window = ready
+    run_until(lambda: window.local_online.latest is not None, 15)
     scan_finds(demo, dav, local_songs(window))
     (dav.root / "x.flac").write_bytes(b"x")
     demo.scanned()
@@ -207,6 +209,37 @@ def test_many_songs_are_written_once(ready, monkeypatch):
 def button(widget, tooltip):
     return next(w for w in children(widget)
                 if getattr(w, "get_tooltip_text", lambda: None)() == tooltip)
+
+
+def test_a_song_twice_in_a_playlist_is_sent_once(ready):
+    window = ready
+    window.connection.account.download_on = "home"      # nothing runs
+    window.offline.update_network()
+    first, second = local_songs(window)
+    menu, _group = collection_menu(window, [first, second, first])
+    assert "Upload 2 songs to Server" in all_labels(menu)
+    assert window.uploads.add([first, second, first]) == 2
+    saved = uploads.SongQueue(window.offline.root / "uploads.json",
+                              job_type=uploads.UploadJob)
+    assert len(saved) == 2
+
+
+def test_offline_mode_asks_and_sends_nothing(ready, dav):
+    """Upload All stays in Preferences; the server is not asked."""
+    window = ready
+    run_until(lambda: window.local_online.latest is not None, 15)
+    window.set_offline_mode(True)
+    dialog = PreferencesDialog(window)
+    toasts = []
+    dialog.add_toast = toasts.append
+    try:
+        dialog.uploads.upload.emit("activated")
+        run_until(lambda: toasts, 15)
+        assert toasts[0].get_title().endswith("upload: Offline Mode is on")
+        assert not window.uploads.uploader.jobs() and not dav.methods()
+        assert dialog.uploads.upload.get_sensitive()
+    finally:
+        dialog.force_close()
 
 
 def test_the_list_shows_why_and_tries_again(ready, dav):

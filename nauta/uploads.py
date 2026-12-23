@@ -211,8 +211,10 @@ class Uploads(GObject.Object):
 
     def offered(self, songs):
         """Those of `songs` that are only on this phone as far as the app
-        knows, and not on their way already."""
-        songs = [s for s in songs if is_local(s.get("id")) and s["id"] in self.local.songs]
+        knows, and not on their way already; each once, a playlist may
+        hold a song twice."""
+        songs = list({s["id"]: s for s in songs if is_local(s.get("id"))
+                      and s["id"] in self.local.songs}.values())
         if not songs:
             return []
         known = set(self.local.aliases.values()) | self.sent.ids | {
@@ -227,6 +229,7 @@ class Uploads(GObject.Object):
             song = self.local.songs.get(song["id"])
             if song is None or song["id"] in queued:
                 continue
+            queued.add(song["id"])
             album = self.local.albums.get(song.get("albumId")) or {}
             jobs.append(UploadJob(
                 song["id"], song["path"], target(song, album.get("artist")),
