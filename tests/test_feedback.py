@@ -26,7 +26,7 @@ def test_report_problem_action_is_installed(app):
     assert app.lookup_action("report-problem") is not None
 
 
-def test_menu_offers_report_a_problem_next_to_about(app, demo, monkeypatch):
+def test_menu_offers_report_a_problem_above_about(app, demo, monkeypatch):
     from nauta.main_page import MainPage
     from nauta.window import Window
     monkeypatch.setattr(router.network, "current_ssids", lambda: None)
@@ -55,7 +55,8 @@ def test_menu_offers_report_a_problem_next_to_about(app, demo, monkeypatch):
                for m in menus for i in range(m.get_n_items())]
     labels = [label for label, _ in entries]
     assert ("Report a Problem…", "app.report-problem") in entries
-    assert labels.index("Report a Problem…") + 1 == labels.index(f"About {nauta.NAME}")
+    assert labels.index("Report a Problem…") + 2 == labels.index(f"About {nauta.NAME}")
+    assert entries[labels.index(f"About {nauta.NAME}") - 1] == ("What's New", "app.whats-new")
     window.destroy()
 
 

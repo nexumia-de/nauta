@@ -264,7 +264,7 @@ def test_the_list_shows_why_and_tries_again(ready, dav):
         assert any(x.startswith("Server error ") and x.endswith(" (0 of 2 songs)")
                    for x in labels(page))
         dav.read_only = False
-        button(page, "Retry").emit("clicked")
+        button(page, "Try Again").emit("clicked")
         run_until(lambda: len(window.uploads.sent.songs) == 2, 15)
         run_until(lambda: "2 songs uploaded, waiting for the server's scan"
                   in labels(page), 15)

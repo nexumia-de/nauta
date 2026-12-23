@@ -1,1 +1,1 @@
-Songs that are only on this phone can be copied to your server with Upload to Server, together with their likes, playlist entries and plays.
+Copy songs that are only on this phone to your server with Upload to Server, with their likes and plays.

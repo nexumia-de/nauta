@@ -44,6 +44,7 @@ def _menu_button():
     account, so they are not offered here."""
     menu = Gio.Menu()
     menu.append("Report a Problem…", "app.report-problem")
+    menu.append("What's New", "app.whats-new")
     menu.append(f"About {NAME}", "app.about")
     button = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
                             tooltip_text="Main Menu", primary=True)

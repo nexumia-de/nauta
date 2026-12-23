@@ -43,7 +43,7 @@ def show_progress(manager, bars):
 def _row(dialog, manager, batch):
     buttons = []
     if batch.state == uploads.FAILING or batch.reason:
-        buttons.append(icon_button("view-refresh-symbolic", "Retry",
+        buttons.append(icon_button("view-refresh-symbolic", "Try Again",
                                    lambda *_: manager.retry(batch)))
     elif batch.state == uploads.PAUSE:
         buttons.append(icon_button("media-playback-start-symbolic", "Resume",

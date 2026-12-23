@@ -137,7 +137,7 @@ class DownloadedPage(Adw.NavigationPage):
         buttons = []
         if info["state"] in (offline_module.FAILING, offline_module.FULL):
             buttons.append(icon_button(
-                "view-refresh-symbolic", "Retry",
+                "view-refresh-symbolic", "Try Again",
                 lambda *_: manager.resume_collection(kind, item_id)))
         elif info["state"] == offline_module.PAUSE:
             buttons.append(icon_button(

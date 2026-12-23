@@ -61,6 +61,7 @@ class MainPage(Adw.NavigationPage):
             menu.append("Devices and Listening Together", "app.devices")
         menu.append("Preferences", "app.preferences")
         menu.append("Report a Problem…", "app.report-problem")
+        menu.append("What's New", "app.whats-new")
         menu.append(f"About {NAME}", "app.about")
         # Closing the window keeps the music playing; this ends both.
         menu.append("Quit", "app.quit")
