@@ -169,8 +169,8 @@ confirms. Guest access could be a later issue.
 
 - One more container on the homelab and one more address in Nauta
   (Preferences → Devices). Without it Nauta is unchanged.
-- QR codes for the join code are left out: Nauta can't scan them, and a
-  camera app only opens links. nexumia-de/nauta#92 adds a join link and
-  its QR code.
+- Nauta can't scan a QR code, and a camera app only opens links: the code
+  is shown as the QR code of a [join link](../connect.md#the-join-link)
+  (`nauta://join/<code>`, nexumia-de/nauta#92, 2026-12-23).
 - [Devices and listening together](../connect.md) describes the
   protocol and the client.

@@ -59,6 +59,14 @@ updates it too; it only builds and is not part of the image.
 The app installs the same package (`nauta_sync`) for its demo and the
 queue rules; nothing is added to the Flatpak.
 
+# QR code
+
+The QR code of the [join link](connect.md#the-join-link) is made by
+`nauta/qr.py`, own code (AGPL-3.0-or-later) after ISO/IEC 18004. The
+one short link needs only three of the forty sizes, less than a bundled
+module would bring. Nothing of python-qrcode or ZXing, which it was
+checked against, is in the repository or the Flatpak.
+
 # From the runtime (not bundled)
 
 `org.gnome.Platform//51` provides Python 3 and PyGObject, GTK 4,

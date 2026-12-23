@@ -1,10 +1,10 @@
 ---
 type: Concept
 title: Play on another device and listen together
-description: The sync service (server/nauta_sync) and its protocol, how a device signs in, groups and their state, the clock and drift, the client's link, follower and Devices dialog, setting it up, running the container, and the demo devices.
+description: The sync service (server/nauta_sync) and its protocol, how a device signs in, groups and their state, the clock and drift, the client's link, follower and Devices dialog, the join link and its QR code, setting it up, running the container, and the demo devices.
 tags: [sync, connect, listen-together, websocket, playback, server]
 resource: ../nauta/sync/
-generated: { by: claude-code/2.1.337, at: 2026-12-22T10:00:00Z }
+generated: { by: claude-code/2.1.337, at: 2026-12-23T04:20:00Z }
 sources:
   - id: decision
     title: Decision record "Play on another device and listen together"
@@ -32,10 +32,11 @@ Issue: nexumia-de/nauta#86.
   takes playback back. A device that plays on its own can be picked from
   a device with nothing to play: it goes on and gets a remote.
 - **Listen together**: Start a Session makes the queue a shared one and
-  shows a six-character code. Others on the same music server type it
-  under Join with Code; the host lets them in. Everyone hears the same
-  song at the same place on their own device; everyone can play, pause,
-  skip and add songs (playing an album as a guest adds it); only the
+  shows a six-character code and a QR code. Others on the same music
+  server scan it with the phone's camera app ([the join link](#the-join-link))
+  or type the code under Join with Code; the host lets them in. Everyone
+  hears the same song at the same place on their own device; everyone can
+  play, pause, skip and add songs (playing an album as a guest adds it); only the
   host removes or moves songs and ends the session. Leaving goes on with
   one's own queue as it was before joining.
 - The player bar and Now Playing say where music plays: "Playing on Legion Go",
@@ -164,6 +165,9 @@ correction). A command (another `at`) is followed at once, without the
 | `nauta/sync/clock.py` | the clock offset |
 | `nauta/sync/follower.py` | `Follower`: while in a group it is `Player.remote`; the player's controls become commands, the state is played or shown |
 | `nauta/sync/devices.py` | the Devices dialog |
+| `nauta/sync/join_link.py` | the join link: made from a code, the code read from it |
+| `nauta/sync/join.py` | opening a join link: the question, waiting for the service |
+| `nauta/qr.py`, `nauta/qr_view.py` | the QR code: encoder, widget |
 | `nauta/sync/preferences.py` | Preferences → Devices |
 | `nauta/sync/attach.py` | the window's part: toasts, the host's "Let In?" |
 
@@ -197,6 +201,31 @@ member list shows "Can't play this song" until the song changes. It
 tries again after a command and when the music server can be reached
 again. When no device of the group can play it, the group pauses and the
 remotes are told ("Legion Go can't play this song").
+
+# The join link
+
+`nauta://join/<code>`, for example `nauta://join/ABC234`. The `.desktop`
+file registers the scheme (`MimeType=x-scheme-handler/nauta;`,
+`Exec=nauta %u`); Flatpak exports both lines, so the manifest needs no
+permission for it. The nightly app registers it too: with both installed
+the desktop decides which one opens. The app gets the link through
+`Application.do_open`, running or not.
+
+- **It asks first**: "Join Listening Session?". Any web page can open a
+  link, and joining shows the user's name to the host and sets the own
+  queue aside. Only Join sends `join {code}`; the host still answers.
+- A link that starts the app: after Join it waits up to 30 s (`WAIT`) for
+  the sync service, then says why it can't. Signing out drops it.
+- Not signed in or in Offline Mode: a toast says so. Without a sync
+  service, or in that session already: the Devices dialog.
+- A link whose code can't be one (length, letters) is refused in the app
+  and does not count as a wrong code at the service.
+
+The QR code has the link in byte mode, level M (25 × 25 modules), dark on
+white in the dark style too, 6 px a module with a margin of four.
+`qr.py` encodes up to 42 bytes. A link on the sync service
+(`https://…/join/…`) was not taken: it sits behind mutual TLS and the
+proxy login, which the browser does not have.
 
 # Setting it up
 
@@ -245,6 +274,13 @@ once without the host's answer. App actions for screenshots:
   with code, request and answer, positions within 0.3 s, a guest's add
   and refused remove, leave with the own queue back, end; the line and the
   Devices button on Now Playing.
+- `tests/test_join_ui.py`: the join link in every state above, against the
+  real service; `tests/test_qr.py`: the QR code of a link, module by
+  module as python-qrcode 8 makes it. By hand on 2026-12-23: 344 random texts
+  of 0 to 42 bytes equal python-qrcode's codes, and ZXing read all but the
+  empty ones back, and the code from the app's screenshots (light at
+  360×720, dark at 1000×700). No camera has read it from a screen, and the
+  scheme was not tried from an installed Flatpak.
 - Not yet: the owner's phone handing playback to the Legion Go, two
   phones over mobile data, the container behind Pangolin
   ([owner checks](owner-checks.md#play-on-another-device-and-listen-together-86)).
