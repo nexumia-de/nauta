@@ -17,13 +17,21 @@ def popup(anchor, menu, group, position=Gtk.PositionType.BOTTOM):
     popover.set_parent(anchor)
     popover.set_has_arrow(True)
     popover.set_position(position)
-    popover.connect("closed", lambda p: GLib.idle_add(_unparent, p))
+    # GTK does not take the popover off an anchor that is freed, and a
+    # popover left there crashes. The song may end while its menu is open:
+    # Next Up fills its rows anew.
+    gone = anchor.connect("destroy", lambda a: popover.unparent())
+    # The menu closes before its action runs, which may take the row away:
+    # the idle callback holds the anchor (here it would hold itself).
+    popover.connect("closed", lambda p: GLib.idle_add(
+        _unparent, p, p.get_parent(), gone))
     popover.popup()
     return popover
 
 
-def _unparent(popover):
+def _unparent(popover, anchor, gone):
     if popover.get_parent() is not None:
+        anchor.disconnect(gone)
         popover.unparent()
     return GLib.SOURCE_REMOVE
 

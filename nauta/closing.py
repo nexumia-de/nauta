@@ -74,6 +74,10 @@ def _free(widget):
         return GLib.SOURCE_REMOVE       # shown again
     if getattr(widget, "waiting", False):
         # The answer still reads its fields (the address to save).
+        if isinstance(widget, Adw.PreferencesDialog):
+            # But nobody can sign in on the proxy's login page any more;
+            # taken away, it answers.
+            widget.pop_subpage()
         GLib.timeout_add(AGAIN, _free, widget)
         return GLib.SOURCE_REMOVE
     let_go(widget)

@@ -6,7 +6,7 @@ from phosh_toolkit.folder_group import FolderGroup
 from phosh_toolkit.style import style_row
 
 from nauta import loudness, settings
-from nauta.closing import weakly
+from nauta.closing import closed, weakly
 from nauta.find import download_form, format_row
 from nauta.offline_list import DownloadedPage
 from nauta.offline_preferences import offline_page
@@ -240,6 +240,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
         dl = self.window.downloads
 
         def done(answers, http):
+            if closed(self):    # the proxy's login came through late
+                return
             self.download_save.set_sensitive(True)
             if answers is None:
                 return
@@ -281,6 +283,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
             return
 
         def done(answers, http):
+            if closed(self):    # the proxy's login came through late
+                return
             self.save.set_sensitive(True)
             if answers is None:
                 return

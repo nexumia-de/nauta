@@ -18,6 +18,7 @@ import gi  # noqa: E402
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
+from gi.repository import Adw, Gtk  # noqa: E402
 from phosh_toolkit import router  # noqa: E402
 
 from nauta import (connection, downloads, find, keyring,  # noqa: E402
@@ -62,6 +63,11 @@ def window(app, demo, metube, youtube_music, monkeypatch):
 def shown(page, name="content"):
     run_until(lambda: page.stack.get_visible_child_name() == name)
     return page
+
+
+def wait(seconds):
+    end = time.monotonic() + seconds
+    run_until(lambda: time.monotonic() > end)
 
 
 def play(window):
@@ -208,9 +214,12 @@ def parts(widget):
 
 def left(refs):
     """The types of what is still there after a while."""
-    end = time.monotonic() + 3
-    run_until(lambda: (gc.collect(), not any(r() for r in refs)
-                       or time.monotonic() > end)[1])
+    end = time.monotonic() + 15
+    # Not a collection for every turn of the main loop: they are slow, and
+    # what is left to do there takes over a hundred turns.
+    while any(r() for r in refs) and time.monotonic() < end:
+        wait(0.1)
+        gc.collect()
     return Counter(type(r()).__name__ for r in refs if r() is not None)
 
 
@@ -236,8 +245,7 @@ def test_a_closed_dialog_is_freed(window, make):
         if dialog.get_parent() is None:
             dialog.present(window)
         # libadwaita 1.5 forgets a close() that comes while it opens.
-        opened = time.monotonic() + 0.4
-        run_until(lambda: time.monotonic() > opened)
+        wait(0.4)
         refs += parts(dialog)
         dialog.close()
         run_until(lambda: dialog.get_parent() is None)
@@ -270,8 +278,7 @@ def test_preferences_closed_while_saving_still_save(window, demo):
     them until then."""
     dialog = preferences(window)
     dialog.present(window)
-    opened = time.monotonic() + 0.4
-    run_until(lambda: time.monotonic() > opened)
+    wait(0.4)
     refs = parts(dialog)
     account = window.connection.account
     address = demo.url.replace("127.0.0.1", "localhost")
@@ -282,6 +289,76 @@ def test_preferences_closed_while_saving_still_save(window, demo):
     del dialog
     run_until(lambda: account.remote_url == address)
     assert not left(refs)
+
+
+def test_preferences_closed_on_the_proxys_login_are_freed(window, monkeypatch):
+    """The login page answers when it is taken away; a stand-in for it, as
+    the web view is missing here."""
+    from phosh_toolkit import http, proxy_login
+    monkeypatch.setattr(proxy_login, "available", lambda: True)
+    monkeypatch.setattr(proxy_login, "make_page", lambda *args, **kwargs:
+                        Adw.NavigationPage(title="Login", child=Gtk.Label()))
+    dialog = preferences(window)
+    dialog.present(window)
+    wait(0.4)
+    refs = parts(dialog)
+    account = window.connection.account
+    address = account.remote_url
+
+    def refuse(client):
+        def probe(url, timeout):
+            raise http.HttpError(http.PROXY_LOGIN, "login")
+        return probe
+    dialog.form.probe = refuse
+    dialog.form.remote.set_text("http://localhost:9")
+    dialog.save.emit("clicked")
+    run_until(lambda: any(page.get_title() == "Login" for page in pages(dialog)))
+    dialog.close()
+    del dialog
+    assert not left(refs)
+    assert account.remote_url == address
+
+
+def pages(widget):
+    """The navigation pages in `widget`."""
+    from nauta.closing import _inside
+    return [w for w in _inside(widget) if isinstance(w, Adw.NavigationPage)]
+
+
+def next_up_menu(window):
+    """(Next Up, the open menu of its first song)."""
+    now_playing(window)
+    wait(0.4)
+    queue = visible(window).queue
+    menu = queue.actions.open(list(queue.list)[0].more,
+                              window.player.upcoming[0], 0)
+    wait(0.4)
+    return queue, menu
+
+
+def test_a_menu_may_remove_its_own_row(window):
+    """The row goes before the menu does; a crash ends the test run."""
+    from nauta.closing import _inside
+    queue, menu = next_up_menu(window)
+    songs = len(window.player.upcoming)
+    entry = next(w for w in _inside(menu) if w.find_property("text") is not None
+                 and w.get_property("text") == "Remove from Queue")
+    refs = [weakref.ref(list(queue.list)[0])]
+    entry.emit("clicked")
+    assert len(window.player.upcoming) == songs - 1
+    del entry
+    wait(0.4)
+    assert menu.get_parent() is None
+    assert not left(refs)
+
+
+def test_a_row_may_go_while_its_menu_is_open(window):
+    """The song ends: Next Up fills its rows anew."""
+    queue, menu = next_up_menu(window)
+    refs = [weakref.ref(list(queue.list)[0])]
+    queue.fill()
+    assert not left(refs)
+    assert menu.get_parent() is None
 
 
 def test_rows_shown_before_are_freed(window):

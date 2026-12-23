@@ -24,8 +24,9 @@ def folder_group(dialog, window, manager):
     def changed(row):
         account.download_folder = row.path or ""
         window.connection.save()
-        if manager.apply_folder():
-            offer_move(ref(), manager)
+        moved, dialog = manager.apply_folder(), ref()
+        if moved and dialog is not None:
+            offer_move(dialog, manager)
     row.connect("changed", changed)
     group.add(row)
     group.row = row

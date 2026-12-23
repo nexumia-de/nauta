@@ -4,7 +4,7 @@ title: Closed pages are freed
 description: Why a closed page stayed in memory for good, how nauta/closing.py lets go of pages and dialogs, and what new pages have to observe.
 tags: [memory, navigation, gtk, pygobject]
 resource: ../nauta/closing.py
-generated: { by: claude-code/2.1.332, at: 2026-12-23T09:20:00Z }
+generated: { by: claude-code/2.1.332, at: 2026-12-23T10:20:00Z }
 sources:
   - id: nauta-180
     resource: https://github.com/nexumia-de/nauta/issues/180
@@ -43,6 +43,11 @@ So every page, and every song row, stayed until the app quit.[^nauta-180]
   `LoadingPage` does that for its subclasses.
 * An answer that must still read the page's fields (saving a form) makes
   the property `waiting` true until it came; the page is kept that long.
+  A page of the toolkit on top of a waiting dialog (the proxy's login) is
+  popped, which ends the wait.
+* A popover menu goes through `actions.popup()`: GTK crashes when the
+  widget a popover is attached to is freed first, by the menu's own action
+  (Remove from Queue) or while the menu is open.
 * Add the page to `tests/test_closed_pages_ui.py`.
 
 # Findings
