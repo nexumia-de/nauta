@@ -524,6 +524,55 @@ def test_a_page_read_while_the_outbox_sends_shows_an_edit_once(window, demo, swe
         run_until(lambda: [s["id"] for s in page.songs] == after, 15)
 
 
+def test_no_page_waits_for_an_edit_once_offline(window, demo, swell):
+    """The connection is lost with an edit on its way: its answer may take
+    as long as the request's timeout, the phone's version is there now."""
+    from phosh_toolkit import router
+    no_search(window)
+    song = on_server(window, demo)
+    commute = {"id": "pl-commute", "name": "Commute"}
+    window.show_playlist(commute)
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content", 15)
+    before = [s["id"] for s in page.songs]
+    state = window.connection.state
+
+    def add():
+        window.sender.edit_playlist(
+            {**page.playlist, "changed": None},
+            {"op": "insert", "index": 0, "song": song},
+            lambda *_: window.playlists_changed())
+    with Held(window) as held:
+        add()
+        run_until(lambda: held.calls, 15)
+        window.show_playlist(commute)
+        waiting = visible(window)
+        assert waiting.stack.get_visible_child_name() == "loading"
+        window.connection._set_state(router.OFFLINE)
+        window.show_playlist(commute)
+        opened = visible(window)
+        for new in (waiting, opened):
+            run_until(lambda n=new: n.stack.get_visible_child_name() != "loading", 5)
+        # A second edit, made offline, shows at once on the open page.
+        add()
+        run_until(lambda: [s["id"] for s in page.songs] == [song["id"], *before], 5)
+        window.connection._set_state(state)
+        held.go()
+        run_until(lambda: [s["id"] for s in page.songs]
+                  == [song["id"], song["id"], *before], 15)
+
+
+def test_signing_out_while_a_playlist_is_read_drops_its_answer(window):
+    """The server refused the login: the window closed the library, and the
+    sender with it, before the page gets its answer."""
+    window.show_playlist({"id": "pl-commute", "name": "Commute"})
+    page = visible(window)
+    window.connection.emit("signed-out")
+    assert window.sender is None
+    page._fetched(page._fetches, None, "refused")
+    assert page.stack.get_visible_child_name() == "loading"
+
+
 def test_a_song_found_while_the_playlist_is_made_keeps_its_place(window, demo, swell):
     """It follows a song the server gets a moment later."""
     from nauta.local_handover import hand_over

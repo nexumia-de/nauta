@@ -123,8 +123,7 @@ class Sender(GObject.Object):
         self._direct = set()
         # when_settled(): [(playlist id, callback)].
         self._unsettled = []
-        self._handler = connection.connect("state-changed",
-                                           lambda *_: self.flush())
+        self._handler = connection.connect("state-changed", self._on_state)
         self.flush()
 
     def close(self):
@@ -134,6 +133,10 @@ class Sender(GObject.Object):
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
+
+    def _on_state(self, *_):
+        self.flush()
+        self._settle()      # offline, nobody waits for the edit's answer
 
     # --- for the app --------------------------------------------------
 
@@ -185,17 +188,20 @@ class Sender(GObject.Object):
             self._settle()
         self.connection.call(work, finished)
 
-    def sending(self, playlist_id):
+    def unsettled(self, playlist_id):
         """Whether an edit of the playlist is on its way: whether a version
-        read now has it can't be told."""
-        return (PLAYLIST, playlist_id) in self._direct \
-            or self.outbox.sends_playlist(playlist_id)
+        read from the server now has it can't be told. Not while offline:
+        the phone's version is read, and the answer may take as long as the
+        request's timeout."""
+        return not self.offline and (
+            (PLAYLIST, playlist_id) in self._direct
+            or self.outbox.sends_playlist(playlist_id))
 
     def when_settled(self, playlist_id, callback):
         """callback() once no edit of the playlist is on its way (now, when
-        there is none): what is read then lacks only those that wait in the
-        outbox."""
-        if self.sending(playlist_id):
+        there is none, or offline): what is read from the server then lacks
+        only those that wait in the outbox."""
+        if self.unsettled(playlist_id):
             self._unsettled.append((playlist_id, callback))
         else:
             callback()

@@ -297,9 +297,10 @@ class PlaylistPage(LoadingPage):
             for s in songs_shown]
 
     def _fetched(self, fetch, playlist, error):
-        if fetch != self._fetches:
+        sender = self.window.sender
+        if fetch != self._fetches or sender is None:    # None: signed out
             return
-        if self.window.sender.sending(self.playlist["id"]):
+        if sender.unsettled(self.playlist["id"]):
             self.fetch()        # an edit began meanwhile
             return
         if error is None:

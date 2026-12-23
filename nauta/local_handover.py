@@ -99,7 +99,7 @@ def _into_playlist(window, state, playlist_id, found):
             if error is not None:
                 log.info("local: hand-over to playlist %s: %s", playlist_id, error)
                 state.restore(playlist_id, entry, song)
-            if queued is False:     # else the outbox says when it is sent
+            if queued is not BEHIND:    # else the outbox says when it is sent
                 window.playlists_changed()
         window.sender.edit_playlist(
             {**playlist, "changed": None},
