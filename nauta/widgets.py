@@ -230,7 +230,7 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
 
 def _add_actions(row, box, song, actions):
     from nauta.swipe import SwipeBox
-    # Weakly: they are handlers of what is in the row (nauta.closing).
+    # Weakly: they are handlers of what is in the row (docs/closed-pages.md).
     ref = weakref.ref(row)
     more = Gtk.Button(icon_name="view-more-symbolic", tooltip_text="More",
                       valign=Gtk.Align.CENTER)

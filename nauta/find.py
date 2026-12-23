@@ -5,11 +5,11 @@ download server, search, the songs of an album or playlist, and MeTube's
 list of downloads ("Library Requests"). The words for the user say "Add
 to Library": "Download" means keeping music on the phone (#68)."""
 from gi.repository import Adw, GLib, Gtk
+from phosh_toolkit.closing import closed
 from phosh_toolkit.connection_form import ConnectionForm, describe_error
 from phosh_toolkit.widgets import weakly
 
 from nauta import USER_AGENT, downloads, metube, settings, text, widgets
-from nauta.closing import closed
 from nauta.ytmusic import ALBUMS, PLAYLISTS
 
 
@@ -152,7 +152,7 @@ class DownloadSetupPage(Adw.NavigationPage):
 
     @property
     def waiting(self):
-        """For the answer that saves the form (nauta.closing)."""
+        """For the answer that saves the form (phosh_toolkit.closing)."""
         return not self.button.get_sensitive()
 
     def _on_format(self, value):

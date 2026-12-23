@@ -3,11 +3,11 @@ Every one closes with the swipe back. Search is a view of the main page
 (search_view.py). The artist page is in artist.py, Liked Songs in
 liked.py."""
 from gi.repository import Adw, GLib, Gtk, Pango
+from phosh_toolkit.closing import closed
 from phosh_toolkit.router import OFFLINE
 
 from nauta import (actions, favourites, offline_button, playlist_edit,
                    playlist_remove, reorder, text, widgets)
-from nauta.closing import closed
 from nauta.local_library import is_local
 from nauta.local_merge import has_merged
 from nauta.local_state import ENTRY

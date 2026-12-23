@@ -2,12 +2,12 @@
 form) and the account, the MeTube server (New Music, docs/downloads.md)
 and the sync service for other devices (docs/connect.md)."""
 from gi.repository import Adw, GLib, Gtk
+from phosh_toolkit.closing import closed
 from phosh_toolkit.folder_group import FolderGroup
 from phosh_toolkit.style import style_row
 from phosh_toolkit.widgets import weakly
 
 from nauta import loudness, settings
-from nauta.closing import closed
 from nauta.find import download_form, format_row
 from nauta.offline_list import DownloadedPage
 from nauta.offline_preferences import offline_page
@@ -123,7 +123,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
     @property
     def waiting(self):
-        """For an answer that saves a form (nauta.closing)."""
+        """For an answer that saves a form (phosh_toolkit.closing)."""
         return any(not button.get_sensitive()
                    for button in (self.save, self.download_save)
                    if button is not None)

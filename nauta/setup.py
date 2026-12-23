@@ -133,7 +133,7 @@ class SetupPage(Adw.NavigationPage):
 
     @property
     def waiting(self):
-        """For an answer that needs the fields (nauta.closing)."""
+        """For an answer that needs the fields (phosh_toolkit.closing)."""
         return self.busy
 
     def _update(self, *_):
@@ -204,7 +204,7 @@ class SignInPage(Adw.NavigationPage):
 
     @property
     def waiting(self):
-        """For the answer that saves the account (nauta.closing)."""
+        """For the answer that saves the account (phosh_toolkit.closing)."""
         return not self.button.get_sensitive()
 
     @property
