@@ -36,13 +36,16 @@ def send_op(api, playlist_id, op, songs=None):
         places = removals(songs, op)["songs"]
         if places:
             api.update_playlist(playlist_id, remove=[p["index"] for p in places])
-    elif op["op"] in ("insert", "insert-songs"):
-        # updatePlaylist only adds at the end: save the whole list with
-        # the songs back in their place, read from the server just before.
+    elif op["op"] in ("insert", "insert-songs", "reorder"):
+        # updatePlaylist only adds at the end and can't move: save the
+        # whole list, made from the server's songs read just before. The
+        # page's own may lack an edit that was still on its way (#186).
         if songs is None:
             songs = api.playlist(playlist_id).get("entry") or []
-        api.set_playlist_songs(
-            playlist_id, [s.get("id") for s in apply(op, "", songs)[1]])
+        before = [s.get("id") for s in songs]
+        after = [s.get("id") for s in apply(op, "", songs)[1]]
+        if after != before:
+            api.set_playlist_songs(playlist_id, after)
     elif op["op"] == "order":
         api.set_playlist_songs(playlist_id, op["songs"])
     elif op["op"] == "rename":
@@ -59,10 +62,11 @@ def send_playlist(api, entry, progress):
         if newer(server.get("changed"), entry["base"]):
             return CONFLICT
     # The server's songs, read once and kept up to date here, for the
-    # indexes of kept removals.
+    # places of kept removals and moved rows.
     songs = None
     for op in entry["ops"][len(progress):]:
-        if op["op"] in ("remove", "insert", "remove-songs", "insert-songs"):
+        if op["op"] in ("remove", "insert", "remove-songs", "insert-songs",
+                        "reorder"):
             if songs is None:
                 songs = (server or api.playlist(entry["playlist"])).get("entry") or []
             if op["op"] == "remove":

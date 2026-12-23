@@ -25,7 +25,7 @@ reached), these are kept in a file and sent when the route is back
 |---|---|---|
 | A song that counted as played (half of it or four minutes, [playback](playback.md#scrobbling)) | the song and the time it counted, in ms | `scrobble` with `submission=true`, `id` and `time` repeated, up to 50 plays per request |
 | A like or unlike of a song, album or artist | the item and the last action | `star` / `unstar`; an earlier action on the same item that was not sent yet is dropped |
-| An edit of an own playlist: add, remove, put back (Undo of a removal), new order, rename | the edit, with the playlist's `changed` time the user saw (none for put back) | `updatePlaylist` (add, remove by index, rename) or `createPlaylist` with `playlistId` (new order; put back: the server's songs read just before, with the song at its index) |
+| An edit of an own playlist: add, remove, put back (Undo of a removal), new order, rename | the edit, with the playlist's `changed` time the user saw (none for put back) | `updatePlaylist` (add, remove by index, rename) or `createPlaylist` with `playlistId` (new order; put back: the server's songs read just before, in that order or with the song at its index) |
 | A new playlist | its name and songs | `createPlaylist` |
 
 "Now playing" (`submission=false`) is never kept: it is not sent while
@@ -100,6 +100,14 @@ its own temporary folder, like its downloads.
   way too; `remove` is still read from files of earlier versions, and
   `insert` is used by the hand-over of local songs. These removals are
   checked against the server's list also when sent directly.
+- A moved row is kept as `reorder` with the ids in the page's order, which
+  says only how songs follow each other, not which there are (#186): the
+  page may still show the list from before an edit on its way. In
+  `reordered()` a song taken out of the server's list since does not come
+  back and one added since keeps its place there; when nothing changes,
+  nothing is saved. `order` replaces the whole list: it sends what a
+  playlist of the phone became while it was being made on the server
+  (songs added too), and is what earlier versions kept for a moved row.
 - Edits already sent are removed from the entry at once, so a retry does
   not send them twice and does not take its own earlier edits for a
   conflict.

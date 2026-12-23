@@ -170,7 +170,10 @@ the old list.
   ([outbox](outbox.md)). `updatePlaylist` can only add at the end.
 - Rename: `updatePlaylist` `name`.
 - New order: `createPlaylist` with `playlistId` and all `songId`s, which
-  **replaces** the songs[^nd-pls]; the Subsonic API has no move.
+  **replaces** the songs[^nd-pls]; the Subsonic API has no move. The
+  server's list is read just before and put in the page's order (a
+  `reorder` edit, [outbox](outbox.md)), as the page may not show the last
+  edit yet (#186).
 - Delete: `deletePlaylist`, after a confirmation.
 
 Smart playlists and playlists of other users come with OpenSubsonic

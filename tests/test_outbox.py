@@ -407,6 +407,43 @@ def test_playlist_edits_made_offline_are_sent_in_order(conn, sender, demo):
     assert sender.problems == []
 
 
+def test_moved_rows_neither_add_nor_remove_songs():
+    """The order of the page, on the songs that are there now (#186)."""
+    def moved(now, order):
+        return "".join(s["id"] for s in apply(
+            {"op": "reorder", "songs": list(order)}, "", [{"id": i} for i in now])[1])
+    assert moved("abcd", "dabc") == "dabc"
+    assert moved("bcd", "adbc") == "dbc"            # a was taken out
+    assert moved("abcdx", "dabc") == "dabcx"        # x was added
+    assert moved("xabcd", "dabc") == "xdabc"        # x was put back
+    assert moved("xabyc", "cabd") == "xcayb"
+    assert moved("aba", "aab") == "aab"             # one song twice
+    assert moved("ba", "aab") == "ab"               # once by now
+    assert moved("", "ab") == ""
+
+
+def test_a_moved_row_keeps_what_others_did_to_the_playlist(conn, sender, demo,
+                                                           monkeypatch):
+    before = playlist(demo)
+    start = [e["id"] for e in before["entry"]]
+    extra = next(s["id"] for s in demo.library["songs"] if s["id"] not in start)
+    server = demo._find_playlist(PLAYLIST_ID)
+    server["entries"] = start[1:] + [extra]
+    done = []
+
+    def answer(*result):
+        done.append(result)
+    order = [start[-1]] + start[:-1]
+    sender.edit_playlist(before, {"op": "reorder", "songs": order}, answer)
+    run_until(lambda: done, 10)
+    assert server["entries"] == [start[-1]] + start[1:-1] + [extra]
+    # In that order already: nothing is saved.
+    monkeypatch.setattr(conn.api, "set_playlist_songs", None)
+    sender.edit_playlist(before, {"op": "reorder", "songs": order}, answer)
+    run_until(lambda: len(done) == 2, 10)
+    assert done == [(None, False)] * 2
+
+
 def test_several_songs_are_removed_where_they_are_now(conn, sender, demo):
     """The server removes by index: each selected song goes from its place
     in the server's list, a song that is there twice only as often as it

@@ -3,6 +3,7 @@ menu's Move to Top / Move to Bottom (nauta/reorder.py, issue #72). The
 finger is fed to the drag as the handle's gesture would; rows move on
 the list's frame clock. Needs a display."""
 import os
+import threading
 
 import pytest
 
@@ -149,6 +150,40 @@ def test_a_failed_save_shows_the_servers_order(window, demo, saves, monkeypatch)
     assert window.toasts_seen[-1] == "Can't save the order: Server error"
     run_until(lambda: page.stack.get_visible_child_name() == "content"
               and ids(r.song for r in rows(page.list)) == start)
+
+
+@pytest.mark.parametrize("edit", ["remove", "add"])
+def test_a_move_right_after_an_edit_keeps_the_edit(window, demo, monkeypatch, edit):
+    """On a slow connection the page still shows the songs from before the
+    edit (#186)."""
+    from nauta import playlist_edit
+    page = open_playlist(window, demo)
+    start = ids(page.songs)
+    extra = next(s for s in demo.library["songs"] if s["id"] not in start)
+    api, calls, go = window.connection.api, [], threading.Event()
+    real = api.update_playlist
+
+    def held(*args, **kwargs):
+        calls.append(args)
+        go.wait(15)
+        real(*args, **kwargs)
+    monkeypatch.setattr(api, "update_playlist", held)
+    try:
+        if edit == "remove":
+            page._remove(0)
+            expected = [start[-1], *start[1:-1]]
+        else:
+            playlist_edit.add_songs(window, page.playlist, [extra])
+            expected = [start[-1], *start[:-1], extra["id"]]
+        run_until(lambda: calls, 10)
+        assert ids(page.songs) == start
+        page._move(len(start) - 1, 0)
+    finally:
+        go.set()
+    run_until(lambda: not window.sender.unsettled("pl-commute")
+              and not window.sender.outbox.entries, 10)
+    assert demo._find_playlist("pl-commute")["entries"] == expected
+    run_until(lambda: ids(r.song for r in rows(page.list)) == expected, 10)
 
 
 def menu_action(page, row, label):

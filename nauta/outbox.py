@@ -54,8 +54,10 @@ class Outbox:
       (Undo of a removal), the same for several songs {"op":
       "remove-songs", "songs": [{"index", "song"}]} and {"op":
       "insert-songs", "songs": [{"index", "song": song dict}]} (indexes
-      ascending, of the list with all of them), {"op": "order", "songs":
-      [ids]} or {"op": "rename", "name"}
+      ascending, of the list with all of them), {"op": "reorder",
+      "songs": [ids]} (rows moved: the songs there in this order),
+      {"op": "order", "songs": [ids]} (these songs replace the list) or
+      {"op": "rename", "name"}
     - create: `name`, `songs` (song dicts)
 
     Entries that are being sent (`sending`) are not changed."""
@@ -273,12 +275,28 @@ def apply(op, name, songs):
         for place in op["songs"]:
             songs.insert(max(place["index"], 0), place["song"])
         return name, songs
+    if op["op"] == "reorder":
+        return name, reordered(songs, op["songs"])
     if op["op"] == "order":
         by_id = {s.get("id"): s for s in songs}
         return name, [by_id[i] for i in op["songs"] if i in by_id]
     if op["op"] == "rename":
         return op["name"], songs
     return name, songs
+
+
+def reordered(songs, ids):
+    """`songs` in the order `ids`, which the user made on a list that may be
+    older: a song taken out since does not come back, one added since keeps
+    its place."""
+    places = {}
+    for n, song in enumerate(songs):
+        places.setdefault(song.get("id"), []).append(n)
+    known = [places[i].pop(0) for i in ids if places.get(i)]
+    order = list(known)
+    for n in sorted(set(range(len(songs))) - set(known)):
+        order.insert(n, n)
+    return [songs[n] for n in order]
 
 
 def removal(songs, op):
