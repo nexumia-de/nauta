@@ -429,7 +429,8 @@ Offline Mode too.
   playlist brought: its songs on the phone), the artists of those albums
   (a guest artist of a song is not listed but its page opens, with the
   albums that hold its songs), playlists as downloaded, Liked Songs (the
-  liked ids when known, else as downloaded), search over title, artist
+  liked ids when known, else as downloaded with the likes and unlikes made
+  here since, `Favourites.current`), search over title, artist
   and album (every word must occur), lyrics and covers saved with the
   songs. Lyrics that are not on the phone are an error with Try Again,
   not "No Lyrics". The index is built in a worker from a copy of the

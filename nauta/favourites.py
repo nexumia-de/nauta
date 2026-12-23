@@ -27,7 +27,16 @@ class Favourites(GObject.Object):
         super().__init__()
         self.connection = connection
         self.ids = set()
+        # Unliked here: what a song's page data on the phone says is older.
+        # Only of use until the server's list is there.
+        self.unliked = set()
         self.loaded = False
+        # Lists on their way from the server, and {item id: liked} of what
+        # the server took meanwhile: a list may be from before it.
+        self._loading = 0
+        self._taken = {}
+        # {item id: liked} sent at once, the answer not there yet.
+        self._direct = {}
         # nauta.outbox_sender.Sender: likes made offline wait there.
         self.sender = None
         # nauta.local_state.LocalState: likes of songs only on this phone.
@@ -35,12 +44,16 @@ class Favourites(GObject.Object):
         self._handlers = []
 
     def attach(self, sender):
-        """Follow the sender: a like it sent is saved, one the server
-        refused is undone."""
+        """Follow the sender of an account: a like it sent is saved, one
+        the server refused is undone. Its waiting likes and unlikes count
+        from the start, also when the server can't be reached."""
         self.detach()
         self.sender = sender
+        self.ids, self.unliked, self.loaded = set(), set(), False
+        self._taken, self._direct = {}, {}
+        self._mark(sender.outbox.waiting_stars())
         self._handlers = [
-            sender.connect("star-sent", lambda s, item_id: self.emit("saved", item_id)),
+            sender.connect("star-sent", self._sent),
             sender.connect("star-refused", self._refused)]
 
     def detach(self):
@@ -49,16 +62,37 @@ class Favourites(GObject.Object):
                 self.sender.disconnect(handler)
         self.sender, self._handlers = None, []
 
+    def _mark(self, likes):
+        """Note {item id: liked}."""
+        for item_id, liked in likes.items():
+            (self.ids.add if liked else self.ids.discard)(item_id)
+            (self.unliked.discard if liked else self.unliked.add)(item_id)
+
+    def _sent(self, sender, item_id):
+        self._taken[item_id] = item_id in self.ids
+        self.emit("saved", item_id)
+
     def _refused(self, sender, kind, item_id, liked, message):
         if not sender.outbox.holds_star(kind, item_id):
             (self.ids.discard if liked else self.ids.add)(item_id)
+            self.unliked.discard(item_id)
             self.emit("changed", item_id)
 
     def load(self, done=None):
+        if not self._loading:
+            self._taken = {}
+        self._loading += 1
+
         def answer(found, error):
+            self._loading -= 1
             if error is None:
                 self.ids = {item["id"] for kind in (SONG, ALBUM, ARTIST)
                             for item in found[kind]}
+                self.unliked = set()
+                self._mark(self._taken)
+                self._mark(self._direct)
+                if self.sender is not None:
+                    self._mark(self.sender.outbox.waiting_stars())
                 self.loaded = True
                 self.emit("loaded")
             else:
@@ -73,7 +107,14 @@ class Favourites(GObject.Object):
             return self.local is not None and self.local.liked(item["id"])
         if self.loaded:
             return item.get("id") in self.ids
-        return bool(item.get("starred")) or item.get("id") in self.ids
+        return item.get("id") in self.ids or (
+            bool(item.get("starred")) and item.get("id") not in self.unliked)
+
+    def current(self, downloaded):
+        """The ids of what is liked; `downloaded` are those the phone knew
+        when it last downloaded Liked Songs, used until the server's list
+        is there. Called in worker threads."""
+        return self.ids if self.loaded else downloaded - self.unliked | self.ids
 
     def set_liked(self, kind, item, liked, done=None):
         """Like or unlike; changes at once and back on an error.
@@ -92,8 +133,8 @@ class Favourites(GObject.Object):
                 self.emit("changed", item["id"])
             self.emit("saved", local[-1]["id"])
         ids = list(dict.fromkeys(i["id"] for i in items if not is_local(i["id"])))
-        before = self.ids & set(ids)
-        (self.ids.update if liked else self.ids.difference_update)(ids)
+        before, unliked = self.ids & set(ids), self.unliked & set(ids)
+        self._mark(dict.fromkeys(ids, liked))
         for item_id in ids:
             self.emit("changed", item_id)
         sender = self.sender
@@ -108,7 +149,11 @@ class Favourites(GObject.Object):
                 done(None)
             return
 
+        self._direct.update(dict.fromkeys(direct, liked))
+
         def answer(result, error):
+            for item_id in direct:
+                self._direct.pop(item_id, None)
             # A later like or unlike of an item went to the outbox
             # meanwhile (always, while this one was on its way): that one
             # is what the user wants now.
@@ -121,8 +166,11 @@ class Favourites(GObject.Object):
             elif error is not None:
                 for item_id in latest:
                     (self.ids.add if item_id in before else self.ids.discard)(item_id)
+                    (self.unliked.add if item_id in unliked
+                     else self.unliked.discard)(item_id)
                     self.emit("changed", item_id)
             else:
+                self._taken.update(dict.fromkeys(latest, liked))
                 # Once: every listener reads all the likes again.
                 self.emit("saved", direct[-1])
             if done:

@@ -234,8 +234,7 @@ class Window(Adw.ApplicationWindow):
                 found=lambda found: GLib.idle_add(self._hand_over, state, found))
             self.library = Stored(
                 self.offline.store, self.offline.extras,
-                lambda: self.favourites.ids if self.favourites.loaded else None,
-                self.local)
+                self.favourites.current, self.local)
             self.covers.stored = self.library
             self.offline.connect("changed", lambda o: self.library.invalidate())
             self.local.connect("changed", self._on_local_changed)

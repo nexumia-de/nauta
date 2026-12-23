@@ -183,6 +183,11 @@ class Outbox:
         return any(e["type"] == STAR and e["kind"] == kind and e["item"] == item_id
                    for e in self.entries)
 
+    def waiting_stars(self):
+        """{item id: liked} of the likes and unlikes the server does not
+        have yet, the last action on an item."""
+        return {e["item"]: e["liked"] for e in self.entries if e["type"] == STAR}
+
     def drop_playlist(self, playlist_id):
         """The server's version won: the playlist's waiting edits go too
         (they were made on top of the dropped ones)."""
