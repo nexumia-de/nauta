@@ -109,6 +109,8 @@ found. Nauta treats 40, 41 and 44 as "signed out".
 | `getSimilarSongs2` | `id` (song, album or artist), `count` | `similarSongs2.song[]` |
 | `getTopSongs` | `artist` (name), `count` | `topSongs.song[]` |
 | `getArtistInfo2` | `id`, `count` | `artistInfo2` with `similarArtist[]` |
+| `getScanStatus` | – | `scanStatus` with `scanning`, `lastScan` (time), `count` |
+| `startScan` | `fullScan`, `target` (neither used); admins only, error 50 for others | `scanStatus` |
 | `getLyricsBySongId` | `id` | `lyricsList.structuredLyrics[]` with `synced`, `offset`, `line[]` (`start` ms, `value`) |
 
 `getAlbumList2` types: newest, recent, frequent, random,
@@ -134,6 +136,14 @@ Play counts ([smart downloads](smart-downloads.md)), read from `main` at
 OpenSubsonic `played` (time of the last play). `getAlbumList2`
 `type=frequent` lists albums by play count, `type=recent` by the time
 they were last played[^nd-lists].
+
+Scans ([uploads](uploads.md#after-the-upload)), read from `main` at
+`759695a` (2026-12-22; `server/subsonic/library_scanning.go`, `api.go`,
+`scanner/watcher.go`, `scanner/controller.go`): any user may ask
+`getScanStatus`; `lastScan` is the end of the latest scan of any library,
+also of one that read only changed folders; `startScan` answers once the
+scan runs (or after 3 seconds). The folder watcher runs without being
+asked and scans 5 seconds after the last change; dot files don't trigger it.
 
 `stream` serves files with Go's `http.ServeContent`[^nd-stream], so
 `Range` works (for POST too); transcoded streams answer

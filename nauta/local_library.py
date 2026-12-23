@@ -13,6 +13,9 @@ SONG, ALBUM, ARTIST, COVER = "local:", "local-al:", "local-ar:", "local-cv:"
 UNKNOWN = "Unknown"
 # Seconds two durations may differ and still be the same recording.
 DURATION_SLACK = 2
+# What Navidrome calls a missing tag, normalised (consts/consts.go,
+# UnknownAlbum and UnknownArtist): the same as our UNKNOWN.
+SERVER_UNKNOWN = ("unknownalbum", "unknownartist")
 
 
 def is_local(item_id):
@@ -83,8 +86,9 @@ def build(index):
 def norm(text):
     """Letters and digits only, lower case, without accents."""
     text = unicodedata.normalize("NFKD", str(text or "")).casefold()
-    return re.sub(r"[\W_]+", "", "".join(
+    text = re.sub(r"[\W_]+", "", "".join(
         c for c in text if not unicodedata.combining(c)))
+    return norm(UNKNOWN) if text in SERVER_UNKNOWN else text
 
 
 def matches(words, *fields):

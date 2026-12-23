@@ -4,6 +4,7 @@ NAUTA_KEYRING=memory keeps them in memory only, for tests and
 screenshots."""
 from phosh_toolkit.keyring import CERTIFICATE_PASSWORD, Keyring
 from phosh_toolkit.proxy_login import COOKIES, CREDENTIALS
+from phosh_toolkit.upload_channel import KIND as UPLOAD_LOGIN
 
 # Subsonic's token authentication needs the password itself
 # (docs/connection.md).
@@ -17,7 +18,8 @@ KEYRING = Keyring("de.nexumia.Nauta",
                    API_KEY: "Nauta server API key",
                    CERTIFICATE_PASSWORD: "Nauta client certificate password",
                    COOKIES: "Nauta proxy login",
-                   CREDENTIALS: "Nauta proxy user name and password"},
+                   CREDENTIALS: "Nauta proxy user name and password",
+                   UPLOAD_LOGIN: "Nauta upload folder login"},
                   memory_env="NAUTA_KEYRING")
 # The download server (MeTube, docs/downloads.md) has its own client
 # certificate and proxy login; a schema of its own keeps them apart from

@@ -63,6 +63,12 @@ class DemoServer:
         self.playlists = [dict(p, entries=list(p["entries"]))
                           for p in self.library["playlists"]]
         self._next_playlist = 1
+        # The scan of the music folder (getScanStatus); startScan is for
+        # admins only and calls on_scan(), which may add() an album.
+        self.scan = {"scanning": False, "lastScan": "2026-11-01T12:00:00Z"}
+        self.scans = 0
+        self.admin = True
+        self.on_scan = None
         # "user:password": like Pangolin's header authentication, refuse
         # requests without this HTTP Basic auth (401 with a challenge).
         self.proxy_basic = None
@@ -105,6 +111,22 @@ class DemoServer:
     def album_songs(self, album_id):
         return [s for s in self.library["songs"] if s["albumId"] == album_id]
 
+    def scanned(self):
+        """A scan of the music folder is over, asked for or not."""
+        if self.on_scan is not None:
+            self.on_scan()
+        self.scans += 1
+        self.scan = {"scanning": False,
+                     "lastScan": f"2026-11-02T12:{self.scans:02d}:00Z"}
+
+    def add(self, album, songs):
+        """An album a scan found."""
+        self.library["albums"].append(album)
+        self.albums[album["id"]] = album
+        for song in songs:
+            self.library["songs"].append(song)
+            self.songs[song["id"]] = song
+
     def answer(self, method, form, lists=None):
         """(JSON answer) or (bytes, content type) for /rest/<method>.
         `lists` holds every value of repeated fields (id=…&id=…)."""
@@ -132,6 +154,13 @@ class DemoServer:
                 return self.error(50, "User is not authorized for the given operation")
             return self.response(user={"username": lib["user"],
                                        "scrobblingEnabled": True})
+        if method == "getScanStatus":
+            return self.response(scanStatus=dict(self.scan))
+        if method == "startScan":
+            if not self.admin:
+                return self.error(50, "User is not authorized for the given operation")
+            self.scanned()
+            return self.response(scanStatus=dict(self.scan))
         if method == "getUsers":
             # Navidrome lists only the signed-in user (the sync service
             # learns the user name this way, docs/connect.md).

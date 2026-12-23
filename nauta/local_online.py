@@ -161,6 +161,25 @@ class Online:
         if found:
             self._found(found)
 
+    def absent(self, api, songs):
+        """Those of the local `songs` the server lacks, in their order:
+        asked before an upload. Reads the server's lists when there are
+        none yet. For a thread of its own; raises HttpError."""
+        overlay, local = self.latest, self.local
+        if overlay is None:
+            lists = self._fetch(api, lambda: self._closed or self._quiet())
+            overlay = Overlay(local.songs, local.albums, local.artists, *lists)
+        there = set()
+        by_album = {}
+        for song in songs:
+            album = overlay.server_album(song)
+            if album is not None:
+                by_album.setdefault(album, []).append(song)
+        for album, mine in by_album.items():
+            matcher = Matcher(api.album(album).get("song") or [])
+            there |= {s["id"] for s in mine if matcher.find(s) is not None}
+        return [s for s in songs if s["id"] not in there]
+
     def overlay(self, api=None):
         """The local library as it is now on the lists as last read, or
         None before the first. With `api` they are read in the background
@@ -211,6 +230,12 @@ class Online:
             except Exception:
                 log.exception("local: can't merge the server's lists")
                 return
+            try:
+                # Not only with the next page: an upload waits for this
+                # (docs/uploads.md).
+                self.hand_over(api, self._overlay)
+            except Exception as error:
+                log.warning("local: hand-over: %s", error)
             if announce and self._ready is not None:
                 self._ready()
             return

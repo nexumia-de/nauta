@@ -299,6 +299,8 @@ decision in #116[^nauta-131]).
   waiting id makes another search; ids whose album could not be read are
   looked for again on the next page. An album only on the phone costs no
   request. An error of the search is logged; the page still shows.
+  Since #118 the search also runs when the server's lists were read, and
+  looks for the songs [uploaded](uploads.md#after-the-upload) meanwhile.
 - **Handing over** (`nauta/local_handover.py`, main thread): likes go to
   `Favourites.set_liked` (through the outbox when offline), plays to the
   outbox with their time (`Sender.plays`) and to the smart downloads'

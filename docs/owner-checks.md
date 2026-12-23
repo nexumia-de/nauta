@@ -356,3 +356,19 @@ On the phone, with the Flatpak from the first release with #116:
   those the server has too get their star there (another client shows it).
 
 Result into [local music](local-music.md).
+
+# Uploads (#118)
+
+On the phone, with the Flatpak from the first release with #118, and a
+WebDAV folder on the server ([how](../../phosh-toolkit/docs/uploads.md#server-setup-for-the-owner)):
+
+- [ ] Preferences → Connection → Uploads: address and login, Test Upload
+  Folder says "The upload folder is ready"; Save and Reconnect.
+- [ ] Like a song of an album only on the phone, put it into a playlist and
+  play it; album menu → Upload to Server. After a minute the album is in
+  another client, with the like, the playlist entry at its place and the play.
+- [ ] The album shows once in Nauta and still plays in flight mode.
+- [ ] Switch Wi-Fi off during an upload: the list says "Waiting for Wi-Fi";
+  it goes on with Wi-Fi.
+
+Result into [uploads](uploads.md).
