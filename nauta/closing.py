@@ -8,23 +8,11 @@ it. Two things break these cycles:
 - a page or dialog lets go of its content once it is closed (follow(),
   replace()), so GTK frees the content and the handlers with it;
 - a widget inside a page whose own children call it (a song row, the
-  queue) gives them weak handlers (weakly())."""
-import weakref
-
+  queue) gives them weak handlers (phosh_toolkit.widgets.weakly())."""
 from gi.repository import Adw, GLib, Gtk
 
 # Milliseconds between two looks at a page that waits for an answer.
 AGAIN = 500
-
-
-def weakly(method):
-    """A handler that calls the bound `method` while its object lives."""
-    ref = weakref.WeakMethod(method)
-
-    def call(*args):
-        alive = ref()
-        return alive(*args) if alive is not None else None
-    return call
 
 
 def closed(widget):

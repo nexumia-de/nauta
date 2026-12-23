@@ -6,8 +6,8 @@ from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit import route
 from phosh_toolkit.connection_form import describe_error
 from phosh_toolkit.router import probe_addresses
+from phosh_toolkit.widgets import weakly
 
-from nauta.closing import weakly
 from nauta.offline_button import follow
 
 

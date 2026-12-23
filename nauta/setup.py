@@ -7,9 +7,9 @@ from gi.repository import Adw, Gio, GLib, Gtk
 from phosh_toolkit.connection_form import ConnectionForm, describe_error
 from phosh_toolkit.form_message import FormMessage
 from phosh_toolkit.http import AUTH
+from phosh_toolkit.widgets import weakly
 
 from nauta import NAME, USER_AGENT, connection, settings
-from nauta.closing import weakly
 
 
 def connection_form(window, account):
