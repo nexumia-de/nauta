@@ -24,6 +24,9 @@ sources:
   - id: nd-convert
     resource: https://github.com/navidrome/navidrome/blob/6f1a64467477b0fd97cd053db996838e64b18dbd/core/stream/legacy_client.go
     title: Navidrome core/stream/legacy_client.go (ResolveRequest), with media_streamer.go (ContentType) and resources/mime_types.yaml at the same commit
+  - id: nd-order
+    resource: https://github.com/navidrome/navidrome/blob/d1e7ece3242811d7865311a789fd0d743f70a14f/persistence/artist_repository.go
+    title: Navidrome persistence/artist_repository.go (GetIndex, getIndexKey), with album_repository.go and helpers.go (mapSortOrder) there, utils/str (SanitizeFieldForSortingNoArticle, RemoveArticle, Clear), server/subsonic/helpers.go (sortName), browsing.go and conf/configuration.go at the same commit; the letters from github.com/deluan/sanitize at fdfd8fdfaa55 (Accents)
 ---
 
 # Source
@@ -92,7 +95,7 @@ found. Nauta treats 40, 41 and 44 as "signed out".
 | `ping` | – | – |
 | `getUser` | `username` (only the signed-in user's own, error 50 otherwise) | `user` |
 | `getAlbumList2` | `type` (newest, …), `size`, `offset` | `albumList2.album[]` |
-| `getArtists` | – | `artists.index[].artist[]` |
+| `getArtists` | – | `artists` with `ignoredArticles`, `index[].artist[]` ([order](#order)) |
 | `getArtist` | `id` | `artist` with `album[]` |
 | `getAlbum` | `id` | `album` with `song[]` |
 | `getPlaylists`, `getPlaylist` | `id` | `playlists.playlist[]`, `playlist` with `entry[]` |
@@ -173,6 +176,34 @@ offline: several `id` with one `time` each in one call, and a different
 number of them is error 0 (read from `media_annotation.go` at `c18b046`).
 For a submission Navidrome logs a failure and still answers `ok`.
 
+# Order
+
+How Navidrome sorts artists and albums, read from `main` at `d1e7ece`
+(2026-12-22)[^nd-order]; `nauta/server_order.py` does the same for the
+[local music](local-music.md#in-the-servers-pages) put between them. Not
+tried against a real server.
+
+- **The name sorted by** (`order_artist_name`, `order_album_name`): accents
+  off a fixed list of letters (ä is a, but č stays), the first article of
+  `IgnoredArticles` the name starts with left out (with its case and a space
+  after it: "The Band", not "the band"), lower case, typographic quotes and
+  dashes as ASCII. Album names lose their article too. The default is
+  "The El La Los Las Le Les Os As O A"; `getArtists` sends the setting as
+  `ignoredArticles`.
+- **`sortName`** of artists and albums (OpenSubsonic; not sent to
+  `LegacyClients`, by default DSub) is that name; with `PreferSortTags` (off
+  by default) the file's sort tag as written, where there is one. The server
+  sorts by the same value, without the case of A–Z.
+- **`getArtists`** has the album artists by that name in groups, the groups
+  by their id: `#` (digits, signs, other scripts and letters not on the
+  list), A to W, X-Z, `[Unknown]` (names starting with "[").
+- **`alphabeticalByArtist`**: albums that are no compilation
+  (`isCompilation`) first, then by the first album artist's name and the
+  album's name. **`alphabeticalByName`**: by the album's name, then the
+  artist's. Neither has groups.
+- `EnableNaturalSorting` (off by default; "2" before "10") and own
+  `IndexGroups` change this order, and no answer says so.
+
 [^nd-api]: Navidrome server/subsonic/api.go
 [^nd-mw]: Navidrome server/subsonic/middlewares.go
 [^nd-os]: Navidrome server/subsonic/opensubsonic.go
@@ -180,3 +211,4 @@ For a submission Navidrome logs a failure and still answers `ok`.
 [^nd-stream]: Navidrome core/stream/media_streamer.go
 [^nd-download]: Navidrome server/subsonic/stream.go (Download) at c18b046
 [^nd-convert]: Navidrome core/stream/legacy_client.go (ResolveRequest) at 6f1a644
+[^nd-order]: Navidrome persistence/artist_repository.go (GetIndex) and the files named with it in the sources, at d1e7ece

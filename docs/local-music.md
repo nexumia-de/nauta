@@ -120,13 +120,20 @@ request):
   Added they come after the last page (also the page that reaches the
   view's 2000 albums, `local_merge.MAX_ALBUMS`); Recently Played, Most Played, Liked
   and Random have none (no plays, likes or random order known for files).
-  Where the server sorts otherwise (Navidrome sorts album artists without
-  "The"), a page's end never falls below the one before, so a local album
-  shows once, perhaps a few places off. The page ends are kept when the
+  They sort as [Navidrome's own](subsonic-api.md#order)
+  (`server_order.Order`, #146): the server's items by the `sortName` it
+  sends, the local ones by their name changed the same way, without the
+  articles in `ignoredArticles`; a local album of an artist the server has
+  by that artist's `sortName`. Sort tags of the files are not read, and a
+  local album never counts as a compilation. Where the server sorts
+  otherwise (natural sorting, another server), a page's end never falls
+  below the one before, so a local album shows once, perhaps a few places
+  off. The page ends are kept when the
   lists are fetched again, so a page read after the 15 minutes still gets
   the local albums since the page before. A failure while merging leaves
   the server's answer as it is.
-- **Artists**: local-only artists sorted in by name. An artist page of the
+- **Artists**: local-only artists sorted in the same way, those the server
+  would list under # before A. An artist page of the
   server gets the local-only albums of the artist of the same name.
 - **Album page of the server**: its songs that are a file (the `Matcher`:
   recording id, else tags and duration) play from the file; the album's files
@@ -390,8 +397,6 @@ songs is on the server (the owner's decision in #116; #138).
 
 What of #116 is not here:
 
-- The place of local-only artists beside names with "The" and sort names:
-  #146.
 - On the phone: scan time and memory for the owner's `~/Music`, a folder on
   the microSD card, and the time of the server's album list for a large
   library ([owner checks](owner-checks.md#local-music-116)).
@@ -410,6 +415,11 @@ track, search, Liked Songs and playlists noting their files) and
 `Online` (the server's lists read once and again after 15 minutes, no
 merge without files or when the lists fail, no page waiting for them, the
 minute after a failure, `forget()`, Offline Mode and Sign Out);
+`tests/test_server_order.py`: local-only artists and albums beside the
+server's sort names, articles, accents, # and [Unknown], sort tags,
+compilations, page by page, and through the demo server, which sorts like
+Navidrome; the orders expected come from its source, no real server was
+asked;
 `tests/test_local_state.py`: likes and plays on disk, a broken file,
 the likes, plays and playlists of the use without a server taken over,
 the phone's playlists (on disk, order, Undo, made on the server, changed or

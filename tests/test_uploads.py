@@ -164,8 +164,8 @@ class Api:
     def albums(self, kind, size, offset):
         return [] if offset else [self.ALBUM]
 
-    def artists(self):
-        return []
+    def artist_index(self):
+        return [], ""
 
     def album(self, album_id):
         self.calls.append(album_id)
