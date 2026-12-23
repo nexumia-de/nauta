@@ -93,6 +93,13 @@ its own temporary folder, like its downloads.
   check, and kept up to date with the edits sent): the server removes by index only, so the removal
   goes to its song's index there and is skipped when the song is gone,
   instead of taking out whatever song now has the old index.
+- Removing and putting back several songs are one edit each
+  (`remove-songs`, `insert-songs`, with a list of indexes and songs, #161).
+  `removals()` finds each song like `removal()`, no place twice, for a
+  song the playlist has more than once. The page removes a single song this
+  way too; `remove` is still read from files of earlier versions, and
+  `insert` is used by the hand-over of local songs. These removals are
+  checked against the server's list also when sent directly.
 - Edits already sent are removed from the entry at once, so a retry does
   not send them twice and does not take its own earlier edits for a
   conflict.

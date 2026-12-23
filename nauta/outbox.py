@@ -51,8 +51,11 @@ class Outbox:
       when the first edit was made; None when it need not be checked) and
       `ops`, each {"op": "add", "songs": [song dicts]}, {"op": "remove",
       "index", "song"}, {"op": "insert", "index", "song": song dict}
-      (Undo of a removal), {"op": "order", "songs": [ids]} or {"op":
-      "rename", "name"}
+      (Undo of a removal), the same for several songs {"op":
+      "remove-songs", "songs": [{"index", "song"}]} and {"op":
+      "insert-songs", "songs": [{"index", "song": song dict}]} (indexes
+      ascending, of the list with all of them), {"op": "order", "songs":
+      [ids]} or {"op": "rename", "name"}
     - create: `name`, `songs` (song dicts)
 
     Entries that are being sent (`sending`) are not changed."""
@@ -126,10 +129,18 @@ class Outbox:
 
     def star(self, kind, item_id, liked):
         """The last action on an item wins: earlier ones not sent yet go."""
+        self.stars(kind, [item_id], liked)
+        return self.entries[-1]
+
+    def stars(self, kind, item_ids, liked):
+        """star() for many items, with the file written once."""
+        wanted = set(item_ids)
         self._drop_pending(lambda e: not (
-            e["type"] == STAR and e["kind"] == kind and e["item"] == item_id))
-        return self._add({"type": STAR, "kind": kind, "item": item_id,
-                          "liked": bool(liked)})
+            e["type"] == STAR and e["kind"] == kind and e["item"] in wanted))
+        for item_id in item_ids:
+            self._add({"type": STAR, "kind": kind, "item": item_id,
+                       "liked": bool(liked)}, save=False)
+        self.save()
 
     def edit_playlist(self, playlist, op, first=False, check=True):
         """Keep an edit of a playlist (the dict as the user saw it: `id`,
@@ -246,9 +257,17 @@ def apply(op, name, songs):
         if op is not None:
             songs = songs[:op["index"]] + songs[op["index"] + 1:]
         return name, songs
+    if op["op"] == "remove-songs":
+        gone = {place["index"] for place in removals(songs, op)["songs"]}
+        return name, [s for n, s in enumerate(songs) if n not in gone]
     if op["op"] == "insert":
         index = min(max(op["index"], 0), len(songs))
         return name, songs[:index] + [op["song"]] + songs[index:]
+    if op["op"] == "insert-songs":
+        songs = list(songs)
+        for place in op["songs"]:
+            songs.insert(max(place["index"], 0), place["song"])
+        return name, songs
     if op["op"] == "order":
         by_id = {s.get("id"): s for s in songs}
         return name, [by_id[i] for i in op["songs"] if i in by_id]
@@ -267,3 +286,23 @@ def removal(songs, op):
         return op
     index = next((i for i, s in enumerate(songs) if s.get("id") == op["song"]), -1)
     return {**op, "index": index} if index >= 0 else None
+
+
+def removals(songs, op):
+    """removal() for several songs ("remove-songs"): those at their index
+    first, then each other one at the first place of its song that is not
+    taken; songs that are gone are left out."""
+    songs, found = [s.get("id") for s in songs], {}
+    moved = []
+    for place in op["songs"]:
+        index = place["index"]
+        if 0 <= index < len(songs) and songs[index] == place["song"]:
+            found[index] = place
+        else:
+            moved.append(place)
+    for place in moved:
+        index = next((i for i, song in enumerate(songs)
+                      if song == place["song"] and i not in found), None)
+        if index is not None:
+            found[index] = place
+    return {**op, "songs": [{**found[i], "index": i} for i in sorted(found)]}

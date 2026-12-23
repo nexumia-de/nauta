@@ -15,7 +15,8 @@ SONG, ALBUM, ARTIST = "song", "album", "artist"
 class Favourites(GObject.Object):
     """Signals: "changed" (item id) when one item is liked or unliked (at
     once, and again if the server refuses), "saved" (item id) once the
-    server has it, "loaded" when the list came from the server."""
+    server has it (for several liked together only the last one's id),
+    "loaded" when the list came from the server."""
     __gsignals__ = {
         "changed": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
         "saved": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
@@ -77,52 +78,61 @@ class Favourites(GObject.Object):
     def set_liked(self, kind, item, liked, done=None):
         """Like or unlike; changes at once and back on an error.
         done(error)."""
-        item_id = item["id"]
-        if is_local(item_id):
+        self.set_all_liked(kind, [item], liked, done)
+
+    def set_all_liked(self, kind, items, liked, done=None):
+        """set_liked() for several songs (albums, artists), with one
+        request."""
+        local = [i for i in items if is_local(i["id"])]
+        if local and self.local is not None and kind == SONG:
             # Only on this phone: kept here until the server has the song
             # (docs/local-music.md#hand-over).
-            if self.local is not None and kind == SONG:
+            for item in local:
                 self.local.set_liked(item, liked)
-                self.emit("changed", item_id)
-                self.emit("saved", item_id)
-            if done:
-                done(None)
-            return
-        before = item_id in self.ids
-        (self.ids.add if liked else self.ids.discard)(item_id)
-        self.emit("changed", item_id)
-        ids = {SONG: "song_ids", ALBUM: "album_ids", ARTIST: "artist_ids"}[kind]
+                self.emit("changed", item["id"])
+            self.emit("saved", local[-1]["id"])
+        ids = list(dict.fromkeys(i["id"] for i in items if not is_local(i["id"])))
+        before = self.ids & set(ids)
+        (self.ids.update if liked else self.ids.difference_update)(ids)
+        for item_id in ids:
+            self.emit("changed", item_id)
         sender = self.sender
-        if sender is not None and sender.keeps_star(kind, item_id):
-            # Not reachable, or an earlier like of it waits or is on its
-            # way: keep the order.
-            sender.star(kind, item_id, liked)
+        # Not reachable, or an earlier like of it waits or is on its way:
+        # keep the order.
+        kept = [i for i in ids if sender is not None and sender.keeps_star(kind, i)]
+        if kept:
+            sender.stars(kind, kept, liked)
+        direct = [i for i in ids if i not in kept]
+        if not direct:
             if done:
                 done(None)
             return
 
         def answer(result, error):
-            # A later like or unlike of it went to the outbox meanwhile
-            # (always, while this one was on its way): that one is what
-            # the user wants now.
-            later = sender is not None and sender.outbox.holds_star(kind, item_id)
+            # A later like or unlike of an item went to the outbox
+            # meanwhile (always, while this one was on its way): that one
+            # is what the user wants now.
+            latest = [i for i in direct if sender is None
+                      or not sender.outbox.holds_star(kind, i)]
             if error is not None and sender is not None and sender.queue_after(error):
-                if not later:
-                    sender.star(kind, item_id, liked)
+                if latest:
+                    sender.stars(kind, latest, liked)
                 error = None
-            elif error is not None and not later:
-                (self.ids.add if before else self.ids.discard)(item_id)
-                self.emit("changed", item_id)
+            elif error is not None:
+                for item_id in latest:
+                    (self.ids.add if item_id in before else self.ids.discard)(item_id)
+                    self.emit("changed", item_id)
             else:
-                self.emit("saved", item_id)
+                # Once: every listener reads all the likes again.
+                self.emit("saved", direct[-1])
             if done:
                 done(error)
         if sender is not None:
-            sender.send_star(kind, item_id, liked, answer)
+            sender.send_stars(kind, direct, liked, answer)
             return
         api = self.connection.api
         self.connection.call(
-            lambda: api.star(**{ids: [item_id], "starred": liked}), answer)
+            lambda: api.star(**{kind + "_ids": direct}, starred=liked), answer)
 
     def toggle(self, kind, item, done=None):
         liked = not self.liked(item)

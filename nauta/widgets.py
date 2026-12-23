@@ -157,19 +157,28 @@ def album_box(covers, albums, on_activate, subtitle=None):
 
 
 def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
-             reorder=None, artist=None):
+             reorder=None, artist=None, select=None):
     """An activatable row: track number (prefix str) or a small cover
     (covers given), title, artist, duration; the artist only when it is
     not `artist` (text.song_subtitle). With `actions`
     (nauta.actions.SongActions) a "⋮" menu, the same menu on a long
     press or right click, and the swipe (nauta.swipe). With `reorder`
-    (nauta.reorder.Reorder) a drag handle at the start."""
+    (nauta.reorder.Reorder) a drag handle at the start. With `select`
+    (the window) and no `actions` a check button there, `row.check`
+    (nauta.selection)."""
     row = Gtk.ListBoxRow(activatable=True)
     box = Gtk.Box(spacing=12, margin_top=8, margin_bottom=8,
                   margin_start=12 if reorder is None else 0,
                   margin_end=6 if actions is not None else 12)
     if reorder is not None:
         box.append(reorder.handle(row))
+    if select is not None:
+        # The row takes the tap and says whether it is selected.
+        row.check = Gtk.CheckButton(can_target=False, can_focus=False,
+                                    valign=Gtk.Align.CENTER,
+                                    accessible_role=Gtk.AccessibleRole.PRESENTATION)
+        row.check.add_css_class("selection-mode")
+        box.append(row.check)
     if covers is not None:
         cover = Cover(size=40)
         cover.show(covers, song.get("coverArt"), 40)
@@ -191,10 +200,11 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
     labels.append(title)
     labels.append(subtitle)
     box.append(labels)
-    if actions is not None:
+    window = select if actions is None else actions.window
+    if window is not None:
         # Without a server every song is on the phone: no mark.
-        downloaded = None if actions.window.connection.serverless else \
-            offline_button.mark(actions.window, song["id"])
+        downloaded = None if window.connection.serverless else \
+            offline_button.mark(window, song["id"])
         if downloaded is not None:
             box.append(downloaded)
     length = Gtk.Label(label=text.duration(song.get("duration")))
@@ -238,17 +248,22 @@ def _add_actions(row, box, song, actions):
 
 
 def song_list(songs, on_activate, covers=None, numbers=True, with_album=True,
-              actions=None, reorder=None, artist=None):
+              actions=None, reorder=None, artist=None, select=None):
     """A boxed list of song rows; on_activate(index). `actions`,
-    `reorder` and `artist`: see song_row."""
+    `reorder`, `artist` and `select`: see song_row."""
     box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
     box.add_css_class("boxed-list")
     if reorder is not None:
         reorder.list = box
+    if actions is not None:
+        actions.songs = songs
+        actions.rows = lambda songs, on_activate: song_list(
+            songs, on_activate, covers, numbers, with_album, artist=artist,
+            select=actions.window)
     for i, song in enumerate(songs):
         prefix = str(song.get("track") or i + 1) if numbers else str(i + 1)
         box.append(song_row(song, prefix, covers, with_album, actions, i, reorder,
-                            artist))
+                            artist, select))
     box.connect("row-activated", lambda b, row: on_activate(row.get_index()))
     return box
 

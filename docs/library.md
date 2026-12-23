@@ -1,7 +1,7 @@
 ---
 type: Concept
 title: Library features
-description: Song and album menus, the swipe to queue, likes (stars) and Liked Songs, playlist editing, album orders, radio, popular songs and similar artists; what Navidrome's API allows and what it does not.
+description: Song and album menus, selecting several songs, the swipe to queue, likes (stars) and Liked Songs, playlist editing, album orders, radio, popular songs and similar artists; what Navidrome's API allows and what it does not.
 tags: [library, favourites, playlists, radio, gestures, spotify]
 resource: ../nauta/actions.py
 generated: { by: claude-code/2.1.317, at: 2026-11-04T20:30:00Z }
@@ -54,12 +54,43 @@ a `GtkPopoverMenu`, built when it opens:
   [reordering](#reordering-reorderpy));
 - **Song Radio**, **Go to Album**, **Go to Artist**; on an album page
   without Go to Album for that album, on an artist page without Go to
-  Artist for that artist (`SongActions(album_id=…, artist_id=…)`, #73).
+  Artist for that artist (`SongActions(album_id=…, artist_id=…)`, #73);
+- **Select Songs**, in lists of more than one song (not in Next Up): see
+  [selection](#selection).
 
 Album and playlist pages have the same queue and playlist entries for
 all their songs in a "⋮" next to Play and Shuffle; albums also Album Radio
 and Go to Artist, own playlists Rename… and Delete Playlist… (without a
 question, with Undo, for a [playlist of the phone](local-music.md#phone-playlists)).
+
+# Selection
+
+**Select Songs** (`selection.py`, #161) in a song's menu, or in the "⋮" of
+an album or playlist page, opens the songs of that list as a page with
+check buttons; from a song's menu that song is selected and scrolled to. It
+works in every list made by `widgets.song_list`: album, playlist, Liked
+Songs, search results (those shown: five, or all after Show All), an
+artist's popular songs and Smart Downloads.
+
+It is a page of its own, not a mode of the list. Back, Escape and the swipe
+back leave it like any page (toolkit adaptive rule 9), and the list below
+may load again meanwhile (an outbox that sends, an upload that ends)
+without touching what is selected. It holds a copy of the list, and
+songs are known by their place, as a playlist may have one twice.
+
+- A tap on a row selects it; the header shows "3 Selected" and a Select
+  All / Select None toggle (Ctrl+A selects all).
+- Bottom bar: Play Next, Queue, Playlist (the dialog; closing it without a
+  choice keeps the selection) and More: Add to / Remove from Liked Songs
+  (both when some are liked and some are not), Upload to Server for those
+  only on this phone, and Remove from Playlist in an editable playlist.
+  Four targets, as adaptive rule 10 asks at 360 px.
+- An action leaves the selection and handles the songs in the order of the
+  list. Likes go in one `star` / `unstar` (`Favourites.set_all_liked`).
+  Removals from Likes or a playlist have one toast with one Undo for all.
+
+Tests: `tests/test_selection_ui.py`, and the edits of several songs in
+`tests/test_outbox.py`. Not tried on the phone.
 
 # Swipe (`swipe.py`)
 
@@ -127,11 +158,16 @@ the old list.
 
 - New: `createPlaylist` with `name` and `songId`s.
 - Add: `updatePlaylist` `songIdToAdd` (at the end).
-- Remove: `updatePlaylist` `songIndexToRemove` (0-based)[^nd-pls]. The
-  toast "Removed “…”" offers Undo (#69): an `insert` edit that reads the
-  server's songs, puts the song back at its old index and saves the list
-  like a new order, so edits made meanwhile stay and it needs no conflict
-  check ([outbox](outbox.md)). `updatePlaylist` can only add at the end.
+- Remove, one song or several selected ones (`playlist_remove.py`):
+  `updatePlaylist` with a `songIndexToRemove` (0-based)[^nd-pls] for each.
+  The server's list is read just before and each song removed from its
+  place there, as the list may have changed since it was shown. The
+  songs only on this phone go once the server took its part, so a refused
+  removal changes nothing. The toast "Removed “…”" or "Removed 3 songs"
+  offers Undo (#69): an `insert-songs` edit that reads the server's songs,
+  puts these back at their old indexes and saves the list like a new order,
+  so edits made meanwhile stay and it needs no conflict check
+  ([outbox](outbox.md)). `updatePlaylist` can only add at the end.
 - Rename: `updatePlaylist` `name`.
 - New order: `createPlaylist` with `playlistId` and all `songId`s, which
   **replaces** the songs[^nd-pls]; the Subsonic API has no move.

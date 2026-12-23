@@ -5,16 +5,17 @@ they open, so "Like" or "Unlike" is current."""
 from gi.repository import Gio, GLib, Gtk
 from phosh_toolkit.router import OFFLINE
 
-from nauta import favourites, playlist_edit, upload_ui
+from nauta import favourites, playlist_edit, text, upload_ui
 from nauta.local_library import is_local
 
 
-def popup(anchor, menu, group):
+def popup(anchor, menu, group, position=Gtk.PositionType.BOTTOM):
     """A popover menu pointing at `anchor`, gone after it closes."""
     popover = Gtk.PopoverMenu.new_from_model(menu)
     popover.insert_action_group("item", group)
     popover.set_parent(anchor)
     popover.set_has_arrow(True)
+    popover.set_position(position)
     popover.connect("closed", lambda p: GLib.idle_add(_unparent, p))
     popover.popup()
     return popover
@@ -26,7 +27,7 @@ def _unparent(popover):
     return GLib.SOURCE_REMOVE
 
 
-def _group(actions, window=None, needs_server=()):
+def action_group(actions, window=None, needs_server=()):
     """A Gio.SimpleActionGroup of name → callback; the actions in
     `needs_server` are off while offline."""
     group = Gio.SimpleActionGroup()
@@ -64,16 +65,31 @@ class SongActions:
     Move Up…). `swipe` replaces the swipe's action: (icon, label,
     callback(song, index)). `album_id` and `artist_id` are the album or
     artist of the page the list is on: the menu leaves out Go to Album or
-    Go to Artist for them (#73)."""
+    Go to Artist for them (#73). `remove(songs, indexes)` takes selected
+    songs out of an editable playlist (nauta.selection)."""
 
     def __init__(self, window, extras=(), swipe=None, show_queue=True,
-                 album_id=None, artist_id=None):
+                 album_id=None, artist_id=None, remove=None):
         self.window = window
         self.album_id, self.artist_id = album_id, artist_id
         self.extras = list(extras)
         self.swipe = swipe or ("list-add-symbolic", "Add to Queue",
                                lambda song, index: self.add_to_queue([song]))
         self.show_queue = show_queue
+        self.remove = remove
+        # Set by widgets.song_list: its songs, and rows(songs, on_activate)
+        # makes such a list for selecting. A list without them (the queue)
+        # has no Select Songs.
+        self.songs, self.rows = (), None
+
+    @property
+    def selects(self):
+        return self.rows is not None and len(self.songs) > 1
+
+    def select(self, index=None):
+        """Open the selection of several songs, with one selected."""
+        from nauta.selection import SelectionPage
+        self.window.nav.push(SelectionPage(self, index))
 
     # --- what the actions do --------------------------------------------
 
@@ -87,10 +103,27 @@ class SongActions:
         self.window.toast("Added to the queue" if len(songs) == 1 else
                           f"Added {len(songs)} songs to the queue")
 
+    def _like_saved(self, error):
+        if error is not None:
+            self.window.toast(f"Can't save this: {error}")
+
+    def like_songs(self, songs, liked):
+        """Like or unlike those of several songs that are not yet."""
+        done, likes = self._like_saved, self.window.favourites
+        # A playlist may have a song twice.
+        songs = list({s["id"]: s for s in songs if likes.liked(s) != liked}.values())
+        likes.set_all_liked(favourites.SONG, songs, liked, done)
+        if liked:
+            self.window.toast("Added to Liked Songs" if len(songs) == 1 else
+                              f"Added {text.songs(len(songs))} to Liked Songs")
+            return
+        self.window.toast(
+            "Removed from Likes" if len(songs) == 1 else
+            f"Removed {len(songs)} from Likes",
+            undo=lambda: likes.set_all_liked(favourites.SONG, songs, True, done))
+
     def toggle_like(self, kind, item):
-        def done(error):
-            if error is not None:
-                self.window.toast(f"Can't save this: {error}")
+        done = self._like_saved
         liked = self.window.favourites.toggle(kind, item, done)
         if liked:
             self.window.toast("Added to Liked Songs" if kind == favourites.SONG
@@ -133,7 +166,7 @@ class SongActions:
             mine.append("Add to Playlist…", "item.add-to-playlist")
             actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(
                 window, [song])
-        _add_upload(window, [song], mine, actions)
+        add_upload(window, [song], mine, actions)
         for n, (label, callback) in enumerate(self.extras):
             mine.append(label, f"item.extra-{n}")
             actions[f"extra-{n}"] = lambda cb=callback: cb(index)
@@ -153,7 +186,8 @@ class SongActions:
             actions["artist"] = lambda: window.show_artist(
                 {"id": song["artistId"], "name": song.get("artist")})
         menu.append_section(None, go)
-        return menu, _group(actions, window, needs_server)
+        _add_select(self, menu, actions, index)
+        return menu, action_group(actions, window, needs_server)
 
     def open(self, anchor, song, index):
         return popup(anchor, *self.song_menu(song, index))
@@ -162,7 +196,16 @@ class SongActions:
         self.swipe[2](song, index)
 
 
-def _add_upload(window, songs, menu, actions):
+def _add_select(helper, menu, actions, index=None):
+    """Select Songs, for a list with more than one."""
+    if helper is not None and helper.selects:
+        section = Gio.Menu()
+        section.append("Select Songs", "item.select")
+        actions["select"] = lambda: helper.select(index)
+        menu.append_section(None, section)
+
+
+def add_upload(window, songs, menu, actions):
     """Upload to Server for those of `songs` only on this phone
     (docs/uploads.md)."""
     item = upload_ui.menu_item(window, songs)
@@ -171,10 +214,11 @@ def _add_upload(window, songs, menu, actions):
         menu.append(label, "item.upload")
 
 
-def collection_menu(window, songs, kind=None, item=None, extras=()):
+def collection_menu(window, songs, kind=None, item=None, extras=(), select=None):
     """(Gio.Menu, group) for all songs of an album or a playlist: queue,
     add to a playlist, radio; liking the album (kind ALBUM); extras are
-    (label, callback) (Rename, Delete…)."""
+    (label, callback) (Rename, Delete…); `select` are the SongActions of
+    the list for Select Songs."""
     helper = SongActions(window)
     actions, menu = {}, Gio.Menu()
     queue = Gio.Menu()
@@ -191,7 +235,7 @@ def collection_menu(window, songs, kind=None, item=None, extras=()):
     if songs:
         mine.append("Add to Playlist…", "item.add-to-playlist")
         actions["add-to-playlist"] = lambda: playlist_edit.choose_playlist(window, songs)
-    _add_upload(window, songs, mine, actions)
+    add_upload(window, songs, mine, actions)
     if item is not None and kind == favourites.ALBUM and not local:
         mine.append("Album Radio", "item.radio")
         actions["radio"] = lambda: start_radio(window, item["id"])
@@ -206,7 +250,8 @@ def collection_menu(window, songs, kind=None, item=None, extras=()):
         actions["artist"] = lambda: window.show_artist(
             {"id": item["artistId"], "name": item.get("artist")})
         menu.append_section(None, go)
-    return menu, _group(actions, window, ("radio", "upload"))
+    _add_select(select, menu, actions)
+    return menu, action_group(actions, window, ("radio", "upload"))
 
 
 def menu_button(build, tooltip="More"):

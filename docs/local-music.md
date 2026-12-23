@@ -291,8 +291,9 @@ decision in #116[^nauta-131]).
   server's songs are sent, so they don't count as its last song). The
   playlist page shows them in their place (`LocalState.merged`), says how
   many there are ("1 song only on this phone" under the details), removes
-  them with Undo on the phone (the server's index of a server song skips
-  them) and keeps their place in a new order (`set_order`: each follows
+  them with Undo on the phone, also together with server songs
+  ([selection](library.md#selection); the server's index of a server song
+  skips them) and keeps their place in a new order (`set_order`: each follows
   the server song before it; the server gets only its own order; entries
   the page didn't show stay as they were). Liked Songs with only local
   likes shows them, not "Nothing Liked Yet". Other
