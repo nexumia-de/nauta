@@ -63,7 +63,8 @@ fourth the likes, playlist entries and plays of local songs and their
 - **Index**: `$XDG_CACHE_HOME/nauta/local/local.json`, `{path: {size, mtime,
   tags, cover}}`: only new and changed files are read again, and once those
   with an album id that an earlier version read without `original_year`;
-  removed files go. The picture of an album is `cover.jpg`, `folder.jpg`, `cover.png`,
+  one that cannot be read then keeps its entry and is tried again; removed
+  files go. The picture of an album is `cover.jpg`, `folder.jpg`, `cover.png`,
   `folder.png`, `front.jpg`, `front.png` of the file's folder, else the
   embedded picture saved once per album next to the index. Scans start
   with the library (each start), when the folder list changes and with
@@ -94,7 +95,8 @@ fourth the likes, playlist entries and plays of local songs and their
   those with the joined album or artist. A song of the album that is not
   downloaded yet but is a file plays from the file. Files saved with a
   downloaded page (it showed them when Download was tapped) are read from
-  the scan instead (`local_merge.without_files`). Online, `Reader.read`
+  the scan instead (`local_merge.without_files`), and only while their
+  album still is this one. Online, `Reader.read`
   asks the server for a local album or artist its lists have
   (`Overlay.server_id`), since the phone may hold only a part of it; if
   that fails, the phone answers. A scan
@@ -126,13 +128,15 @@ when the ids differ **and** the years do (`local_merge._namesakes`, online
 and offline):
 
 - When both say when the album first came out (`originalReleaseDate` of the
-  server's album, `original_year` of the file), those years decide.
+  server's album, `original_year` of the files when they agree: those of a
+  compilation may each have their own), those years decide.
 - Else they are two when no year of the one (year, original year, release
   year) is a year of the other. Navidrome's `year` is the original year where
   it knows it, and `releaseDate` that of the edition[^nd-dates].
 - Without an id or a year on one side the name joins them, as before. That
   includes an album only a downloaded playlist brought: its songs do not
   name the album id.
+- Of several albums that may be the one, one with a year in common wins.
 
 A reissue in m4a, or one without the original year in its tags, whose
 other edition is on the server is therefore an album of its own.

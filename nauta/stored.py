@@ -182,11 +182,9 @@ class Stored:
         data = index.snapshots.get(key(ALBUM, album_id))
         if data:
             # The files as they are now, not as saved with the page.
-            data, saved = without_files(dict(data))
-            files = {s["id"]: s for s in index.files_of(album_id)}
-            files.update((i, index.songs[i]) for i in saved if i in index.songs)
+            data = without_files(dict(data))
             return with_files(data, self._missing(
-                data.get("song") or [], files.values()))
+                data.get("song") or [], index.files_of(album_id)))
         album = index.albums.get(album_id)
         if album is None:
             raise HttpError(SERVER, NOT_HERE)

@@ -61,8 +61,8 @@ def _namesakes(album, other):
 def same_albums(albums, others):
     """{id: id of the same album in `others`} of the local `albums`
     {id: album} that are there: the one with the same MusicBrainz album
-    id, else the first of the same normalised album artist and name that
-    is not another album of that name."""
+    id, else one of the same normalised album artist and name that is not
+    another album of that name, first one with a year in common."""
     def name(album):
         return _name(album.get("artist")), _name(album.get("name"))
     by_mbid, by_name = {}, {}
@@ -72,8 +72,9 @@ def same_albums(albums, others):
         by_name.setdefault(name(album), []).append(album)
     found = {}
     for album_id, album in albums.items():
-        other = by_mbid.get(album.get("musicBrainzId")) or next(
-            (o for o in by_name.get(name(album), ()) if not _namesakes(album, o)), None)
+        other = by_mbid.get(album.get("musicBrainzId")) or min(
+            (o for o in by_name.get(name(album), ()) if not _namesakes(album, o)),
+            key=lambda o: _years(album).isdisjoint(_years(o)), default=None)
         if other is not None:
             found[album_id] = other["id"]
     return found
@@ -101,16 +102,16 @@ def with_files(album, files):
 
 
 def without_files(album):
-    """(an album page without the local songs in it, their ids): a page
-    saved with the download may have them (#226)."""
+    """An album page without the local songs in it: a page saved with the
+    download may have them (#226)."""
     songs = list(album.get("song") or [])
     files = [s for s in songs if is_local(s["id"])]
     if not files:
-        return album, []
+        return album
     return {**album, "song": [s for s in songs if not is_local(s["id"])],
             "songCount": max(0, (album.get("songCount") or 0) - len(files)),
             "duration": max(0, (album.get("duration") or 0) - sum(
-                s.get("duration") or 0 for s in files))}, [s["id"] for s in files]
+                s.get("duration") or 0 for s in files))}
 
 
 def _insert(server, added, sort):

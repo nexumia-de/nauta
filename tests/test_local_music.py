@@ -139,6 +139,24 @@ def test_files_of_an_older_index_get_their_original_year(music, tmp_path):
     assert reads == paths[:1]
 
 
+@pytest.mark.parametrize("failure", [None, OSError("slow card")])
+def test_a_file_of_an_older_index_that_cannot_be_read_now_stays(
+        music, tmp_path, failure):
+    first = local_scan.scan([str(music)], {}, tmp_path / "covers")
+    path = next(p for p, e in first.items() if e["tags"])
+    del first[path]["tags"]["original_year"]
+    first[path]["tags"]["album_id"] = "mb-1"
+
+    def read(path):
+        if failure:
+            raise failure
+    again = local_scan.scan([str(music)], first, tmp_path / "covers", read=read)
+    assert again[path]["tags"]["album_id"] == "mb-1"
+    # Asked again by the next scan.
+    third = local_scan.scan([str(music)], again, tmp_path / "covers")
+    assert "original_year" in third[path]["tags"]
+
+
 def test_the_downloads_are_skipped_and_a_scan_can_stop(music, tmp_path):
     mine = str(music / "Mira/Singles/Night Bus.flac")
     index = local_scan.scan([str(music)], {}, tmp_path / "c", skip={mine})
@@ -401,6 +419,14 @@ def test_a_downloaded_album_and_another_of_its_name_are_two(stored):
     # Both on the page of their one artist.
     assert [(a["id"], a["albumCount"]) for a in phone.artists()] == [("ar-1", 2)]
     assert len(phone.artist("ar-1")["album"]) == 2
+    # A page downloaded while the two were one has the file saved with it.
+    store.set_collection(ALBUM, "al-1", "Low Tide", [song], snapshot={
+        "id": "al-1", "name": "Low Tide", "artist": "Harbour Lights",
+        "artistId": "ar-1", "year": 1994, "musicBrainzId": "mb-1994",
+        "songCount": 2, "duration": 4, "song": [song, {**later, MERGED: True}]})
+    phone.invalidate()
+    album = phone.album("al-1")
+    assert [s["id"] for s in album["song"]] == ["srv-1"] and album["songCount"] == 1
 
 
 def test_a_file_saved_with_the_downloaded_page_is_there_once(stored):

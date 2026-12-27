@@ -119,6 +119,27 @@ def test_another_edition_of_an_album_still_joins_by_name():
     assert joined(self_titled("local-al:1", "mb-2", 2011, 1994), empty) == "al-1"
 
 
+def test_the_album_of_the_same_year_is_taken_first():
+    """One without an id is never told apart for sure: it does not win
+    over the one whose year fits."""
+    unsure = self_titled("al-2", None, 2001)
+    assert joined(self_titled("local-al:1", "mb-r", 2011, 1994), unsure,
+                  self_titled("al-1", "mb-1994", 1994, 1994)) == "al-1"
+    assert joined(self_titled("local-al:1", None, 1994), unsure,
+                  self_titled("al-1", None, 1994)) == "al-1"
+
+
+def test_songs_with_different_original_years_say_none_for_the_album():
+    def album(*years):
+        _, albums, _, _ = local_library.build({
+            f"/m/{i}.flac": entry(f"S{i}", "Ann", album_id="mb-1", original_year=y)
+            for i, y in enumerate(years)})
+        return next(iter(albums.values())).get("originalReleaseDate")
+    assert album(1994, 1994, 0) == {"year": 1994}
+    assert album(1971, 1994) is None
+    assert album(0) is None
+
+
 def test_an_album_only_named_like_the_servers_is_added_to_the_pages():
     songs, albums, artists, _ = local_library.build({
         "/m/ann/1.flac": entry("Later", "Ann", album_id="mb-2001", year=2001)})
