@@ -97,9 +97,12 @@ album's file.
   "Not in your library".
 - **Add to Library** (`list-add-symbolic`, only when songs are missing)
   searches YouTube Music's albums for "<artist> <title>", takes the
-  result with the same title and the artist in its subtitle, lists it
-  through MeTube and sends it as one album ([finding new
-  music](downloads.md)). No match: a toast and the Find New Music page
+  result with the same title and the artist in its subtitle
+  (`youtube_music_match`), lists it through MeTube and sends it as one
+  album ([finding new music](downloads.md)). Of several such results it
+  is the first with the release's year at the end of the subtitle; when
+  none has that year, or MusicBrainz knows none, the first one, because
+  YouTube Music often gives a reissue's year. No match: a toast and the Find New Music page
   with that search. No MeTube server set up: its setup page.
 
 ## Without MusicBrainz
