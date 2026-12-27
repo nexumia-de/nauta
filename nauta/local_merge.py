@@ -25,13 +25,69 @@ def from_phone(items):
     return any(is_local(item["id"]) and not item.get(MERGED) for item in items or ())
 
 
+def _name(text):
+    """`text` normalised, or as it is where nothing would be left: "÷"
+    and "×" are two albums."""
+    return norm(text) or str(text or "").strip().casefold()
+
+
 def album_keys(album):
     """What makes two albums the same: the MusicBrainz album id, or the
     normalised album artist and name."""
-    keys = {("tag", norm(album.get("artist")), norm(album.get("name")))}
+    keys = {("tag", _name(album.get("artist")), _name(album.get("name")))}
     if album.get("musicBrainzId"):
         keys.add(("mb", album["musicBrainzId"]))
     return keys
+
+
+def same_albums(albums, others):
+    """{id: id of the same album in `others`} of the local `albums`
+    {id: album} that are there."""
+    ids = {}
+    for album in others:
+        for album_key in album_keys(album):
+            ids.setdefault(album_key, album["id"])
+    found = {}
+    for album_id, album in albums.items():
+        for album_key in sorted(album_keys(album)):
+            if album_key in ids:
+                found[album_id] = ids[album_key]
+                break
+    return found
+
+
+def same_artists(artists, others):
+    """{id: id of the artist of the same name in `others`} of the local
+    `artists` {id: artist} that are there."""
+    names = {_name(a.get("name")): a["id"] for a in others}
+    return {i: names[_name(a.get("name"))]
+            for i, a in artists.items() if _name(a.get("name")) in names}
+
+
+def with_files(album, files):
+    """An album page with the local songs `files` it lacks, in track
+    order."""
+    if not files:
+        return album
+    songs = sorted(list(album.get("song") or []) + [{**s, MERGED: True} for s in files],
+                   key=lambda s: (s.get("discNumber") or 1, s.get("track") or 0))
+    return {**album, "song": songs,
+            "songCount": (album.get("songCount") or 0) + len(files),
+            "duration": (album.get("duration") or 0) + sum(
+                s.get("duration") or 0 for s in files)}
+
+
+def without_files(album):
+    """(an album page without the local songs in it, their ids): a page
+    saved with the download may have them (#226)."""
+    songs = list(album.get("song") or [])
+    files = [s for s in songs if is_local(s["id"])]
+    if not files:
+        return album, []
+    return {**album, "song": [s for s in songs if not is_local(s["id"])],
+            "songCount": max(0, (album.get("songCount") or 0) - len(files)),
+            "duration": max(0, (album.get("duration") or 0) - sum(
+                s.get("duration") or 0 for s in files))}, [s["id"] for s in files]
 
 
 def _insert(server, added, sort):
@@ -57,14 +113,8 @@ class Overlay:
     def __init__(self, songs, albums, artists, server_albums, server_artists,
                  articles="", navidrome=True, aliases=None):
         self.aliases = {} if aliases is None else aliases
-        server_keys = {}
-        for album in server_albums:
-            for album_key in album_keys(album):
-                server_keys.setdefault(album_key, album["id"])
-        names = {norm(a.get("name")): a["id"] for a in server_artists}
         # Local artist id -> the server's artist of the same name.
-        self.artist_ids = {i: names[norm(a.get("name"))]
-                           for i, a in artists.items() if norm(a.get("name")) in names}
+        self.artist_ids = same_artists(artists, server_artists)
         self._order = Order(server_artists, articles, self.artist_ids, navidrome)
         # The album orders local albums are sorted into; "newest" adds
         # them at the end. The server's play counts, likes and random
@@ -73,14 +123,9 @@ class Overlay:
                        "alphabeticalByArtist": self._order.by_artist}
         # Local album id -> the server's album; the others are local only
         # (only_albums, their artists only_artists and songs only_songs).
-        self.album_ids, self.only_albums = {}, {}
-        for album_id, album in albums.items():
-            found = next((server_keys[k] for k in sorted(album_keys(album))
-                          if k in server_keys), None)
-            if found is not None:
-                self.album_ids[album_id] = found
-            else:
-                self.only_albums[album_id] = {**album, MERGED: True}
+        self.album_ids = same_albums(albums, server_albums)
+        self.only_albums = {i: {**a, MERGED: True} for i, a in albums.items()
+                            if i not in self.album_ids}
         self.only_artists = {}
         for album in self.only_albums.values():
             if album.get("artistId") in self.artist_ids:
@@ -97,6 +142,11 @@ class Overlay:
         self._matcher = Matcher(self._extra)
         # {(kind, offset): sort key of the last album before offset}
         self.ends = {}
+
+    def server_id(self, item_id):
+        """The server's id of a local album or artist, None if only
+        here."""
+        return self.album_ids.get(item_id) or self.artist_ids.get(item_id)
 
     def server_album(self, song):
         """The server's album id of a local song, None if only here."""
@@ -169,17 +219,10 @@ class Overlay:
         # Only this album's songs count: a file that is a song of another
         # server album (a compilation) is still missing here.
         matched = {self.aliases[s["id"]] for s in songs if s["id"] in self.aliases}
-        added = [{**s, MERGED: True} for s in self._extra
-                 if self.album_ids.get(s.get("albumId")) == album_id
-                 and s["id"] not in matched]
-        if not added:
-            return server
-        songs = sorted(songs + added, key=lambda s: (s.get("discNumber") or 1,
-                                                     s.get("track") or 0))
-        return {**server, "song": songs,
-                "songCount": (server.get("songCount") or 0) + len(added),
-                "duration": (server.get("duration") or 0) + sum(
-                    s.get("duration") or 0 for s in added)}
+        return with_files(server, [
+            s for s in self._extra
+            if self.album_ids.get(s.get("albumId")) == album_id
+            and s["id"] not in matched])
 
     def search(self, server, query, count=20):
         """search3 with the local-only artists, albums and songs that

@@ -11,8 +11,9 @@ from gi.repository import Gio
 from conftest import run_until
 from nauta.demo_local import make
 from nauta import local_library, local_scan, local_tags
+from nauta.local_merge import MERGED
 from nauta.local_music import LocalMusic
-from nauta.offline_store import ALBUM, Store
+from nauta.offline_store import ALBUM, PLAYLIST, Store
 from nauta.stored import Stored
 
 
@@ -290,6 +291,116 @@ def test_a_song_that_is_also_a_download_is_shown_once(stored):
     assert titles == ["Glass Harbour", "Morning Swell", "Night Bus"]
     ids = {s["id"] for s in stored.search("")["song"]}
     assert "srv-1" in ids       # the download is the one that is shown
+
+
+def low_tide(n, title, **more):
+    """A song of the server's Low Tide."""
+    return {"id": f"srv-{n}", "title": title, "artist": "Harbour Lights",
+            "album": "Low Tide", "albumId": "al-1", "artistId": "ar-1",
+            "track": n, "duration": 2, "suffix": "flac", "size": 10, **more}
+
+
+def download(stored, songs, done):
+    """Low Tide with `songs` as a downloaded album, `done` finished."""
+    stored, store = stored
+    store.set_collection(ALBUM, "al-1", "Low Tide", songs, snapshot={
+        "id": "al-1", "name": "Low Tide", "artist": "Harbour Lights",
+        "artistId": "ar-1", "songCount": len(songs), "duration": 2 * len(songs),
+        "song": songs})
+    for song_id in done:
+        store.finish(song_id)
+    stored.invalidate()
+
+
+def local_song(stored, title):
+    return next(s for s in stored[0].local.songs.values() if s["title"] == title)
+
+
+def test_a_downloaded_album_and_its_extra_files_are_one_album(stored):
+    """#226: Glass Harbour is a file the server's Low Tide lacks."""
+    extra = local_song(stored, "Glass Harbour")
+    download(stored, [low_tide(1, "Morning Swell", musicBrainzId="rec-1"),
+                      low_tide(3, "Salt")], ["srv-1", "srv-3"])
+    phone = stored[0]
+    assert [a["id"] for a in phone.albums() if a["name"] == "Low Tide"] == ["al-1"]
+    assert [a["id"] for a in phone.search("low tide")["album"]] == ["al-1"]
+    album = phone.album("al-1")
+    assert [s["id"] for s in album["song"]] == ["srv-1", extra["id"], "srv-3"]
+    assert album["songCount"] == 3
+    assert album["duration"] == 4 + extra["duration"]
+    # Marked, so that the server's lists do not add it again.
+    assert [bool(s.get(MERGED)) for s in album["song"]] == [False, True, False]
+    # Go to Album and Go to Artist of the file lead to the same pages.
+    assert phone.album(extra["albumId"]) == album
+    assert phone.artist(extra["artistId"])["id"] == "ar-1"
+    # One artist too, with one album.
+    assert [(a["id"], a["albumCount"]) for a in phone.artists()
+            if a["name"] == "Harbour Lights"] == [("ar-1", 1)]
+    assert [a["id"] for a in phone.artist("ar-1")["album"]] == ["al-1"]
+
+
+def test_a_file_saved_with_the_downloaded_page_is_there_once(stored):
+    """A page that showed the file already when Download was tapped keeps
+    it: neither twice, nor taken for a song of the server (an upload would
+    no longer be offered), nor shown once its file is gone."""
+    phone, store = stored
+    extra = local_song(stored, "Glass Harbour")
+    song = low_tide(1, "Morning Swell", musicBrainzId="rec-1")
+    gone = {**extra, "id": "local:gone", "title": "Gone", "track": 9}
+    store.set_collection(ALBUM, "al-1", "Low Tide", [song], snapshot={
+        "id": "al-1", "name": "Low Tide", "artist": "Harbour Lights",
+        "artistId": "ar-1", "songCount": 3, "duration": 2 + 2 * extra["duration"],
+        "song": [song, {**extra, MERGED: True}, {**gone, MERGED: True}]})
+    store.finish("srv-1")
+    phone.invalidate()
+    album = phone.album("al-1")
+    assert [s["id"] for s in album["song"]] == ["srv-1", extra["id"]]
+    assert album["songCount"] == 2 and album["duration"] == 2 + extra["duration"]
+    assert phone.local.aliases == {}
+
+
+def test_an_album_page_plays_the_file_of_a_song_still_on_its_way(stored):
+    """Not the song twice: greyed out and as a file."""
+    extra = local_song(stored, "Glass Harbour")
+    download(stored, [low_tide(1, "Morning Swell", musicBrainzId="rec-1"),
+                      low_tide(2, "Glass Harbour")], ["srv-1"])
+    phone = stored[0]
+    album = phone.album("al-1")
+    assert [s["id"] for s in album["song"]] == ["srv-1", "srv-2"]
+    assert album["songCount"] == 2
+    assert phone.local.path("srv-2") == phone.local.path(extra["id"])
+
+
+def test_an_album_only_a_playlist_brought_gets_its_extra_files(stored):
+    phone, store = stored
+    entry = low_tide(1, "Morning Swell", musicBrainzId="rec-1")
+    store.set_collection(PLAYLIST, "pl-1", "Road", [entry], snapshot={
+        "id": "pl-1", "name": "Road", "entry": [entry]})
+    store.finish("srv-1")
+    phone.invalidate()
+    assert [a["id"] for a in phone.albums() if a["name"] == "Low Tide"] == ["al-1"]
+    album = phone.album("al-1")
+    assert [s["title"] for s in album["song"]] == ["Morning Swell", "Glass Harbour"]
+    assert album["songCount"] == 2
+
+
+def test_a_local_only_album_joins_the_downloaded_artist(stored):
+    """The artist is there once, as online, with both albums."""
+    phone, store = stored
+    song = {**low_tide(1, "Day Bus", artist="Mira Okafor"), "album": "Routes",
+            "albumId": "al-2", "artistId": "ar-2"}
+    store.set_collection(ALBUM, "al-2", "Routes", [song], snapshot={
+        "id": "al-2", "name": "Routes", "artist": "Mira Okafor",
+        "artistId": "ar-2", "song": [song]})
+    store.finish("srv-1")
+    phone.invalidate()
+    assert [(a["id"], a["albumCount"]) for a in phone.artists()
+            if a["name"] == "Mira Okafor"] == [("ar-2", 2)]
+    albums = {a["name"]: a for a in phone.artist("ar-2")["album"]}
+    assert set(albums) == {"Routes", "Singles"}
+    assert albums["Singles"].get(MERGED) and not albums["Routes"].get(MERGED)
+    assert [s["title"] for s in phone.album(albums["Singles"]["id"])["song"]] == [
+        "Night Bus"]
 
 
 def test_the_offline_manager_plays_local_files(local, tmp_path):
