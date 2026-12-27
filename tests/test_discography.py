@@ -194,11 +194,14 @@ def ann_release(year, title="Ann"):
 
 
 def opened(library, releases):
-    """The ids of the library albums the cards under Albums open."""
+    """What the cards under Albums open: the ids of library albums, and
+    of releases with a page of their own."""
     from nauta.discography_view import entries, open_entry
     library.know(releases)
     shown = []
-    window = SimpleNamespace(show_album=lambda album: shown.append(album["id"]))
+    window = SimpleNamespace(
+        show_album=lambda album: shown.append(album["id"]),
+        nav=SimpleNamespace(push=shown.append))
     for entry in entries(releases, library, ALBUM):
         open_entry(window, {}, library, entry)
     return shown
@@ -239,3 +242,51 @@ def test_an_edition_counts_with_the_year_it_first_came_out():
     reissue = ann("a94", 2001, originalReleaseDate={"year": 1994})
     library = Library([reissue, ann("a01", 2001)])
     assert opened(library, [ann_release(2001), ann_release(1994)]) == ["a01", "a94"]
+
+
+@pytest.fixture
+def release_page(monkeypatch):
+    """Release pages without a display: the id of their release."""
+    monkeypatch.setattr("nauta.release.ReleasePage",
+                        lambda window, artist, release, library: release["id"])
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_release_the_library_lacks_is_not_its_namesake(release_page, order):
+    from nauta.discography_view import subtitle
+    library = Library([ann("a94", 1994)])
+    releases = [ann_release(2001), ann_release(1994)][::order]
+    assert opened(library, releases) == ["rg-2001", "a94"][::order]
+    assert [subtitle(library)({"release": r}) for r in releases] == [
+        "2001 • Album", "1994 • Album • In Library"][::order]
+    assert library.others(releases) == []
+    # The year it first came out counts, not the one of its edition.
+    reissue = ann("a94", 2001, originalReleaseDate={"year": 1994})
+    assert opened(Library([reissue]), releases) == ["rg-2001", "a94"][::order]
+
+
+def test_an_album_of_no_releases_year_still_stands_for_its_title(release_page):
+    from nauta.discography_view import subtitle
+    deluxe = Library([ann("deluxe", 2014, "Ann (Deluxe Edition)")])
+    assert opened(deluxe, [ann_release(1994)]) == ["deluxe"]
+    assert subtitle(deluxe)({"release": ann_release(1994)}) == (
+        "1994 • Album • In Library")
+    # A year is unknown: the library album's, or the release's.
+    two = [ann_release(2001), ann_release(1994)]
+    assert opened(Library([ann("a", None)]), two) == ["a", "a"]
+    assert opened(Library([ann("a94", 1994)]),
+                  [ann_release(0), ann_release(1994)]) == ["a94", "a94"]
+
+
+def test_a_single_of_the_albums_year_does_not_claim_it(release_page):
+    # The single is no library album, so the album stays the release's.
+    library = Library([ann("a01", 2001)])
+    single = {**ann_release(2001), "type": SINGLE}
+    assert opened(library, [ann_release(2000), single]) == ["a01"]
+
+
+def test_two_eps_of_one_name_are_told_apart_too():
+    library = Library([ann("e94", 1994)])
+    eps = [{**ann_release(year), "type": EP} for year in (1994, 2001)]
+    library.know(eps)
+    assert [library.has(ep) for ep in eps] == [True, False]

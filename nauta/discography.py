@@ -21,6 +21,11 @@ EDITION = re.compile(
     r"anniversary|explicit|feat\.?|ft\.?|with)\b[^)\]]*[)\]]", re.I)
 
 
+def year_of(album):
+    """The year a library album came out, the original's where known."""
+    return first_year(album) or album.get("year")
+
+
 def title_key(title):
     """`title` without edition and featuring brackets, for comparing."""
     return norm(EDITION.sub("", title or "")) or norm(title)
@@ -47,14 +52,27 @@ class Library:
         self._albums = {}
         for album in self.albums:
             self._albums.setdefault(title_key(album.get("name")), []).append(album)
-        # Titles of the artist's album releases (know()).
-        self._album_releases = set()
+        # Titles of the artist's album releases, and the years of the
+        # releases that can be library albums, per title (know()).
+        self._album_releases, self._release_years = set(), {}
 
     def know(self, releases):
         """The artist's releases are known: a single or EP named like one
-        of its albums (a title-track single) is not that library album."""
+        of its albums (a title-track single) is not that library album,
+        and a library album of one release's year is no other release."""
         self._album_releases = {title_key(r.get("title")) for r in releases
                                 if r.get("type") == ALBUM}
+        self._release_years = {}
+        for release in releases:
+            if release.get("year") and not self._is_other_kind(release):
+                self._release_years.setdefault(
+                    title_key(release.get("title")), set()).add(release.get("year"))
+
+    def _is_other_kind(self, release):
+        """A single or EP named like an album release is not the album:
+        it has other songs (B-sides) and opens a release page."""
+        return (release.get("type") != ALBUM
+                and title_key(release.get("title")) in self._album_releases)
 
     def song(self, track):
         """The library song of a release's track, or None."""
@@ -65,19 +83,18 @@ class Library:
         """The library album that is this release (same title), or None;
         of several of that title the one of the release's year, then the
         one of its exact name (an edition may have the original's year),
-        else the first (#230).
-        A single or EP named like an album release is not the album: it
-        has other songs (B-sides) and opens a release page."""
+        else the first (#230). An album of another release's year is that
+        release, not this one (#232)."""
+        if self._is_other_kind(release):
+            return None
         key = title_key(release.get("title"))
-        if release.get("type") != ALBUM and key in self._album_releases:
-            return None
-        albums = self._albums.get(key)
-        if not albums:
-            return None
         year, name = release.get("year"), norm(release.get("title"))
-        return min(albums, key=lambda a: (
-            not year or (first_year(a) or a.get("year")) != year,
-            norm(a.get("name")) != name))
+        albums = self._albums.get(key, [])
+        if year:
+            others = self._release_years.get(key, set()) - {year}
+            albums = [a for a in albums if year_of(a) not in others]
+        return min(albums, default=None, key=lambda a: (
+            not year or year_of(a) != year, norm(a.get("name")) != name))
 
     def has(self, release):
         """Whether the release looks owned without listing its songs: an
