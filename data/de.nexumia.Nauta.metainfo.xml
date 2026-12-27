@@ -53,102 +53,175 @@
   <screenshots>
     <screenshot type="default">
       <caption>The newest albums of the library</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/albums-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/albums-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>The newest albums of the library</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/albums-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/albums-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/album-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/album-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/album-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/album-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Now playing, with the queue</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/now-playing-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/now-playing-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Now playing, with the queue</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/now-playing-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/now-playing-desktop-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>An album from a folder on the phone, next to the server's music</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/local-music-phone-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>An album from a folder on the phone, next to the server's music</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/local-music-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An artist with popular songs, artist radio, the discography and similar artists</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/artist-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/artist-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An artist with popular songs, artist radio, the discography and similar artists</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/artist-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/artist-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Lyrics that follow the song</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/lyrics-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/lyrics-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Lyrics that follow the song</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/lyrics-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/lyrics-desktop-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Search in the bottom bar, with songs first</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/search-phone-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Search in the bottom bar, with songs first</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/search-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Finding new music with your own MeTube server</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/find-music-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/find-music-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Finding new music with your own MeTube server</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/find-music-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/find-music-desktop-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Downloading a whole album, or only some of its songs</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/find-album-phone-light.png</image>
+      <caption>Adding a whole album, or only some of its songs, to your library</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/find-album-phone-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Downloading a whole album, or only some of its songs</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/find-album-desktop-light.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>An album kept on the phone for offline listening</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/downloaded-album-phone-light.png</image>
+      <caption>Adding a whole album, or only some of its songs, to your library</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/find-album-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album kept on the phone for offline listening</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/downloaded-album-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/downloaded-album-phone-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>An album kept on the phone for offline listening</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/downloaded-album-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Offline Mode: only the music kept on the phone, and no network used</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/offline-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/offline-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Offline Mode: only the music kept on the phone, and no network used</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/offline-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/offline-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Download quality, networks, space limit and storage</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/offline-settings-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/offline-settings-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Download quality, networks, space limit and storage</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/offline-settings-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/offline-settings-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Smart Downloads: what you play most, kept on the phone by itself</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/smart-downloads-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/smart-downloads-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Smart Downloads: what you play most, kept on the phone by itself</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/smart-downloads-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/smart-downloads-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>What is on the phone, and what each album frees</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/downloaded-music-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/downloaded-music-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>What is on the phone, and what each album frees</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.6.0/downloaded-music-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/downloaded-music-desktop-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Listening together: everyone hears the same song, others join with a code</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/listen-together-phone-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Listening together: everyone hears the same song, others join with a code</caption>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.0/listen-together-desktop-light.png</image>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.7.0" date="2026-12-27">
+      <description>
+        <ul>
+          <li>Play on your other devices and listen together with others, through your own Jukebox sync service.</li>
+          <li>A listening session shows a QR code: scan it with another phone's camera and Jukebox asks to join.</li>
+          <li>Like songs without a server; one you connect to later gets your likes and plays for the songs it has.</li>
+          <li>Like songs that are only on this phone and put them into playlists; the server gets both once it has the song.</li>
+          <li>Songs from your music folders now appear among the server's albums, artists and search results.</li>
+          <li>Songs only on this phone can have playlists of their own, also without a server.</li>
+          <li>Refresh Library in the main menu (or F5) reads the server and your music folders again.</li>
+          <li>Select several songs to play next, queue, like, or add to and remove from playlists all at once.</li>
+          <li>Copy songs that are only on this phone to your server with Upload to Server, with their likes and plays.</li>
+          <li>Jukebox now works without a server: play the songs in your music folders and connect to a server later.</li>
+          <li>After an update Jukebox tells you what is new; What's New in the main menu shows it again.</li>
+          <li>Find New Music now says "Add to Library"; "Download" only means keeping music on this phone.</li>
+          <li>Small text fixes, and screen readers now announce the main menu button.</li>
+          <li>The Downloaded filter has its own icon, so it no longer looks like the Download button.</li>
+          <li>Stop ends Move Downloads at once, also in the middle of a long song.</li>
+          <li>Now Playing says where the music plays while another device plays or you listen together, and has the Devices button.</li>
+          <li>The buttons on Now Playing and in the player bar are larger and easier to hit.</li>
+          <li>Songs you remove from or add to an open playlist show the change at once, also on a slow connection.</li>
+          <li>Search is in the bottom bar on phones, lists songs first and always offers Find New Music.</li>
+          <li>The Albums list stays where you scrolled to when the albums on this phone are added while you look at another tab.</li>
+          <li>The app no longer risks hanging or crashing while it connects with a client certificate.</li>
+          <li>Browsing for a long time no longer uses more and more memory.</li>
+          <li>In rare cases the app crashed, for example after you signed out.</li>
+          <li>A downloaded playlist opened without a connection shows your last changes to it.</li>
+          <li>Likes, plays and playlists made without a server now also reach it for songs downloaded before signing out.</li>
+          <li>A song that finishes downloading to your folder just as the app closes is no longer downloaded twice.</li>
+          <li>Downloading a large playlist, also in a converted quality, no longer freezes the app while its songs are queued.</li>
+          <li>Artists and albums that are only on the phone are now sorted the way the server sorts its own.</li>
+          <li>Songs on this phone no longer sometimes stay silent when you play them.</li>
+          <li>Moving a song in a playlist right after removing or adding one no longer undoes that change.</li>
+          <li>A playlist change made offline right after another change of yours is no longer dropped.</li>
+          <li>Pausing and resuming a large playlist that waits for its download no longer freezes the app.</li>
+          <li>A song that reaches your server no longer disappears from its playlist for a moment or lands in the wrong place.</li>
+          <li>Removing a large playlist whose songs still wait for their download no longer freezes the app.</li>
+          <li>A removed client certificate is no longer used for the music server after a connection to the sync service.</li>
+          <li>The Artists list keeps its place when you rotate the phone, and typing a search is no longer interrupted.</li>
+          <li>Swiping a song slowly no longer opens its menu or crashes the app.</li>
+          <li>Downloads to a folder you chose no longer pass the space limit when one starts just as another finishes.</li>
+          <li>Covers that were only partly saved load again, and downloads stay within the space limit.</li>
+          <li>Undo of "Removed from this phone" keeps the changes you made to the playlist in the meantime.</li>
+          <li>Uploads you paused stay paused when the upload folder or its login is repaired.</li>
+          <li>Try Again on an upload no longer starts the other albums you paused.</li>
+          <li>Likes made while the server is away now show in Liked Songs and keep their star after a restart.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-17">
       <description>
         <ul>
