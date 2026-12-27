@@ -66,7 +66,13 @@ with their songs (`getAlbum`). A release's track is in the library when:
   Brackets naming an edition or a featured artist (`Deluxe`, `Remastered`,
   `feat.`, …) and punctuation are ignored; "(Acoustic)" is kept.
 
-An album release is the library album of the same title. A single or EP
+An album release is the library album of the same title. When the library
+has several of that title (two self-titled albums, an album and its deluxe
+edition), it is the one of the release's year (`originalReleaseDate`, else
+`year`); among those left, or when none has that year, the one of exactly
+the release's name (taggers give a deluxe edition the original's year too),
+else the first one. Those no release stands for stay under Albums like the
+ones below (#230). A single or EP
 is that only when the artist has no album release of the same title: a
 title-track single ("Low Tide" next to the album "Low Tide") has other
 songs (B-sides) and opens its own release page, not the album. A single counts
@@ -125,7 +131,7 @@ library albums, an album the library lacks ("Saltwater Letters", which
 the demo YouTube Music finds), the single "Beacon" whose song is on
 "Low Tide" (same recording id), an acoustic single and an EP. The six
 "Low Tide" songs of `library.json` carry recording ids. Tests:
-`tests/test_discography.py` (client and matching) and
+`tests/test_discography.py` (client, matching, albums of one name) and
 `tests/test_discography_ui.py` (tabs, release page, play from the album,
 download through the demo MeTube). An autouse fixture in
 `tests/conftest.py` points the real client at an address where nothing

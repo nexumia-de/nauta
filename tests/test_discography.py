@@ -2,6 +2,7 @@
 of a discography the library has (docs/discography.md). No display."""
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from phosh_toolkit.http import HttpError
@@ -182,3 +183,59 @@ def test_library_album_cards_keep_their_year():
     # Next to releases the library album also says where it is.
     assert subtitle(library)(album) == "2023 • In Library"
     assert subtitle(library)({"name": "Einzeltitel"}) == "In Library"
+
+
+def ann(album_id, year, name="Ann", **more):
+    return {"id": album_id, "name": name, "year": year, "song": [], **more}
+
+
+def ann_release(year, title="Ann"):
+    return {"id": f"rg-{year}", "title": title, "type": ALBUM, "year": year}
+
+
+def opened(library, releases):
+    """The ids of the library albums the cards under Albums open."""
+    from nauta.discography_view import entries, open_entry
+    library.know(releases)
+    shown = []
+    window = SimpleNamespace(show_album=lambda album: shown.append(album["id"]))
+    for entry in entries(releases, library, ALBUM):
+        open_entry(window, {}, library, entry)
+    return shown
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_two_albums_of_one_name_open_their_own_year(order):
+    library = Library([ann("a94", 1994), ann("a01", 2001)][::order])
+    assert opened(library, [ann_release(2001), ann_release(1994)]) == ["a01", "a94"]
+    assert library.others([ann_release(2001), ann_release(1994)]) == []
+
+
+def test_an_album_no_release_stands_for_is_among_the_others():
+    library = Library([ann("a01", 2001), ann("a94", 1994)])
+    # MusicBrainz knows only one of the two.
+    assert opened(library, [ann_release(1994)]) == ["a94", "a01"]
+    # No album of the release's year, or no year: the first one.
+    assert opened(library, [ann_release(1980)]) == ["a01", "a94"]
+    assert opened(library, [ann_release(0)]) == ["a01", "a94"]
+
+
+def test_an_album_and_its_deluxe_edition_are_both_shown():
+    plain = ann("plain", 1994)
+    deluxe = ann("deluxe", 2014, "Ann (Deluxe Edition)")
+    for albums in ([plain, deluxe], [deluxe, plain]):
+        assert opened(Library(albums), [ann_release(1994)]) == ["plain", "deluxe"]
+    # Tagged with the original's year too, or without years: by the name.
+    first = {"originalReleaseDate": {"year": 1994}}
+    for more, year in ((first, 1994), ({}, 0)):
+        same = [{**plain, "year": year, **more}, {**deluxe, "year": year, **more}]
+        for albums in (same, same[::-1]):
+            assert opened(Library(albums), [ann_release(1994)]) == ["plain", "deluxe"]
+    # Alone, the deluxe edition is the release, whatever its year.
+    assert opened(Library([deluxe]), [ann_release(1994)]) == ["deluxe"]
+
+
+def test_an_edition_counts_with_the_year_it_first_came_out():
+    reissue = ann("a94", 2001, originalReleaseDate={"year": 1994})
+    library = Library([reissue, ann("a01", 2001)])
+    assert opened(library, [ann_release(2001), ann_release(1994)]) == ["a01", "a94"]

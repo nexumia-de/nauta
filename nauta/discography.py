@@ -11,6 +11,7 @@ So a single whose song is on an album of the library plays that album's
 file; nothing is stored twice."""
 import re
 
+from nauta.local_merge import first_year
 from nauta.musicbrainz import ALBUM, EP, SINGLE, norm
 
 # Words in brackets that name an edition of the same album or song, not
@@ -45,7 +46,7 @@ class Library:
                                   for s in self._by_recording.values()}
         self._albums = {}
         for album in self.albums:
-            self._albums.setdefault(title_key(album.get("name")), album)
+            self._albums.setdefault(title_key(album.get("name")), []).append(album)
         # Titles of the artist's album releases (know()).
         self._album_releases = set()
 
@@ -61,13 +62,22 @@ class Library:
                 or self._by_title.get(title_key(track.get("title"))))
 
     def album(self, release):
-        """The library album that is this release (same title), or None.
+        """The library album that is this release (same title), or None;
+        of several of that title the one of the release's year, then the
+        one of its exact name (an edition may have the original's year),
+        else the first (#230).
         A single or EP named like an album release is not the album: it
         has other songs (B-sides) and opens a release page."""
         key = title_key(release.get("title"))
         if release.get("type") != ALBUM and key in self._album_releases:
             return None
-        return self._albums.get(key)
+        albums = self._albums.get(key)
+        if not albums:
+            return None
+        year, name = release.get("year"), norm(release.get("title"))
+        return min(albums, key=lambda a: (
+            not year or (first_year(a) or a.get("year")) != year,
+            norm(a.get("name")) != name))
 
     def has(self, release):
         """Whether the release looks owned without listing its songs: an
@@ -81,9 +91,10 @@ class Library:
 
     def others(self, releases):
         """Library albums that are none of `releases` (own compilations,
-        "Einzeltitel" folders, albums MusicBrainz doesn't know)."""
-        known = {title_key(r.get("title")) for r in releases}
-        return [a for a in self.albums if title_key(a.get("name")) not in known]
+        "Einzeltitel" folders, albums MusicBrainz doesn't know, a second
+        album or edition of a release's title)."""
+        shown = {id(self.album(r)) for r in releases}
+        return [a for a in self.albums if id(a) not in shown]
 
 
 def songs_of(tracks, library):
