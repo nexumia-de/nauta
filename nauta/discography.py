@@ -63,8 +63,9 @@ class Library:
 
     def album(self, release):
         """The library album that is this release (same title), or None;
-        of several of that title the one of the release's year, else the
-        first (#230).
+        of several of that title the one of the release's year, then the
+        one of its exact name (an edition may have the original's year),
+        else the first (#230).
         A single or EP named like an album release is not the album: it
         has other songs (B-sides) and opens a release page."""
         key = title_key(release.get("title"))
@@ -73,9 +74,10 @@ class Library:
         albums = self._albums.get(key)
         if not albums:
             return None
-        year = release.get("year")
-        return next((a for a in albums
-                     if year and (first_year(a) or a.get("year")) == year), albums[0])
+        year, name = release.get("year"), norm(release.get("title"))
+        return min(albums, key=lambda a: (
+            not year or (first_year(a) or a.get("year")) != year,
+            norm(a.get("name")) != name))
 
     def has(self, release):
         """Whether the release looks owned without listing its songs: an

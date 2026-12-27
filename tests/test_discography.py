@@ -225,6 +225,12 @@ def test_an_album_and_its_deluxe_edition_are_both_shown():
     deluxe = ann("deluxe", 2014, "Ann (Deluxe Edition)")
     for albums in ([plain, deluxe], [deluxe, plain]):
         assert opened(Library(albums), [ann_release(1994)]) == ["plain", "deluxe"]
+    # Tagged with the original's year too, or without years: by the name.
+    first = {"originalReleaseDate": {"year": 1994}}
+    for more, year in ((first, 1994), ({}, 0)):
+        same = [{**plain, "year": year, **more}, {**deluxe, "year": year, **more}]
+        for albums in (same, same[::-1]):
+            assert opened(Library(albums), [ann_release(1994)]) == ["plain", "deluxe"]
     # Alone, the deluxe edition is the release, whatever its year.
     assert opened(Library([deluxe]), [ann_release(1994)]) == ["deluxe"]
 

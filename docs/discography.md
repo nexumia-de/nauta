@@ -69,8 +69,10 @@ with their songs (`getAlbum`). A release's track is in the library when:
 An album release is the library album of the same title. When the library
 has several of that title (two self-titled albums, an album and its deluxe
 edition), it is the one of the release's year (`originalReleaseDate`, else
-`year`), and the first one when none has that year; those no release stands
-for stay under Albums like the ones below (#230). A single or EP
+`year`); among those left, or when none has that year, the one of exactly
+the release's name (taggers give a deluxe edition the original's year too),
+else the first one. Those no release stands for stay under Albums like the
+ones below (#230). A single or EP
 is that only when the artist has no album release of the same title: a
 title-track single ("Low Tide" next to the album "Low Tide") has other
 songs (B-sides) and opens its own release page, not the album. A single counts
