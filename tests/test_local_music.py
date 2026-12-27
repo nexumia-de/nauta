@@ -54,6 +54,26 @@ def test_the_tags_of_a_flac_file(tmp_path):
     assert tags["recording_id"] == "rec-9" and tags["duration"] == 2
 
 
+def test_the_year_an_album_first_came_out(tmp_path):
+    """The original date of a reissue: a comment in flac, ogg and opus, a
+    frame in mp3."""
+    flac = tagged(tmp_path / "a.flac", title="A",
+                  extended_comment="ORIGINALDATE=1994-05-10")
+    assert local_tags.read(flac)["original_year"] == 1994
+    assert local_tags.read(tagged(tmp_path / "b.flac", title="B"))["original_year"] == 0
+    sound = tmp_path / "c.mp3"
+    tagged(sound, encoder="lamemp3enc")
+    for frame, body in ((b"TDOR", b"\x031994-05-10"), (b"TORY", b"\x001994"),
+                        (b"TXXX", b"\x03originalyear\x001994"),
+                        (b"TXXX", b"\x01" + "originaldate\0".encode("utf-16")
+                         + "1994-05".encode("utf-16"))):
+        frame += len(body).to_bytes(4, "big") + b"\0\0" + body
+        file = tmp_path / "d.mp3"
+        file.write_bytes(b"ID3\x04\0\0" + len(frame).to_bytes(4, "big")
+                         + frame + sound.read_bytes())
+        assert local_tags.read(str(file))["original_year"] == 1994, frame
+
+
 def test_a_file_that_is_not_audio_has_no_tags(tmp_path):
     (tmp_path / "x.flac").write_bytes(b"junk")
     assert local_tags.read(str(tmp_path / "x.flac")) is None
@@ -99,6 +119,42 @@ def test_only_new_and_changed_files_are_read_again(music, tmp_path):
     assert sorted(os.path.basename(p) for p in reads) == ["Night Bus.flac", "new.flac"]
     assert third[str(changed)]["tags"]["title"] == "Night Bus Again"
     assert str(music / "broken.flac") not in third
+
+
+def test_files_of_an_older_index_get_their_original_year(music, tmp_path):
+    """Only those whose album has an id: the others do not need it."""
+    first = local_scan.scan([str(music)], {}, tmp_path / "covers")
+    paths = sorted(p for p, e in first.items() if e["tags"])
+    for path in paths:
+        del first[path]["tags"]["original_year"]
+    first[paths[0]]["tags"]["album_id"] = "mb-1"
+    reads = []
+
+    def read(path):
+        reads.append(path)
+        return {**local_tags.read(path), "album_id": "mb-1"}
+    again = local_scan.scan([str(music)], first, tmp_path / "covers", read=read)
+    assert reads == paths[:1]
+    local_scan.scan([str(music)], again, tmp_path / "covers", read=read)
+    assert reads == paths[:1]
+
+
+@pytest.mark.parametrize("failure", [None, OSError("slow card")])
+def test_a_file_of_an_older_index_that_cannot_be_read_now_stays(
+        music, tmp_path, failure):
+    first = local_scan.scan([str(music)], {}, tmp_path / "covers")
+    path = next(p for p, e in first.items() if e["tags"])
+    del first[path]["tags"]["original_year"]
+    first[path]["tags"]["album_id"] = "mb-1"
+
+    def read(path):
+        if failure:
+            raise failure
+    again = local_scan.scan([str(music)], first, tmp_path / "covers", read=read)
+    assert again[path]["tags"]["album_id"] == "mb-1"
+    # Asked again by the next scan.
+    third = local_scan.scan([str(music)], again, tmp_path / "covers")
+    assert "original_year" in third[path]["tags"]
 
 
 def test_the_downloads_are_skipped_and_a_scan_can_stop(music, tmp_path):
@@ -337,6 +393,40 @@ def test_a_downloaded_album_and_its_extra_files_are_one_album(stored):
     assert [(a["id"], a["albumCount"]) for a in phone.artists()
             if a["name"] == "Harbour Lights"] == [("ar-1", 1)]
     assert [a["id"] for a in phone.artist("ar-1")["album"]] == ["al-1"]
+
+
+def test_a_downloaded_album_and_another_of_its_name_are_two(stored):
+    """#228: the download is of 1994, the file of 2001, each with its own
+    MusicBrainz album id."""
+    phone, store = stored
+    index = {"/m/later.flac": {"size": 1, "mtime": 1, "cover": None, "tags": {
+        "title": "Later", "artist": "Harbour Lights", "album": "Low Tide",
+        "track": 1, "duration": 2, "year": 2001, "album_id": "mb-2001"}}}
+    phone.local.songs, phone.local.albums, phone.local.artists, _covers = \
+        local_library.build(index)
+    song = low_tide(1, "Morning Swell")
+    store.set_collection(ALBUM, "al-1", "Low Tide", [song], snapshot={
+        "id": "al-1", "name": "Low Tide", "artist": "Harbour Lights",
+        "artistId": "ar-1", "year": 1994, "musicBrainzId": "mb-1994",
+        "songCount": 1, "duration": 2, "song": [song]})
+    store.finish("srv-1")
+    phone.invalidate()
+    later = local_song(stored, "Later")
+    assert sorted((a["year"], a["id"]) for a in phone.albums()) == [
+        (1994, "al-1"), (2001, later["albumId"])]
+    assert [s["id"] for s in phone.album("al-1")["song"]] == ["srv-1"]
+    assert [s["id"] for s in phone.album(later["albumId"])["song"]] == [later["id"]]
+    # Both on the page of their one artist.
+    assert [(a["id"], a["albumCount"]) for a in phone.artists()] == [("ar-1", 2)]
+    assert len(phone.artist("ar-1")["album"]) == 2
+    # A page downloaded while the two were one has the file saved with it.
+    store.set_collection(ALBUM, "al-1", "Low Tide", [song], snapshot={
+        "id": "al-1", "name": "Low Tide", "artist": "Harbour Lights",
+        "artistId": "ar-1", "year": 1994, "musicBrainzId": "mb-1994",
+        "songCount": 2, "duration": 4, "song": [song, {**later, MERGED: True}]})
+    phone.invalidate()
+    album = phone.album("al-1")
+    assert [s["id"] for s in album["song"]] == ["srv-1"] and album["songCount"] == 1
 
 
 def test_a_file_saved_with_the_downloaded_page_is_there_once(stored):

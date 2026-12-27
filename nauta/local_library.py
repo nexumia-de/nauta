@@ -36,6 +36,7 @@ def build(index):
     {id: album}, `artists` {id: artist}, `covers` {cover id: file path}
     for the files of the scan `index` that are audio."""
     songs, albums, artists, covers = {}, {}, {}, {}
+    first_years = {}
     for path, entry in index.items():
         tags = entry.get("tags")
         if tags is None:
@@ -70,6 +71,8 @@ def build(index):
             "local": True})
         if tags.get("album_id"):
             album["musicBrainzId"] = tags["album_id"]
+        if tags.get("original_year"):
+            first_years.setdefault(album_id, set()).add(tags["original_year"])
         album["songCount"] += 1
         album["duration"] += song["duration"]
         if song.get("year") and not album.get("year"):
@@ -81,6 +84,11 @@ def build(index):
             "albums": set(), "local": True})
         artist["albums"].add(album_id)
         artist["albumCount"] = len(artist["albums"])
+    for album_id, years in first_years.items():
+        # As the server says it (OpenSubsonic's AlbumID3): only when its
+        # songs agree. On a compilation each may have the year of its own.
+        if len(years) == 1:
+            albums[album_id]["originalReleaseDate"] = {"year": years.pop()}
     for artist in artists.values():
         del artist["albums"]
     return songs, albums, artists, covers

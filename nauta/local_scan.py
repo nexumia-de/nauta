@@ -49,6 +49,12 @@ def album_key(tags):
     return f"{artist.casefold()}|{(tags.get('album') or '').casefold()}"
 
 
+def _outdated(tags):
+    """Whether an earlier version read these `tags`, without the year that
+    tells albums of one name apart (only looked at with an album id)."""
+    return bool(tags and tags.get("album_id")) and "original_year" not in tags
+
+
 def scan(folders, previous, covers, skip=frozenset(), read=local_tags.read,
          stop=lambda: False):
     """The index of the files below `folders`: {path: {size, mtime,
@@ -68,8 +74,9 @@ def scan(folders, previous, covers, skip=frozenset(), read=local_tags.read,
         except OSError:
             continue
         old = previous.get(path)
-        if old and old.get("size") == stat.st_size \
-                and old.get("mtime") == stat.st_mtime:
+        unchanged = old and old.get("size") == stat.st_size \
+            and old.get("mtime") == stat.st_mtime
+        if unchanged and not _outdated(old.get("tags")):
             index[path] = old
             continue
         try:
@@ -77,6 +84,9 @@ def scan(folders, previous, covers, skip=frozenset(), read=local_tags.read,
         except Exception as e:          # one bad file never stops a scan
             log.info("local: %s: %s", path, e)
             tags = None
+        if tags is None and unchanged:  # read before: keep it, try again
+            index[path] = old
+            continue
         entry = {"size": stat.st_size, "mtime": stat.st_mtime, "tags": None,
                  "cover": ""}
         if tags is not None:

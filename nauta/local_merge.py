@@ -31,28 +31,52 @@ def _name(text):
     return norm(text) or str(text or "").strip().casefold()
 
 
-def album_keys(album):
-    """What makes two albums the same: the MusicBrainz album id, or the
-    normalised album artist and name."""
-    keys = {("tag", _name(album.get("artist")), _name(album.get("name")))}
-    if album.get("musicBrainzId"):
-        keys.add(("mb", album["musicBrainzId"]))
-    return keys
+def _first_year(album):
+    """The year the album first came out, None if not known."""
+    return (album.get("originalReleaseDate") or {}).get("year") or None
+
+
+def _years(album):
+    """Every year the album's tags name: the server's `year` is that of
+    the original where it knows it, a file's is that of its edition."""
+    years = {album.get("year"), _first_year(album),
+             (album.get("releaseDate") or {}).get("year")}
+    return {year for year in years if year}
+
+
+def _namesakes(album, other):
+    """Whether two albums of the same artist and name are different ones
+    (#228): both have a MusicBrainz album id, the ids differ, and so do
+    the years. The ids alone do not say it: a reissue has its own."""
+    ids = album.get("musicBrainzId"), other.get("musicBrainzId")
+    if not all(ids) or ids[0] == ids[1]:
+        return False
+    first = _first_year(album), _first_year(other)
+    if all(first):
+        return first[0] != first[1]
+    years = _years(album), _years(other)
+    return all(years) and years[0].isdisjoint(years[1])
 
 
 def same_albums(albums, others):
     """{id: id of the same album in `others`} of the local `albums`
-    {id: album} that are there."""
-    ids = {}
+    {id: album} that are there: the one with the same MusicBrainz album
+    id, else one of the same normalised album artist and name that is not
+    another album of that name, first one with a year in common."""
+    def name(album):
+        return _name(album.get("artist")), _name(album.get("name"))
+    by_mbid, by_name = {}, {}
     for album in others:
-        for album_key in album_keys(album):
-            ids.setdefault(album_key, album["id"])
+        if album.get("musicBrainzId"):
+            by_mbid.setdefault(album["musicBrainzId"], album)
+        by_name.setdefault(name(album), []).append(album)
     found = {}
     for album_id, album in albums.items():
-        for album_key in sorted(album_keys(album)):
-            if album_key in ids:
-                found[album_id] = ids[album_key]
-                break
+        other = by_mbid.get(album.get("musicBrainzId")) or min(
+            (o for o in by_name.get(name(album), ()) if not _namesakes(album, o)),
+            key=lambda o: _years(album).isdisjoint(_years(o)), default=None)
+        if other is not None:
+            found[album_id] = other["id"]
     return found
 
 
@@ -78,16 +102,16 @@ def with_files(album, files):
 
 
 def without_files(album):
-    """(an album page without the local songs in it, their ids): a page
-    saved with the download may have them (#226)."""
+    """An album page without the local songs in it: a page saved with the
+    download may have them (#226)."""
     songs = list(album.get("song") or [])
     files = [s for s in songs if is_local(s["id"])]
     if not files:
-        return album, []
+        return album
     return {**album, "song": [s for s in songs if not is_local(s["id"])],
             "songCount": max(0, (album.get("songCount") or 0) - len(files)),
             "duration": max(0, (album.get("duration") or 0) - sum(
-                s.get("duration") or 0 for s in files))}, [s["id"] for s in files]
+                s.get("duration") or 0 for s in files))}
 
 
 def _insert(server, added, sort):

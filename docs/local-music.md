@@ -21,6 +21,9 @@ sources:
   - id: nd-lists
     resource: https://github.com/navidrome/navidrome/blob/c18b046/server/subsonic/album_lists.go
     title: Navidrome server/subsonic/album_lists.go at c18b046 (getAlbumList2 size at most 500) and helpers.go (AlbumID3 musicBrainzId is the MusicBrainz album id)
+  - id: nd-dates
+    resource: https://github.com/navidrome/navidrome/blob/c18b046/model/metadata/map_mediafile.go
+    title: Navidrome model/metadata/map_mediafile.go (mapDates), model/mediafile.go and server/subsonic/helpers.go (buildAlbumID3) at c18b046 (the dates of an album)
 ---
 
 # What is done
@@ -51,12 +54,17 @@ fourth the likes, playlist entries and plays of local songs and their
   `GstPbutils` Discoverer is not used because its typelib is missing on the
   development host, and the issue's "measure, then `mutagen`" stays open):
   title, artist, album, album artist, track, disc, year, genre, duration,
-  MusicBrainz recording and album id, and an embedded picture. A file that is
+  MusicBrainz recording and album id, the year the album first came out
+  (`original_year`: `ORIGINALDATE` or `ORIGINALYEAR` of flac, ogg and opus,
+  `TDOR`, `TORY` or `TXXX:originalyear` of mp3; not read from m4a, 0 when
+  there is none) and an embedded picture. A file that is
   not readable audio is kept in the index with no tags and is not read again
   until it changes.
 - **Index**: `$XDG_CACHE_HOME/nauta/local/local.json`, `{path: {size, mtime,
-  tags, cover}}`: only new and changed files are read again, removed files
-  go. The picture of an album is `cover.jpg`, `folder.jpg`, `cover.png`,
+  tags, cover}}`: only new and changed files are read again, and once those
+  with an album id that an earlier version read without `original_year`;
+  one that cannot be read then keeps its entry and is tried again; removed
+  files go. The picture of an album is `cover.jpg`, `folder.jpg`, `cover.png`,
   `folder.png`, `front.jpg`, `front.png` of the file's folder, else the
   embedded picture saved once per album next to the index. Scans start
   with the library (each start), when the folder list changes and with
@@ -87,7 +95,8 @@ fourth the likes, playlist entries and plays of local songs and their
   those with the joined album or artist. A song of the album that is not
   downloaded yet but is a file plays from the file. Files saved with a
   downloaded page (it showed them when Download was tapped) are read from
-  the scan instead (`local_merge.without_files`). Online, `Reader.read`
+  the scan instead (`local_merge.without_files`), and only while their
+  album still is this one. Online, `Reader.read`
   asks the server for a local album or artist its lists have
   (`Overlay.server_id`), since the phone may hold only a part of it; if
   that fails, the phone answers. A scan
@@ -110,6 +119,28 @@ fourth the likes, playlist entries and plays of local songs and their
   and "On this phone" for a file in a music folder (same icon,
   `offline_button.mark`).
 
+# Albums of one name
+
+An artist's self-titled albums of 1994 and 2001 are two (#228), a reissue
+of one of them is not, though it has a MusicBrainz album id of its own as
+well. So artist and name do not join two albums that both have an album id
+when the ids differ **and** the years do (`local_merge._namesakes`, online
+and offline):
+
+- When both say when the album first came out (`originalReleaseDate` of the
+  server's album, `original_year` of the files when they agree: those of a
+  compilation may each have their own), those years decide.
+- Else they are two when no year of the one (year, original year, release
+  year) is a year of the other. Navidrome's `year` is the original year where
+  it knows it, and `releaseDate` that of the edition[^nd-dates].
+- Without an id or a year on one side the name joins them, as before. That
+  includes an album only a downloaded playlist brought: its songs do not
+  name the album id.
+- Of several albums that may be the one, one with a year in common wins.
+
+A reissue in m4a, or one without the original year in its tags, whose
+other edition is on the server is therefore an album of its own.
+
 # In the server's pages
 
 Online, the server's answers get the local songs (`local_merge.Overlay`,
@@ -124,7 +155,8 @@ request):
   minutes. A local
   album is the server's when the MusicBrainz album id (`musicBrainzId` of
   the server's album[^nd-lists]) or the normalised album artist and name are
-  the same; a local artist when the normalised name is (a name of symbols
+  the same, except [another album of that name](#albums-of-one-name); a
+  local artist when the normalised name is (a name of symbols
   only, "÷", is compared as it is). The others are
   *local only* and carry `merged: True`.
 - **Albums**: local-only albums sort into the server's pages for Name and
@@ -467,3 +499,4 @@ empty so no test scans the real `~/Music`.
 [^nauta-116]: https://github.com/nexumia-de/nauta/issues/116
 [^nauta-131]: https://github.com/nexumia-de/nauta/issues/131
 [^nd-lists]: https://github.com/navidrome/navidrome/blob/c18b046/server/subsonic/album_lists.go
+[^nd-dates]: Navidrome, map_mediafile.go, mediafile.go and helpers.go at `c18b046`.
