@@ -72,7 +72,12 @@ edition), it is the one of the release's year (`originalReleaseDate`, else
 `year`); among those left, or when none has that year, the one of exactly
 the release's name (taggers give a deluxe edition the original's year too),
 else the first one. Those no release stands for stay under Albums like the
-ones below (#230). A single or EP
+ones below (#230). A library album of the year of another release of that
+title is that release only: with the "Ann" of 1994 in the library, the
+"Ann" of 2001 is not "In Library" and opens its release page (#232). An
+album whose year is unknown or no release's (a deluxe edition of 2014
+alone) still stands for the title, and so it does for a release without
+a year. A single or EP
 is that only when the artist has no album release of the same title: a
 title-track single ("Low Tide" next to the album "Low Tide") has other
 songs (B-sides) and opens its own release page, not the album. A single counts
