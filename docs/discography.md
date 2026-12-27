@@ -100,10 +100,12 @@ album's file.
   result with the same title and the artist in its subtitle
   (`youtube_music_match`), lists it through MeTube and sends it as one
   album ([finding new music](downloads.md)). Of several such results it
-  is the first with the release's year at the end of the subtitle; when
-  none has that year, or MusicBrainz knows none, the first one, because
-  YouTube Music often gives a reissue's year. No match: a toast and the Find New Music page
-  with that search. No MeTube server set up: its setup page.
+  is the first with the release's year at the end of the subtitle, if it
+  is of exactly this artist (not "Someone Else" for "Someone") and of the
+  first result's kind (not the title track's single for the album); when
+  there is none, or MusicBrainz knows no year, the first one, because
+  YouTube Music often gives a reissue's year. No match: a toast and the Find New Music
+  page with that search. No MeTube server set up: its setup page.
 
 ## Without MusicBrainz
 
