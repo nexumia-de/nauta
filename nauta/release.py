@@ -20,12 +20,26 @@ from nauta.ytmusic import ALBUMS
 def youtube_music_match(results, artist, release):
     """The YouTube Music album, EP or single of this release: the same
     title (editions and featurings aside) with the artist in the line
-    under it ("Single • Artist • 2013"); None when no result fits."""
+    under it ("Single • Artist • 2013"). Of several, the first with the
+    release's year at the end of that line, if it is of exactly this
+    artist and of the first one's kind; without one the first, as YouTube
+    Music often gives a reissue's year. None when no result fits."""
     want, who = title_key(release["title"]), norm(artist)
-    for result in results or []:
-        if title_key(result.get("title")) == want and who in norm(result.get("subtitle")):
+    fitting = [result for result in results or []
+               if title_key(result.get("title")) == want
+               and who in norm(result.get("subtitle"))]
+    if not fitting:
+        return None
+    year = str(release.get("year") or "")
+    lines = [[norm(part) for part in (result.get("subtitle") or "").split("•")]
+             for result in fitting]
+    for result, line in zip(fitting, lines):
+        # The year must prefer neither a namesake ("Someone Else" fits
+        # "Someone" too) nor an album's title track single. The kinds are
+        # in the system's language, so they are compared with each other.
+        if year and line[-1] == year and who in line[1:-1] and line[0] == lines[0][0]:
             return result
-    return None
+    return fitting[0]
 
 
 def download(window, button, artist, release):

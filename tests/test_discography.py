@@ -159,6 +159,52 @@ def test_youtube_music_match():
     assert youtube_music_match(results, "Nobody", release) is None
 
 
+@pytest.mark.parametrize(("year", "url"), [
+    (2001, "second"),   # the result of the release's year, not the first
+    (1994, "first"),
+    (2010, "first"),    # no result of that year: YouTube Music's is a reissue's
+    (None, "first"),    # MusicBrainz knows no year
+])
+def test_youtube_music_match_of_two_albums_of_one_name(year, url):
+    results = [
+        {"title": "Ann", "subtitle": "Album • Nobody • 2001", "url": "other"},
+        {"title": "Ann", "subtitle": "Album • Someone • 1994", "url": "first"},
+        {"title": "Ann", "subtitle": "Album • Someone • 2001", "url": "second"},
+    ]
+    release = {"title": "Ann", "year": year}
+    assert youtube_music_match(results, "Someone", release)["url"] == url
+
+
+def test_youtube_music_match_reads_the_year_at_the_end_of_the_line():
+    results = [
+        {"title": "Ann", "subtitle": "Album • Class of 2001 • 1994", "url": "first"},
+        {"title": "Ann", "subtitle": "Album • Class of 2001 • 2001", "url": "second"},
+    ]
+    release = {"title": "Ann", "year": 2001}
+    assert youtube_music_match(results, "Class of 2001", release)["url"] == "second"
+
+
+def test_youtube_music_match_does_not_take_a_namesake_for_the_year():
+    results = [
+        {"title": "Ann", "subtitle": "Album • Someone • 2010", "url": "reissue"},
+        {"title": "Ann", "subtitle": "Album • Someone Else • 2001", "url": "namesake"},
+    ]
+    release = {"title": "Ann", "year": 2001}
+    assert youtube_music_match(results, "Someone", release)["url"] == "reissue"
+    # The artist's own result of the year still wins, also after the namesake.
+    results.append({"title": "Ann", "subtitle": "Album • Someone • 2001", "url": "own"})
+    assert youtube_music_match(results, "Someone", release)["url"] == "own"
+
+
+def test_youtube_music_match_does_not_take_the_single_for_the_year():
+    results = [
+        {"title": "Ann", "subtitle": "Album • Someone • 2010", "url": "reissue"},
+        {"title": "Ann", "subtitle": "Single • Someone • 2001", "url": "single"},
+    ]
+    release = {"title": "Ann", "type": ALBUM, "year": 2001}
+    assert youtube_music_match(results, "Someone", release)["url"] == "reissue"
+
+
 def test_a_title_track_single_is_not_the_album():
     library = Library(library_albums())
     album = {"title": "Low Tide", "type": ALBUM}
