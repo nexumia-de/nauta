@@ -49,6 +49,12 @@ def album_key(tags):
     return f"{artist.casefold()}|{(tags.get('album') or '').casefold()}"
 
 
+def _outdated(tags):
+    """Whether an earlier version read these `tags`, without the year that
+    tells albums of one name apart (only looked at with an album id)."""
+    return bool(tags and tags.get("album_id")) and "original_year" not in tags
+
+
 def scan(folders, previous, covers, skip=frozenset(), read=local_tags.read,
          stop=lambda: False):
     """The index of the files below `folders`: {path: {size, mtime,
@@ -69,7 +75,8 @@ def scan(folders, previous, covers, skip=frozenset(), read=local_tags.read,
             continue
         old = previous.get(path)
         if old and old.get("size") == stat.st_size \
-                and old.get("mtime") == stat.st_mtime:
+                and old.get("mtime") == stat.st_mtime \
+                and not _outdated(old.get("tags")):
             index[path] = old
             continue
         try:

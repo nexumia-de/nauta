@@ -73,6 +73,64 @@ def test_names_of_symbols_only_are_not_all_the_same():
         "local-ar:1": "ar-1"}
 
 
+def self_titled(album_id, mbid, year=None, original=None, **more):
+    """An album "Ann" by Ann; `original` is the year it first came out."""
+    album = {"id": album_id, "name": "Ann", "artist": "Ann", **more}
+    if mbid:
+        album["musicBrainzId"] = mbid
+    if year:
+        album["year"] = year
+    if original:
+        album["originalReleaseDate"] = {"year": original}
+    return album
+
+
+def joined(local, *others):
+    return same_albums({local["id"]: local}, others).get(local["id"])
+
+
+def test_two_albums_of_one_name_are_told_apart_by_id_and_year():
+    """#228: the self-titled albums of 1994 and 2001."""
+    first = self_titled("al-1", "mb-1994", 1994)
+    second = self_titled("al-2", "mb-2001", 2001)
+    file = self_titled("local-al:1", "mb-2001", 2001)
+    assert joined(file, first) is None
+    assert joined(file, first, second) == "al-2"
+    # The second one without an id: the first does not hide it.
+    assert joined(file, first, self_titled("al-3", None)) == "al-3"
+    # Remastered in the year of the other: the first years decide.
+    assert joined(self_titled("local-al:2", "mb-r", 2001, 1994),
+                  self_titled("al-2", "mb-2001", 2001, 2001)) is None
+
+
+def test_another_edition_of_an_album_still_joins_by_name():
+    server = self_titled("al-1", "mb-1", 1994, 1994)
+    # A reissue says when the album first came out.
+    assert joined(self_titled("local-al:1", "mb-2", 2011, 1994), server) == "al-1"
+    # The server has the reissue: its `year` is the first one.
+    reissue = {**server, "releaseDate": {"year": 2011, "month": 3}}
+    assert joined(self_titled("local-al:1", "mb-2", 2011), reissue) == "al-1"
+    assert joined(self_titled("local-al:1", "mb-2", 1994), server) == "al-1"
+    # Nothing but the ids differs, or one has none: the name decides.
+    assert joined(self_titled("local-al:1", "mb-2"), server) == "al-1"
+    assert joined(self_titled("local-al:1", None, 2001), server) == "al-1"
+    # An unknown date is an empty one.
+    empty = self_titled("al-1", "mb-1", originalReleaseDate={}, releaseDate=None)
+    assert joined(self_titled("local-al:1", "mb-2", 2011, 1994), empty) == "al-1"
+
+
+def test_an_album_only_named_like_the_servers_is_added_to_the_pages():
+    songs, albums, artists, _ = local_library.build({
+        "/m/ann/1.flac": entry("Later", "Ann", album_id="mb-2001", year=2001)})
+    server = self_titled("al-1", "mb-1994", 1994, artistId="ar-ann")
+    o = Overlay(songs, albums, artists, [server], SERVER_ARTISTS)
+    page = o.albums([server], "alphabeticalByName", 10, 0)
+    assert [a.get("year") for a in page] == [1994, 2001]
+    assert o.album({**server, "song": [], "songCount": 0})["song"] == []
+    page = o.artist({"id": "ar-ann", "name": "Ann", "album": [server]})
+    assert [a.get("year") for a in page["album"]] == [1994, 2001]
+
+
 def test_an_album_matches_by_artist_and_name_without_ids():
     songs, albums, artists, _ = library()
     server = [{"id": "al-x", "name": "DELTA", "artist": "ann"}]

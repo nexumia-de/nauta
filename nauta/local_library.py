@@ -70,6 +70,9 @@ def build(index):
             "local": True})
         if tags.get("album_id"):
             album["musicBrainzId"] = tags["album_id"]
+        if tags.get("original_year"):
+            # As the server says it (OpenSubsonic's AlbumID3).
+            album["originalReleaseDate"] = {"year": tags["original_year"]}
         album["songCount"] += 1
         album["duration"] += song["duration"]
         if song.get("year") and not album.get("year"):

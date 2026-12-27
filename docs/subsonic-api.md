@@ -133,8 +133,9 @@ JSON field names (struct tags)[^nd-resp]: songs (`Child`) have `id`,
 `title`, `album`, `artist`, `track`, `discNumber`, `year`,
 `coverArt`, `duration` (s), `albumId`, `artistId`, `suffix`,
 `bitRate`; albums (`AlbumID3`) `id`, `name`, `artist`,
-`artistId`, `coverArt`, `songCount`, `duration`, `year`,
-`created`; artists `id`, `name`, `coverArt`, `albumCount`.
+`artistId`, `coverArt`, `songCount`, `duration`, `year` (the original
+year where known), `originalReleaseDate` and `releaseDate` (`{year, month,
+day}`, `{}` when unknown), `created`; artists `id`, `name`, `coverArt`, `albumCount`.
 
 Play counts ([smart downloads](smart-downloads.md)), read from `main` at
 `c18b046`[^nd-resp]: every song (`Child`) and album carries
