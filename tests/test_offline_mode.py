@@ -16,8 +16,10 @@ gi.require_version("Gtk", "4.0")
 from phosh_toolkit.router import OFFLINE  # noqa: E402
 
 from nauta import offline, offline_sync, settings  # noqa: E402
+from nauta.demo_local import make  # noqa: E402
 from nauta.offline_store import LIKED, LIKED_ID  # noqa: E402
 from test_library_ui import ALBUM, open_album, window  # noqa: E402,F401
+from test_local_ui import add_folder  # noqa: E402
 from test_offline_ui import children, unmetered  # noqa: E402,F401
 
 pytestmark = pytest.mark.usefixtures("quiet")
@@ -102,6 +104,30 @@ def test_offline_mode_uses_no_network_and_plays_downloads(window, demo):
     window.nav.pop_to_page(window.main)
     window.main.views["albums"].load()
     assert len(albums_shown(window)) > 1
+
+
+def test_a_downloaded_album_with_extra_files_shows_once(window, demo, tmp_path):
+    """#226: in the albums offline and with On This Phone, and its page
+    lists the download and the file the server lacks."""
+    folder = tmp_path / "Card"
+    folder.mkdir()
+    make(str(folder / "07.flac"), seconds=1, title="Sea Glass (Demo)",
+         artist="Harbour Lights", album="Low Tide", track_number=7)
+    page = open_album(window)
+    download_album(window, page)
+    window.nav.pop_to_page(window.main)
+    add_folder(window, folder)
+    window.main.downloaded.set_active(True)
+    run_until(lambda: albums_shown(window) == ["Low Tide"], 15)
+    window.set_offline_mode(True)
+    window.main.views["albums"].load()
+    assert albums_shown(window) == ["Low Tide"]
+    window.show_album(window.main.views["albums"].store[0].data)
+    page = visible(window)
+    run_until(lambda: page.stack.get_visible_child_name() == "content")
+    songs = page.album["song"]
+    assert len(songs) == 7 and songs[-1]["title"] == "Sea Glass (Demo)"
+    assert all(window.offline.playable(s["id"]) for s in songs)
 
 
 def test_likes_made_offline_are_there_after_a_restart(window, demo):

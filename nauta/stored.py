@@ -8,6 +8,7 @@ import threading
 from phosh_toolkit.http import NETWORK, SERVER, HttpError
 
 from nauta.local_library import Matcher, is_local, matches
+from nauta.local_merge import MERGED, same_albums, same_artists, with_files
 from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST, key, listed
 
 NOT_HERE = "Not on this phone"
@@ -32,35 +33,22 @@ class Index:
                 for song in self.snapshots[collection_key].get(field) or []:
                     if store.is_done(song["id"]):
                         self.songs.setdefault(song["id"], song)
-        # Songs from the music folders, except those that are also a
-        # download: shown once, playing the download.
-        self.local_albums = {}
-        if local is not None:
-            matcher = Matcher(list(self.songs.values()))
-            for song in list(local.songs.values()):
-                if matcher.find(song) is None:
-                    self.songs.setdefault(song["id"], song)
-            present = {s.get("albumId") for s in self.songs.values()}
-            self.local_albums = {i: a for i, a in dict(local.albums).items()
-                                 if i in present}
-        self.albums = dict(self.local_albums)
+        # Local album and artist id -> the downloads' album or artist
+        # that is the same.
+        self.album_ids, self.artist_ids = {}, {}
+        self.albums = {}
         for collection_key, record in collections.items():
             data = self.snapshots[collection_key]
             if record["kind"] == ALBUM and any(
                     s["id"] in self.songs for s in data.get("song") or []):
                 self.albums[record["id"]] = {
                     k: v for k, v in data.items() if k != "song"}
-        for song in self.songs.values():
-            album_id = song.get("albumId")
-            if album_id and album_id not in self.albums:
-                self.albums[album_id] = {
-                    "id": album_id, "name": song.get("album") or "",
-                    "artist": song.get("artist") or "",
-                    "artistId": song.get("artistId"),
-                    "coverArt": song.get("coverArt"), "year": song.get("year")}
+        self._add_albums_of_songs()
+        if local is not None:
+            self._add_local(local)
         self.artists = {}
         for album in self.albums.values():
-            artist_id = album.get("artistId")
+            artist_id = self.artist_of(album)
             if not artist_id:
                 continue
             artist = self.artists.setdefault(artist_id, {
@@ -71,11 +59,52 @@ class Index:
         # guest): not listed, as on the server, but Go to Artist works.
         self.song_artists = {}
         for song in self.songs.values():
-            artist_id = song.get("artistId")
+            artist_id = self.artist_of(song)
             if artist_id and artist_id not in self.artists:
                 self.song_artists[artist_id] = {
                     "id": artist_id, "name": song.get("artist") or "",
                     "albumCount": 0}
+
+    def _add_albums_of_songs(self):
+        """The albums only their songs tell of (a playlist brought them)."""
+        for song in self.songs.values():
+            album_id = self.album_of(song)
+            if album_id and album_id not in self.albums:
+                self.albums[album_id] = {
+                    "id": album_id, "name": song.get("album") or "",
+                    "artist": song.get("artist") or "",
+                    "artistId": song.get("artistId"),
+                    "coverArt": song.get("coverArt"), "year": song.get("year")}
+
+    def _add_local(self, local):
+        """The songs from the music folders, except those that are also a
+        download: shown once, playing the download. The others join the
+        downloaded album and artist they belong to (#226)."""
+        matcher = Matcher(list(self.songs.values()))
+        albums = dict(local.albums)
+        self.album_ids = same_albums(albums, self.albums.values())
+        self.artist_ids = same_artists(dict(local.artists), [
+            {"id": a["artistId"], "name": a.get("artist")}
+            for a in self.albums.values() if a.get("artistId")])
+        for song in list(local.songs.values()):
+            if matcher.find(song) is None:
+                self.songs.setdefault(song["id"], song)
+        present = {self.album_of(s) for s in self.songs.values()}
+        self.albums.update((i, a) for i, a in albums.items() if i in present)
+        self._add_albums_of_songs()     # a scan ended meanwhile
+
+    def album_of(self, song):
+        """The id of the album that shows `song`."""
+        return self.album_ids.get(song.get("albumId"), song.get("albumId"))
+
+    def artist_of(self, item):
+        """The id of the artist that shows `item`, an album or a song."""
+        return self.artist_ids.get(item.get("artistId"), item.get("artistId"))
+
+    def files_of(self, album_id):
+        """The local songs that joined the downloaded album."""
+        return [s for s in self.songs.values()
+                if self.album_ids.get(s.get("albumId")) == album_id]
 
     def album_songs(self, album_id):
         songs = [s for s in self.songs.values() if s.get("albumId") == album_id]
@@ -129,31 +158,51 @@ class Stored:
 
     def artist(self, artist_id):
         index = self.index()
+        artist_id = index.artist_ids.get(artist_id, artist_id)
         artist = index.artists.get(artist_id) or index.song_artists.get(artist_id)
         if artist is None:
             raise HttpError(SERVER, NOT_HERE)
         # Their own albums; for a guest, the albums with a song of theirs.
-        albums = [a for a in index.albums.values() if a.get("artistId") == artist_id]
+        # Marked are the local ones an artist of the server got.
+        albums = [a if a.get("artistId") == artist_id else {**a, MERGED: True}
+                  for a in index.albums.values() if index.artist_of(a) == artist_id]
         if not albums:
-            ids = {s.get("albumId") for s in index.songs.values()
-                   if s.get("artistId") == artist_id}
+            ids = {index.album_of(s) for s in index.songs.values()
+                   if index.artist_of(s) == artist_id}
             albums = [a for a in index.albums.values() if a["id"] in ids]
         return {**artist, "album": albums}
 
     def album(self, album_id):
         """The album as downloaded, with songs that are not on the phone
         yet; an album only some playlist brought is what is on the phone
-        of it."""
+        of it. Both with the files of the album the download lacks."""
         index = self.index()
+        album_id = index.album_ids.get(album_id, album_id)
         data = index.snapshots.get(key(ALBUM, album_id))
         if data:
-            return dict(data)
+            return with_files(dict(data), self._missing(
+                data.get("song") or [], index.files_of(album_id)))
         album = index.albums.get(album_id)
         if album is None:
             raise HttpError(SERVER, NOT_HERE)
         songs = index.album_songs(album_id)
-        return {**album, "song": songs, "songCount": len(songs),
-                "duration": sum(s.get("duration") or 0 for s in songs)}
+        return with_files({
+            **album, "song": songs, "songCount": len(songs),
+            "duration": sum(s.get("duration") or 0 for s in songs)},
+            index.files_of(album_id))
+
+    def _missing(self, songs, files):
+        """The local songs `files` that are none of the album's `songs`.
+        One of these that is not downloaded yet plays from its file
+        (LocalMusic.aliases), as in the server's pages."""
+        matcher, missing = Matcher(songs), []
+        for file in files:
+            song = matcher.find(file)
+            if song is None:
+                missing.append(file)
+            else:
+                self.local.aliases[song["id"]] = file["id"]
+        return missing
 
     def playlists(self):
         index = self.index()

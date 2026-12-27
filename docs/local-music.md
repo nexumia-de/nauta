@@ -78,7 +78,14 @@ fourth the likes, playlist entries and plays of local songs and their
 - **The phone's pages** (`stored.Stored`): the albums, artists, search and
   covers of the phone include local songs, so they show with the **On This
   Phone** toggle (the Downloaded toggle, renamed: tooltip "On This Phone",
-  offline "On this phone only while offline") and while offline. A scan
+  offline "On this phone only while offline") and while offline. A local
+  album or artist that is also a downloaded one (the same match as
+  [with the server's](#in-the-servers-pages), `local_merge.same_albums` and
+  `same_artists`) joins it (#226): one album, whose page adds the files the
+  download lacks in track order, also when only a playlist brought the
+  album. The songs keep their local album and artist ids; `Stored` answers
+  those with the joined album or artist. A song of the album that is not
+  downloaded yet but is a file plays from the file. A scan
   that found other songs reloads the loaded views of the phone
   (`MainPage.phone_changed`; the server's: [below](#in-the-servers-pages)). The row mark
   says "On this phone" for them.
@@ -412,7 +419,8 @@ What of #116 is not here:
 file, the scan (hidden, broken and non-audio files, only changed files read
 again, skipped downloads, stop, embedded picture, the index on disk),
 grouping, the match, `LocalMusic` in its thread (folder change, a folder
-that is gone), the phone's library with local songs and a duplicate;
+that is gone), the phone's library with local songs, a duplicate and albums
+and artists that join the downloaded ones;
 `tests/test_local_merge.py`: the overlay (albums the server has by id and
 by name, local albums sorted into pages by name, by artist and after the
 newest, artists, an artist page, an album page with a file and a bonus

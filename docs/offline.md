@@ -483,7 +483,9 @@ Offline Mode too.
   collections and not kept when the downloads changed meanwhile. Albums are listed by
   name: the server's orders need its play counts, so the sort button is
   hidden. A downloaded album or playlist page shows its songs as
-  downloaded, the ones not on the phone yet greyed out.
+  downloaded, the ones not on the phone yet greyed out; an album page also
+  the files of the album in the [music folders](local-music.md#what-is-done) that
+  the download lacks.
 - **Downloaded toggle**: a button in the header of the main page (one
   state for Albums, Artists and Playlists), of search and of Liked Songs
   (`offline_button.filter_toggle`). Its icon is `drive-harddisk-symbolic`,
