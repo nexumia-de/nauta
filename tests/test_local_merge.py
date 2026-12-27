@@ -4,7 +4,7 @@ import threading
 from types import SimpleNamespace
 
 from nauta import local_library, local_merge, local_online, offline_sync
-from nauta.local_merge import MERGED, Overlay
+from nauta.local_merge import MERGED, Overlay, same_albums, same_artists
 
 SERVER_ALBUMS = [
     {"id": "al-a", "name": "Alpha", "artist": "Ann", "artistId": "ar-ann"},
@@ -61,6 +61,16 @@ def test_albums_and_artists_the_server_has_are_not_added():
     assert names(o.only_artists.values()) == ["Zed"]
     assert list(o.only_artists.values())[0]["albumCount"] == 1
     assert sorted(names(o.only_songs.values())) == ["Dune", "Zero"]
+
+
+def test_names_of_symbols_only_are_not_all_the_same():
+    albums = {"local-al:1": {"id": "local-al:1", "name": "×", "artist": "Ann"},
+              "local-al:2": {"id": "local-al:2", "name": "÷", "artist": "ann"}}
+    assert same_albums(albums, [{"id": "al-1", "name": "÷", "artist": "Ann"}]) == {
+        "local-al:2": "al-1"}
+    artists = {"local-ar:1": {"name": "!!!"}, "local-ar:2": {"name": "+/-"}}
+    assert same_artists(artists, [{"id": "ar-1", "name": "!!!"}]) == {
+        "local-ar:1": "ar-1"}
 
 
 def test_an_album_matches_by_artist_and_name_without_ids():

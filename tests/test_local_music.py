@@ -339,6 +339,26 @@ def test_a_downloaded_album_and_its_extra_files_are_one_album(stored):
     assert [a["id"] for a in phone.artist("ar-1")["album"]] == ["al-1"]
 
 
+def test_a_file_saved_with_the_downloaded_page_is_there_once(stored):
+    """A page that showed the file already when Download was tapped keeps
+    it: neither twice, nor taken for a song of the server (an upload would
+    no longer be offered), nor shown once its file is gone."""
+    phone, store = stored
+    extra = local_song(stored, "Glass Harbour")
+    song = low_tide(1, "Morning Swell", musicBrainzId="rec-1")
+    gone = {**extra, "id": "local:gone", "title": "Gone", "track": 9}
+    store.set_collection(ALBUM, "al-1", "Low Tide", [song], snapshot={
+        "id": "al-1", "name": "Low Tide", "artist": "Harbour Lights",
+        "artistId": "ar-1", "songCount": 3, "duration": 2 + 2 * extra["duration"],
+        "song": [song, {**extra, MERGED: True}, {**gone, MERGED: True}]})
+    store.finish("srv-1")
+    phone.invalidate()
+    album = phone.album("al-1")
+    assert [s["id"] for s in album["song"]] == ["srv-1", extra["id"]]
+    assert album["songCount"] == 2 and album["duration"] == 2 + extra["duration"]
+    assert phone.local.aliases == {}
+
+
 def test_an_album_page_plays_the_file_of_a_song_still_on_its_way(stored):
     """Not the song twice: greyed out and as a file."""
     extra = local_song(stored, "Glass Harbour")

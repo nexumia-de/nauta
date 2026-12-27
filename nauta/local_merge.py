@@ -25,10 +25,16 @@ def from_phone(items):
     return any(is_local(item["id"]) and not item.get(MERGED) for item in items or ())
 
 
+def _name(text):
+    """`text` normalised, or as it is where nothing would be left: "÷"
+    and "×" are two albums."""
+    return norm(text) or str(text or "").strip().casefold()
+
+
 def album_keys(album):
     """What makes two albums the same: the MusicBrainz album id, or the
     normalised album artist and name."""
-    keys = {("tag", norm(album.get("artist")), norm(album.get("name")))}
+    keys = {("tag", _name(album.get("artist")), _name(album.get("name")))}
     if album.get("musicBrainzId"):
         keys.add(("mb", album["musicBrainzId"]))
     return keys
@@ -53,9 +59,9 @@ def same_albums(albums, others):
 def same_artists(artists, others):
     """{id: id of the artist of the same name in `others`} of the local
     `artists` {id: artist} that are there."""
-    names = {norm(a.get("name")): a["id"] for a in others}
-    return {i: names[norm(a.get("name"))]
-            for i, a in artists.items() if norm(a.get("name")) in names}
+    names = {_name(a.get("name")): a["id"] for a in others}
+    return {i: names[_name(a.get("name"))]
+            for i, a in artists.items() if _name(a.get("name")) in names}
 
 
 def with_files(album, files):
@@ -69,6 +75,19 @@ def with_files(album, files):
             "songCount": (album.get("songCount") or 0) + len(files),
             "duration": (album.get("duration") or 0) + sum(
                 s.get("duration") or 0 for s in files)}
+
+
+def without_files(album):
+    """(an album page without the local songs in it, their ids): a page
+    saved with the download may have them (#226)."""
+    songs = list(album.get("song") or [])
+    files = [s for s in songs if is_local(s["id"])]
+    if not files:
+        return album, []
+    return {**album, "song": [s for s in songs if not is_local(s["id"])],
+            "songCount": max(0, (album.get("songCount") or 0) - len(files)),
+            "duration": max(0, (album.get("duration") or 0) - sum(
+                s.get("duration") or 0 for s in files))}, [s["id"] for s in files]
 
 
 def _insert(server, added, sort):
@@ -123,6 +142,11 @@ class Overlay:
         self._matcher = Matcher(self._extra)
         # {(kind, offset): sort key of the last album before offset}
         self.ends = {}
+
+    def server_id(self, item_id):
+        """The server's id of a local album or artist, None if only
+        here."""
+        return self.album_ids.get(item_id) or self.artist_ids.get(item_id)
 
     def server_album(self, song):
         """The server's album id of a local song, None if only here."""

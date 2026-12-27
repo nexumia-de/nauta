@@ -104,6 +104,37 @@ def test_a_servers_album_plays_its_files_and_shows_the_extra_ones(window, tmp_pa
     assert first["id"] in window.local.aliases
 
 
+def test_a_local_id_of_what_the_server_has_opens_the_servers_page(
+        window, demo, tmp_path):
+    """Online, Go to Album and Go to Artist of a file: the whole album and
+    artist, not only what the phone holds of them (#226)."""
+    folder = tmp_path / "Music"
+    folder.mkdir()
+    make(str(folder / "07.flac"), seconds=1, title="Sea Glass (Demo)",
+         artist="Harbour Lights", album="Low Tide", track_number=7)
+    add_folder(window, folder)
+    window.show_album({"id": LOW_TIDE, "name": "Low Tide"})
+    run_until(lambda: window.local_online.latest is not None, 15)
+    song = next(iter(window.local.songs.values()))
+    answers = []
+    for method, item_id in (("album", song["albumId"]), ("artist", song["artistId"])):
+        window.read(method, lambda *a: answers.append(a), item_id)
+        run_until(lambda: answers, 15)
+        result, error = answers.pop()
+        assert error is None and not result["id"].startswith("local")
+        if method == "album":
+            assert result["id"] == LOW_TIDE and len(result["song"]) == 7
+        else:
+            assert {a["id"] for a in result["album"]} == {
+                i for i, a in demo.albums.items() if a["artistId"] == result["id"]}
+    # Gone from the server since its lists were read: the phone's page.
+    window.local_online.latest.album_ids[song["albumId"]] = "al-gone"
+    window.read("album", lambda *a: answers.append(a), song["albumId"])
+    run_until(lambda: answers, 15)
+    result, error = answers.pop()
+    assert error is None and [s["id"] for s in result["song"]] == [song["id"]]
+
+
 def test_a_finished_scan_updates_the_phones_view(window, folder):
     window.main.downloaded.set_active(True)
     view = window.main.views["albums"]

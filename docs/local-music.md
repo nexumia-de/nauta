@@ -85,7 +85,12 @@ fourth the likes, playlist entries and plays of local songs and their
   download lacks in track order, also when only a playlist brought the
   album. The songs keep their local album and artist ids; `Stored` answers
   those with the joined album or artist. A song of the album that is not
-  downloaded yet but is a file plays from the file. A scan
+  downloaded yet but is a file plays from the file. Files saved with a
+  downloaded page (it showed them when Download was tapped) are read from
+  the scan instead (`local_merge.without_files`). Online, `Reader.read`
+  asks the server for a local album or artist its lists have
+  (`Overlay.server_id`), since the phone may hold only a part of it; if
+  that fails, the phone answers. A scan
   that found other songs reloads the loaded views of the phone
   (`MainPage.phone_changed`; the server's: [below](#in-the-servers-pages)). The row mark
   says "On this phone" for them.
@@ -119,7 +124,8 @@ request):
   minutes. A local
   album is the server's when the MusicBrainz album id (`musicBrainzId` of
   the server's album[^nd-lists]) or the normalised album artist and name are
-  the same; a local artist when the normalised name is. The others are
+  the same; a local artist when the normalised name is (a name of symbols
+  only, "÷", is compared as it is). The others are
   *local only* and carry `merged: True`.
 - **Albums**: local-only albums sort into the server's pages for Name and
   Artist (each page takes those up to its last album; the albums view

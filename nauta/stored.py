@@ -8,7 +8,8 @@ import threading
 from phosh_toolkit.http import NETWORK, SERVER, HttpError
 
 from nauta.local_library import Matcher, is_local, matches
-from nauta.local_merge import MERGED, same_albums, same_artists, with_files
+from nauta.local_merge import (
+    MERGED, same_albums, same_artists, with_files, without_files)
 from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST, key, listed
 
 NOT_HERE = "Not on this phone"
@@ -180,8 +181,12 @@ class Stored:
         album_id = index.album_ids.get(album_id, album_id)
         data = index.snapshots.get(key(ALBUM, album_id))
         if data:
-            return with_files(dict(data), self._missing(
-                data.get("song") or [], index.files_of(album_id)))
+            # The files as they are now, not as saved with the page.
+            data, saved = without_files(dict(data))
+            files = {s["id"]: s for s in index.files_of(album_id)}
+            files.update((i, index.songs[i]) for i in saved if i in index.songs)
+            return with_files(data, self._missing(
+                data.get("song") or [], files.values()))
         album = index.albums.get(album_id)
         if album is None:
             raise HttpError(SERVER, NOT_HERE)
