@@ -31,7 +31,7 @@ def _name(text):
     return norm(text) or str(text or "").strip().casefold()
 
 
-def _first_year(album):
+def first_year(album):
     """The year the album first came out, None if not known."""
     return (album.get("originalReleaseDate") or {}).get("year") or None
 
@@ -39,7 +39,7 @@ def _first_year(album):
 def _years(album):
     """Every year the album's tags name: the server's `year` is that of
     the original where it knows it, a file's is that of its edition."""
-    years = {album.get("year"), _first_year(album),
+    years = {album.get("year"), first_year(album),
              (album.get("releaseDate") or {}).get("year")}
     return {year for year in years if year}
 
@@ -51,7 +51,7 @@ def _namesakes(album, other):
     ids = album.get("musicBrainzId"), other.get("musicBrainzId")
     if not all(ids) or ids[0] == ids[1]:
         return False
-    first = _first_year(album), _first_year(other)
+    first = first_year(album), first_year(other)
     if all(first):
         return first[0] != first[1]
     years = _years(album), _years(other)
