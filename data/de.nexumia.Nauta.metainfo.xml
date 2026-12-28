@@ -53,126 +53,133 @@
   <screenshots>
     <screenshot type="default">
       <caption>The newest albums of the library</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/albums-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/albums-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>The newest albums of the library</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/albums-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/albums-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/album-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/album-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/album-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/album-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Now playing, with the queue</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/now-playing-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/now-playing-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Now playing, with the queue</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/now-playing-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/now-playing-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album from a folder on the phone, next to the server's music</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/local-music-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/local-music-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album from a folder on the phone, next to the server's music</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/local-music-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/local-music-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An artist with popular songs, artist radio, the discography and similar artists</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/artist-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/artist-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An artist with popular songs, artist radio, the discography and similar artists</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/artist-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/artist-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Lyrics that follow the song</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/lyrics-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/lyrics-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Lyrics that follow the song</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/lyrics-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/lyrics-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Search in the bottom bar, with songs first</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/search-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/search-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Search in the bottom bar, with songs first</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/search-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/search-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Finding new music with your own MeTube server</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/find-music-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/find-music-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Finding new music with your own MeTube server</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/find-music-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/find-music-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Adding a whole album, or only some of its songs, to your library</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/find-album-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/find-album-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Adding a whole album, or only some of its songs, to your library</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/find-album-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/find-album-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album kept on the phone for offline listening</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/downloaded-album-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/downloaded-album-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album kept on the phone for offline listening</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/downloaded-album-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/downloaded-album-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Offline Mode: only the music kept on the phone, and no network used</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/offline-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/offline-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Offline Mode: only the music kept on the phone, and no network used</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/offline-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/offline-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Download quality, networks, space limit and storage</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/offline-settings-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/offline-settings-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Download quality, networks, space limit and storage</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/offline-settings-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/offline-settings-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Smart Downloads: what you play most, kept on the phone by itself</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/smart-downloads-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/smart-downloads-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Smart Downloads: what you play most, kept on the phone by itself</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/smart-downloads-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/smart-downloads-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>What is on the phone, and what each album frees</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/downloaded-music-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/downloaded-music-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>What is on the phone, and what each album frees</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/downloaded-music-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/downloaded-music-desktop-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Listening together: everyone hears the same song, others join with a code</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/listen-together-phone-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/listen-together-phone-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Listening together: everyone hears the same song, others join with a code</caption>
-      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.1/listen-together-desktop-light.png</image>
+      <image>https://github.com/nexumia-de/nauta/releases/download/v0.7.2/listen-together-desktop-light.png</image>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.7.2" date="2026-12-28">
+      <description>
+        <ul>
+          <li>Near your space limit, a song no longer fails for lack of space while another one is just finishing.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.7.1" date="2026-12-27">
       <description>
         <ul>
