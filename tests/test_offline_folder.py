@@ -283,8 +283,8 @@ def wait_for(condition, message):
 def test_a_finished_song_counts_before_the_main_loop_hears_of_it(
         manager, conn, card, monkeypatch):
     # #218: published, but its job still runs (the engine syncs the
-    # directory and reserves the room, see the next test); then out of
-    # the queue, but DONE not handled; then in the index.
+    # directory); then out of the queue, but DONE not handled; then in
+    # the index.
     fresh = fetch(conn)
     fresh.songs = fresh.songs[:1]
     song_id = fresh.songs[0]["id"]
@@ -302,7 +302,7 @@ def test_a_finished_song_counts_before_the_main_loop_hears_of_it(
         file = card / manager.store.songs[song_id]["path"]
         assert file.stat().st_size == AUDIO_BYTES
         assert manager.downloader.get(song_id) is not None
-        assert in_folder(manager) == 0
+        assert in_folder(manager) == AUDIO_BYTES
     finally:
         go.set()
     wait_for(lambda: manager.downloader.get(song_id) is None, "still queued")
@@ -319,9 +319,8 @@ def test_a_song_starting_as_another_is_published_gets_the_exact_room(
         manager, conn, monkeypatch, running, spare):
     # Room for two songs, or one byte less, through the real engine: the
     # published song takes its room once, while its job still runs and
-    # when it has left the queue. If a new phosh-toolkit breaks the case
-    # `running` with -1, its engine no longer reserves room for a
-    # published file: Folder._published() must then count that file too.
+    # when it has left the queue. Since toolkit v0.27.0 the engine
+    # reserves no room for a published file: Folder._used() counts it.
     fresh = fetch(conn)
     first, second = fresh.songs[:2]
     named, go = threading.Event(), threading.Event()
