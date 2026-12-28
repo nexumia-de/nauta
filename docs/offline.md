@@ -114,15 +114,14 @@ to downloads and Smart Downloads alike[^nauta-117].
 - **Engine**: `Downloader(folder, …, state_dir=app dir, external=True,
   used=…)`. The space limit counts the app's directory plus Nauta's own
   files and unfinished parts in the folder, never the user's other files.
-  A song's file counts from the moment its job has left the queue
-  (#218), before the index says `done`. While the job runs the engine
-  (toolkit v0.24.0) reserves the whole file, also when it has its name
-  already: counted here too, a song that fits would be refused. After
-  toolkit #252 the engine stops reserving at that moment and
-  `Folder._published()` must count it; the test at the exact limit in
-  `tests/test_offline_folder.py` then fails. `_published()` tells a song
-  from a file of the user's at its name by this engine having begun it,
-  or by the `published` flag of a job from an earlier run;
+  A song's file counts from the moment it has its name (#218), while its
+  job still runs and before the index says `done`: the engine (toolkit
+  v0.27.0) reserves no room for it from then on, so a file missing in the
+  count would let the next song past the limit (tests at the exact limit
+  in `tests/test_offline_folder.py`). `Folder._published()` tells a song
+  from a file of the user's at its name by the job's `published` flag,
+  which the engine saves right before the file gets its name, or, when
+  the job has left the queue, by this engine having begun it;
   the 500 MB reserve is the folder's disk (`offline_folder.py`).
 - **Removing** (a collection, Remove All, Smart Downloads making room,
   a replaced song) deletes only files in the index that the app has
