@@ -134,7 +134,7 @@ def test_what_was_not_saved_is_saved_once_there_is_space(manager, disk):
     assert saved(manager).collections == {}
     manager._on_check()
     manager._on_check()
-    assert problems == ["Can't save the list of downloads: " + NO_SPACE]
+    assert problems == ["Downloads not saved: " + NO_SPACE]
     disk.full = None
     manager._on_check()
     assert saved(manager).counts(ALBUM, ALBUM_ID)[0] == 6
@@ -164,6 +164,24 @@ def test_a_file_left_behind_stays_until_the_index_is_saved(manager, disk):
     manager._on_check()
     assert songs_on_disk(manager) == sorted(
         manager.store.target(i) for i in manager.store.songs)
+    assert not set(old) & set(songs_on_disk(manager))
+
+
+def test_a_file_left_behind_goes_after_any_save_that_works(manager, disk):
+    """Not only after the retry: whatever change is saved first."""
+    download(manager, ALBUM, ALBUM_ID)
+    download(manager, PLAYLIST, PLAYLIST_ID)
+    old = songs_on_disk(manager)
+    manager.connection.account.download_quality = "opus-160"
+    change = manager.download_again()
+    run_until(finished(manager, ALBUM, ALBUM_ID), 30)
+    run_until(finished(manager, PLAYLIST, PLAYLIST_ID), 30)
+    disk.full = lambda path: True
+    manager.finish_again(change)
+    disk.full = None
+    manager.remove(PLAYLIST, PLAYLIST_ID)
+    assert not manager.store.unsaved
+    manager.close()
     assert not set(old) & set(songs_on_disk(manager))
 
 

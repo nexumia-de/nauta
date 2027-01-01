@@ -93,10 +93,12 @@ class Saving:
         "song" list, a playlist with "entry", Liked Songs as
         {"song": […], "album": […], "artist": […]}), or None."""
         try:
-            if collection_key in self._pages:
-                return json.loads(self._pages[collection_key] or "null")
-            return json.loads(self._snapshot_path(collection_key).read_text())
-        except (KeyError, OSError, ValueError):
+            # One look: workers read too, while save() empties _pages.
+            page = self._pages.get(collection_key, "")
+            if page == "":
+                page = self._snapshot_path(collection_key).read_text()
+            return None if page is None else json.loads(page)
+        except (OSError, ValueError):
             return None
 
     def _set_snapshot(self, collection_key, snapshot):

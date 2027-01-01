@@ -428,11 +428,12 @@ A file is replaced whole or stays as it was.
 - **Removing** works at once: when Undo is over the files are deleted, and
   then the index is saved in the room they leave.
 - **Tried again** after files were deleted, every 10 s (`_on_check`) and
-  when the downloads close. The first check that still fails says "Can't
-  save the list of downloads: No space left on device", once per full disk.
+  when the downloads close. The first check that still fails says
+  "Downloads not saved: No space left on device", once per full disk.
 - **Files left behind** (`Store.take_stale()`: the old quality, a replaced
-  song) stay until the index is saved: the one on the disk still names
-  them. So does the record of a song that finished in the user's folder.
+  song) stay until the index is saved, by the retry or with any other
+  change: the one on the disk still names them. So does the record of a
+  song that finished in the user's folder.
 - **Move Downloads** is the exception that does need the index on the disk:
   `commit_move()` raises, the copy goes, the song stays at its old place
   and the move ends, saying how many songs could not be moved. Before, the

@@ -168,9 +168,11 @@ class Jobs:
 
     def _save_again(self):
         """Save the index if that failed before (a full disk), and then
-        delete the files that waited for it."""
-        if self.store.unsaved and self.store.save():
-            self._unlink_stale()
+        delete the files that waited for it, also when another change was
+        saved first."""
+        if self.store.unsaved:
+            self.store.save()
+        self._unlink_stale()
 
     def _unlink_stale(self):
         """Delete the files the index has left behind."""
