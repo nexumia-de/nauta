@@ -89,6 +89,14 @@ class Connection(Quiet, RouteLogin, Router):
     def save(self):
         self.store.save(self.account)
 
+    def _try_save(self):
+        """save() on the way to an answer somebody waits for: a file that
+        can't be written (disk full) is only logged (#255)."""
+        try:
+            self.save()
+        except OSError as e:
+            log.warning("account not saved: %s", e.strerror)
+
     def signed_in_as(self, user, secret, info, auth=PASSWORD):
         """The account of a sign-in whose password or API key (`auth`) is
         in the keyring already (_keep_secret). Raises OSError when the
@@ -101,11 +109,13 @@ class Connection(Quiet, RouteLogin, Router):
             else (secret, "")
 
     def sign_out(self):
-        """Forget the password or API key; addresses and certificate stay."""
+        """Forget the password or API key; addresses and certificate stay.
+        With a full disk the file keeps the user name: the next start finds
+        no password for it and shows the setup page."""
         keyring.forget(keyring.PASSWORD, keyring.API_KEY)
         self.api.password = self.api.api_key = ""
         self.account.user_name = ""
-        self.save()
+        self._try_save()
         self.drop_start()
 
     # --- RouteLogin --------------------------------------------------
@@ -136,7 +146,7 @@ class Connection(Quiet, RouteLogin, Router):
         version = info.get("serverVersion", "")
         if version and version != self.account.server_version:
             self.account.server_version = version
-            self.save()
+            self._try_save()
 
     def unauthorized(self):
         if self.serverless:
