@@ -63,6 +63,25 @@ with `dbus-run-session` alone inside a real session: it keeps the real
 runtime directory, and the user's document portal may be unmounted
 ([why](../../phosh-toolkit/docs/check-command.md#the-session-of-the-tests)).
 
+# Tests in the shipped runtime
+
+The check above runs on Ubuntu's GTK 4.14, libadwaita 1.5 and Python 3.12;
+the Flatpak ships GTK 4.24, libadwaita 1.10 and Python 3.14. The workflow
+`flatpak.yml` therefore runs the same tests once more inside the built app,
+on x86_64 and aarch64 (`runtime-tests: require`); a failure fails *Flatpak
+OK*. Here, after a build of the same manifest:
+
+```sh
+flatpak-builder --user --install --force-clean build-dir de.nexumia.Nauta.yml
+../phosh-toolkit/scripts/test-in-runtime.sh de.nexumia.Nauta tests/test_ui.py
+```
+
+Code and tests come from the checkout, so a change needs no new build
+unless it touches the manifest. `xdotool` is missing there, so the swipe
+with a real pointer is skipped, and the toolkit's WebDAV stand-in comes
+from `PHOSH_TOOLKIT_TESTS`. Details:
+[tests in the shipped runtime](../../phosh-toolkit/docs/runtime-tests.md).
+
 # Run, test, screenshot
 
 ```sh

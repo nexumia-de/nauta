@@ -10,7 +10,7 @@ jobs:
   flatpak:
     permissions:
       contents: write
-    uses: nexumia-de/phosh-toolkit/.github/workflows/flatpak.yml@f6b4e2d4914cda94eec267b3951dd0a341404e7a # v0.32.0
+    uses: nexumia-de/phosh-toolkit/.github/workflows/flatpak.yml@6d8db82dc3313078a6a6e1546c675c7fb68af199 # v0.33.0
     with:
       manifest: de.nexumia.Nauta.yml
       # Tags publish Nauta, every push to main publishes Nauta (Nightly);
@@ -18,5 +18,8 @@ jobs:
       release: true
       nightly: true
       publish-repo: nexumia-de/phosh-apps
+      # The test suite also runs inside the built app, on the GTK and Python
+      # it ships with (docs/dev-environment.md, "Tests in the shipped runtime").
+      runtime-tests: require
     secrets:
       PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}

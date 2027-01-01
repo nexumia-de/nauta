@@ -3,6 +3,7 @@ the devices button (docs/connect.md), the song's menu (sleep timer, radio,
 playlists) and the queue (queue_view.py). The bar at the bottom of the
 window is in player_bar.py."""
 from gi.repository import Adw, Gio, GLib, Gtk, Pango
+from phosh_toolkit.widgets import weakly
 
 from nauta import actions, favourites, sleep, text, widgets
 from nauta import player as player_module
@@ -129,8 +130,10 @@ class NowPlayingPage(Adw.NavigationPage):
         # A breakpoint bin needs a minimum size; the window's is 360×294.
         layout.set_size_request(360, 200)
         wide = Adw.Breakpoint.new(Adw.BreakpointCondition.parse(WIDE))
-        wide.connect("apply", lambda *_: self._set_wide(True))
-        wide.connect("unapply", lambda *_: self._set_wide(False))
+        # Weakly: libadwaita 1.10 never frees a breakpoint, and it would
+        # keep every closed page (docs/closed-pages.md).
+        wide.connect("apply", weakly(self._on_wide))
+        wide.connect("unapply", weakly(self._on_narrow))
         layout.add_breakpoint(wide)
         self.wide = False
         # An empty Next Up hides itself; its column goes too, so the player
@@ -175,6 +178,12 @@ class NowPlayingPage(Adw.NavigationPage):
             if self._tick:
                 GLib.source_remove(self._tick)
                 self._tick = 0
+
+    def _on_wide(self, _breakpoint):
+        self._set_wide(True)
+
+    def _on_narrow(self, _breakpoint):
+        self._set_wide(False)
 
     def _set_wide(self, wide):
         self.wide = wide

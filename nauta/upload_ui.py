@@ -1,7 +1,6 @@
 """Upload to Server in the menus and in Preferences (docs/uploads.md):
 offering the songs only on this phone, asking the server which of them it
 lacks, and the way to the upload folder's settings."""
-import weakref
 
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit import route, upload_form
@@ -147,7 +146,9 @@ def upload_all_group(dialog, window):
         widget.state.set_visible(bool(found))
         widget.state.set_subtitle(f"{done} of {text.songs(total)} on the server")
 
-    ref = weakref.ref(group)    # which holds the row that calls this
+    # The group holds the row that calls this. Not Python's weakref
+    # (nauta.widgets._add_actions).
+    ref = group.weak_ref()
 
     def upload(*_):
         group = ref()

@@ -100,6 +100,7 @@ def test_the_start_waits_for_the_login_and_the_window_does_not(
 def slow_first(monkeypatch):
     """The first login read arrives only once the event is set."""
     event, reads = threading.Event(), []
+    event.reads = reads
     get = Credentials.get
 
     def slow(self):
@@ -117,9 +118,12 @@ def test_a_late_login_does_not_bring_a_replaced_folder_back(
     window = start()
     uploads = window.uploads
     first = slow_first()
-    for url in (OLD, newer):
-        window.connection.account.upload_url = url
-        uploads.configure()
+    window.connection.account.upload_url = OLD
+    uploads.configure()
+    # Each login is read in a thread of its own; the other may be faster.
+    run_until(lambda: first.reads)
+    window.connection.account.upload_url = newer
+    uploads.configure()
     if newer:
         run_until(lambda: isinstance(uploads.uploader.send, Folder))
     send = uploads.uploader.send
