@@ -279,7 +279,7 @@ class Application(Adw.Application):
         if window is None or window.main is None or window.offline is None:
             return
         window.connection.account.smart_downloads = True
-        window.connection.save()
+        window.connection.keep()
         window.offline.smart.refresh(full=True)
         window.show_smart()
 

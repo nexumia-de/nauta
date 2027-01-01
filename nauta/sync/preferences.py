@@ -77,9 +77,10 @@ class DevicesPage(Adw.PreferencesPage):
         self.forget.set_visible(link.configured)
 
     def _on_name(self, row):
-        self.link.rename(row.get_text())
+        kept = self.link.rename(row.get_text())
         row.set_text(self.link.device_name)
-        self.toast("Saved")
+        if kept:
+            self.toast("Saved")
 
     def _addresses(self):
         out = []
@@ -126,7 +127,8 @@ class DevicesPage(Adw.PreferencesPage):
         probe_addresses(link.probe, remote, local, done)
 
     def _on_forget(self, *_):
-        self.link.forget()
+        kept = self.link.forget()
         self.remote.set_text("")
         self.local.set_text("")
-        self.toast("Sync service removed")
+        if kept:
+            self.toast("Sync service removed")
