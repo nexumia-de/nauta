@@ -6,7 +6,7 @@ import weakref
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit import route, upload_form
 
-from nauta import keyring, local_online, local_pages, text
+from nauta import local_online, local_pages, text, upload_login
 from nauta.offline_button import follow
 from nauta.offline_list import DownloadedPage
 from nauta.uploads import Uploads
@@ -104,7 +104,7 @@ def _set_up_toast(window):
 def folder_form(window, account):
     """The upload folder on the Connection page."""
     return upload_form.UploadForm(
-        account, keyring.KEYRING, lambda: window.connection.api.http,
+        account, upload_login.of(account), lambda: window.connection.api.http,
         description="A WebDAV folder on your server, inside Navidrome's music "
                     "folder. Songs only on this phone can be copied there.")
 

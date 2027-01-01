@@ -49,6 +49,7 @@ sources:
 | `uploads` | `Uploads`: the toolkit's `Uploader`[^toolkit-uploads] joined to the account; `target()`, `batches()` (state per album) |
 | `upload_store` | `Sent`: songs uploaded that the library does not show yet (`uploaded.json`) |
 | `upload_scan` | `wait()`: until the server scanned its folder |
+| `upload_login` | the login in the keyring, for [its address](#the-login-and-its-address) only |
 | `upload_ui` | the menu item, the toasts, the groups in Preferences |
 | `upload_list`, `transfer_row` | the rows in the list, shared with the downloads |
 
@@ -65,7 +66,8 @@ sources:
   then. Of two folders the newer one counts, and closed uploads ignore the
   answer. Save and Reconnect writes the login in a worker
   (`UploadForm.apply(account, done)`, toolkit v0.31.0) and changes the
-  account only afterwards, so the new address never gets the old login. If
+  account only afterwards, so the new address never gets the old login
+  ([also after a restart](#the-login-and-its-address)). If
   the login or the account file can't be written, the form says so and the
   uploads go on as before.
 - **Which songs**: the menu leaves out songs known to be on the server
@@ -90,6 +92,37 @@ sources:
   is also the title Navidrome gives it. Navidrome's names for missing tags
   (`[Unknown Album]`, `[Unknown Artist]`) count as Nauta's "Unknown" in the
   [match](local-music.md#what-is-done).
+
+# The login and its address
+
+A keyring whose unlock prompt is dismissed refuses to store: a new login is
+then kept in memory until the app quits, and the keyring still has the one
+from before. The account file, too, can fail to be written after the login
+was stored. So that no login goes to another address (#254,
+`nauta/upload_login.py`), its entry in the keyring names the address it was
+stored for, next to user name and password:
+
+- **A login with another address than the account's is not used**, by the
+  uploads or on the page. Uploads then go out without a login, which the
+  folder refuses, and the user enters it again. That is also so when only
+  the address was changed while a dismissed prompt hid the login.
+- **Logins of versions up to v0.7.2** name no address. One is used as long
+  as the address stays as it was: the first change of it is noted in the
+  account file (`Account.upload_login_named`), and from then on a login
+  without an address is not used. It gets its address with the next Save
+  and Reconnect. Older versions read the new entries. A wrong pair such a
+  version already left behind can't be recognised.
+- **On the page** a login of another address counts as one the keyring did
+  not give, not as none: a page opened while the one before still saves
+  would otherwise remove the new login.
+- The unused login stays in the keyring until the next one replaces it or
+  uploads are turned off.
+
+Why not a note in `keyring-leftovers.json`, as for the
+[password](connection.md#what-the-keyring-refuses): the login is JSON, so
+older versions can read it with an address in it, and a read that is late
+or runs beside a save is checked too. Ephyra writes the same entry with code
+of its own; one version of both for the toolkit: nexumia-de/phosh-toolkit#321.
 
 # After the upload
 
@@ -133,7 +166,9 @@ a playlist entry, a song the server has, a user who may not scan, networks,
 a read-only folder and Try Again, cancel and Undo, a wrong login repaired in
 Preferences, another start. `tests/test_upload_login.py`: saving and the
 start with a keyring that refuses the main thread and can be held back
-like a prompt.
+like a prompt. `tests/test_upload_address.py`: which login the stand-in gets
+after the keyring or the disk refused something, with a stand-in for
+libsecret; not with a real keyring or the Secret portal.
 
 **Not tested**: a real Navidrome with rclone or nginx, a real proxy with a
 client certificate, the phone ([owner checks](owner-checks.md#uploads-118)).
