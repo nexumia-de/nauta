@@ -97,9 +97,8 @@ def test_the_old_library_page_is_gone_after_signing_out(window):
     """The page listened to the connection and stayed alive after Sign
     Out, reloading its views for the next account (#109)."""
     import gc
-    import weakref
 
-    page = weakref.ref(window.main)
+    page = window.main.weak_ref()
     assert page() is not None
     window.connection.sign_out()
     window.show_setup()

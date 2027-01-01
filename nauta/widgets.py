@@ -1,7 +1,5 @@
 """Cover art, album cards and song rows; spinner, loading and error pages
 come from phosh_toolkit."""
-import weakref
-
 from gi.repository import Adw, GLib, GObject, Gtk, Pango
 from phosh_toolkit.widgets import (Ratio, error_page, loading_page,  # noqa: F401
                                    spinner)
@@ -230,8 +228,10 @@ def song_row(song, prefix, covers=None, with_album=True, actions=None, index=0,
 
 def _add_actions(row, box, song, actions):
     from nauta.swipe import SwipeBox
-    # Weakly: they are handlers of what is in the row (docs/closed-pages.md).
-    ref = weakref.ref(row)
+    # Weakly: they are handlers of what is in the row. The widget, not its
+    # Python object: PyGObject 3.56 drops that while the row is shown, and
+    # menu and swipe would do nothing (#247).
+    ref = row.weak_ref()
     more = Gtk.Button(icon_name="view-more-symbolic", tooltip_text="More",
                       valign=Gtk.Align.CENTER)
     more.add_css_class("flat")
@@ -252,6 +252,11 @@ def _add_actions(row, box, song, actions):
     # one of the same widget claims the press, but on a parent the long
     # press's timer would go on during the swipe (#192).
     swipe.add_controller(press)
+    # GTK does not end a press when its widget leaves the screen (Next Up
+    # filled again, the window closed), and a row that something still
+    # holds would open its menu there: GTK crashes on a row without a
+    # window (#253).
+    swipe.connect("unmap", lambda _: press.reset())
     row.set_child(swipe)
 
 

@@ -1,4 +1,5 @@
-"""Swipes and long presses on song rows with a real pointer (issue #192).
+"""Swipes and long presses on song rows with a real pointer (issues #192
+and #253).
 xdotool moves the X server's pointer, so GTK's own gestures decide who
 gets the press; emitting their signals would not show that. Needs an X11
 display and xdotool (scripts/check.sh installs it). A mouse, not a
@@ -180,3 +181,34 @@ def test_holding_the_drag_handle_opens_no_menu(window, pointer, menus):
     wait(long_press_time() + 300)
     assert menus == []
     assert window.player.upcoming == [before[1], before[0], *before[2:]]
+
+
+def test_a_press_ends_when_next_up_is_filled_again(window, pointer, menus):
+    """As when the song changes while the finger is down. Whoever still
+    holds the old row (`row` here) keeps its long press alive: its menu
+    on a row outside every window crashed GTK (#253)."""
+    queue = next_up(window)
+    row = queue.list.get_row_at_index(0)
+    pointer.press(row, row.get_width() * 0.7, row.get_height() / 2)
+    window.player.next()
+    assert row.get_root() is None
+    wait(long_press_time() + 300)
+    assert menus == []
+    pointer.release()
+    # The new row's long press works.
+    row = ready(queue.list.get_row_at_index(0))
+    pointer.press(row, row.get_width() * 0.7, row.get_height() / 2)
+    wait(long_press_time() + 300)
+    assert menus == [row.song["id"]]
+
+
+def test_a_press_ends_when_the_window_is_closed(window, pointer, menus):
+    """It is only hidden while music plays."""
+    page = open_album(window)
+    window.player.play(page.album["song"][:1])
+    row = ready(page.list.get_row_at_index(1))
+    pointer.press(row, row.get_width() / 2, row.get_height() / 2)
+    window.close()
+    assert not row.get_mapped()
+    wait(long_press_time() + 300)
+    assert menus == []

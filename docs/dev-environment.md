@@ -63,6 +63,25 @@ with `dbus-run-session` alone inside a real session: it keeps the real
 runtime directory, and the user's document portal may be unmounted
 ([why](../../phosh-toolkit/docs/check-command.md#the-session-of-the-tests)).
 
+# Tests in the shipped runtime
+
+The check above runs on Ubuntu's GTK 4.14, libadwaita 1.5 and Python 3.12;
+the Flatpak ships GTK 4.24, libadwaita 1.10 and Python 3.14. The workflow
+`flatpak.yml` therefore runs the same tests once more inside the built app,
+on x86_64 and aarch64 (`runtime-tests: require`); a failure fails *Flatpak
+OK*. Here, after a build of the same manifest:
+
+```sh
+flatpak-builder --user --install --force-clean build-dir de.nexumia.Nauta.yml
+../phosh-toolkit/scripts/test-in-runtime.sh de.nexumia.Nauta tests/test_ui.py
+```
+
+Code and tests come from the checkout, so a change needs no new build
+unless it touches the manifest. `xdotool` is missing there, so the swipe
+with a real pointer is skipped, and the toolkit's WebDAV stand-in comes
+from `PHOSH_TOOLKIT_TESTS`. Details:
+[tests in the shipped runtime](../../phosh-toolkit/docs/runtime-tests.md).
+
 # Run, test, screenshot
 
 ```sh
@@ -79,6 +98,12 @@ A plain pytest run takes the shared package from the sibling checkout
 longer than 120 s prints the stack of every thread
 (`faulthandler_timeout` in `pyproject.toml`), also when it hangs outside
 `run_until`.
+
+A crash (segmentation fault) prints the stack of the thread that
+crashed, not of all: Python stops after 100 threads, newest first, and a
+whole run has more, so the main thread was missing (`pytest_configure`
+in `tests/conftest.py`, #253). For GTK's side of it run the test under
+`gdb -batch -ex run -ex bt --args`.
 
 `NAUTA_DEBUG=1` logs the route, proxy requests and playback.
 `NAUTA_KEYRING=memory` keeps secrets in memory (tests, screenshots).
