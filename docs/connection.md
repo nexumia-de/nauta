@@ -4,7 +4,7 @@ title: Connection, home network, client certificates and the password
 description: How Nauta picks the local address on a listed home Wi-Fi and the remote address elsewhere, presents a client certificate, keeps the password in the keyring and sends it only in request bodies.
 tags: [connection, network, mtls, tls, keyring, security, subsonic]
 resource: ../nauta/connection.py
-generated: { by: claude-code/2.1.317, at: 2027-01-01T15:30:00Z }
+generated: { by: claude-code/2.1.317, at: 2027-01-01T16:40:00Z }
 ---
 
 The route, client certificates, connection form, keyring and media
@@ -265,11 +265,50 @@ every reader, and a worker removes them. A `store()` of the next sign-in
 or form takes the mark away, so a removal that comes late undoes nothing.
 The process ends only after the removal has run.
 
+## What the keyring refuses
+
+A dismissed prompt or a missing keyring daemon refuses: `store()` then
+keeps the secret in memory only and the keyring still has the one from
+before, and `clear()` leaves the entry (#250). `keyring-leftovers.json` in
+the config directory (`nauta/leftovers.py`) names the kinds, never a
+secret or anything made from one, whose entry must not be used:
+
+- **A password or API key is used only with the account it was stored
+  for.** `sign_in()` notes both kinds (`hold()`) before the first thing
+  that belongs to the new account is saved, which is its address, and
+  takes the note back (`settle()`) once the account file has the user. If
+  the keyring did not take the new password, or the app was killed in
+  between, the note stays: the next start shows the setup page instead of
+  sending the old password to the new server. If the note can't be
+  written, nobody is signed in and nothing has changed. If the account
+  can't be saved, both secrets are forgotten.
+- **A refused removal is made up for.** The kinds of `forget()`, and of a
+  `clear()` that was refused, count as gone after a restart too. They are
+  removed right after the keyring gave or took another secret, those of
+  the download server along with the music server's: it is unlocked then,
+  or does not prompt for a removal, so there is no prompt just for that. The
+  setup page already asks for the proxy login, so that is soon.
+- The entries themselves are stored as released versions do, so theirs go
+  on working and an older version can read new ones. An old password that
+  a version up to v0.7.2 already left beside a new account can't be
+  recognised.
+- Someone who dismisses the prompt while signing in signs in again at the
+  next start, also with the same account as before.
+- Changing the address in the preferences keeps the password: that is the
+  same server under another address.
+
+Why not server and user in the entry next to the password: the address
+changes without a new sign-in, and older versions would send the whole
+entry as the password. Why not a digest in the account file: a password can
+be guessed from it.
+
 ## Tests
 
 `tests/test_keyring_worker.py` (saving), `tests/test_upload_login.py` (the
 upload folder) and `tests/test_keyring_start.py` (the rest), with a keyring
 that refuses the main thread and can be held back like a prompt.
+`tests/test_keyring_refusals.py`: a stand-in for libsecret whose prompt is
+always dismissed.
 
 2027-01-01, by hand with gnome-keyring 46 and its real prompt (Xvfb, no
 Flatpak): the secrets v0.7.2 stored open; while the keyring is locked the
@@ -278,6 +317,11 @@ is answered; a dismissed prompt leads to the setup page and removes
 nothing. Outside a Flatpak a locked keyring keeps the secrets of Sign Out
 and Remove MeTube Server (libsecret does not prompt to remove them); the
 app no longer reads them. Not tried: the Secret portal, a phone.
+
+2027-01-01, a script over `nauta.keyring` with gnome-keyring 46 (no
+Flatpak, no window): a password v0.7.2's code stored is read; forgotten
+while the keyring is locked, it stays there, is noted and not read after a
+restart; the first start with the keyring unlocked removes entry and note.
 
 # Verified (2026-11-04, cloud container)
 

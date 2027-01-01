@@ -34,6 +34,7 @@ python.install_sources(
   'nauta/images.py',
   'nauta/keyring.py',
   'nauta/layout_focus.py',
+  'nauta/leftovers.py',
   'nauta/library.py',
   'nauta/main_page.py',
   'nauta/liked.py',

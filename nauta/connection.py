@@ -170,11 +170,15 @@ def probe_with(http):
 
 def _keep_secret(secret, auth):
     """In a worker: keep the password or the API key in the keyring and
-    forget the other one."""
+    forget the other one, later if the keyring did not take the first: its
+    prompt was just dismissed."""
     kept, dropped = (keyring.API_KEY, keyring.PASSWORD) if auth == API_KEY \
         else (keyring.PASSWORD, keyring.API_KEY)
     keyring.store(kept, secret)
-    keyring.clear(dropped)
+    if keyring.KEYRING.session_only(kept):
+        keyring.KEYRING.forget_later(dropped)
+    else:
+        keyring.clear(dropped)
 
 
 def sign_in(connection, url, user, secret, done, auth=PASSWORD, keep=None):
@@ -182,7 +186,11 @@ def sign_in(connection, url, user, secret, done, auth=PASSWORD, keep=None):
     the server's answer. `secret` is the password, or with auth=API_KEY
     an API key, which must belong to `user` (getUser). `keep(kept)` saves
     what belongs to the account once the server has accepted it, and calls
-    kept(error): only then the account is signed in."""
+    kept(error): only then the account is signed in.
+
+    From before keep() until the account is saved, a start finds no
+    password or API key: the address, the user and the secret are saved one
+    after the other, and the keyring may not take the last (#250)."""
     api = Subsonic(connection.api.http)
     api.user = user
     if auth == API_KEY:
@@ -206,13 +214,22 @@ def sign_in(connection, url, user, secret, done, auth=PASSWORD, keep=None):
         return info
 
     def finished(info, error):
+        if error is None:
+            try:
+                keyring.hold(keyring.PASSWORD, keyring.API_KEY)
+            except OSError as e:
+                error = e
         if error is not None:
             done(None, error)
             return
 
+        def ended(info, error):
+            keyring.settle(keyring.PASSWORD, keyring.API_KEY)
+            done(info, error)
+
         def kept(error):
             if error is not None:
-                done(None, error)
+                ended(None, error)
                 return
             tasks.run(_keep_secret, stored, secret, auth)
 
@@ -223,11 +240,14 @@ def sign_in(connection, url, user, secret, done, auth=PASSWORD, keep=None):
                 except OSError as e:
                     error = e
             if error is not None:
-                done(None, error)
+                # The address is the new one already: nothing in the
+                # keyring belongs to it and the user in the account file.
+                keyring.forget(keyring.PASSWORD, keyring.API_KEY)
+                ended(None, error)
                 return
             connection.api.base_url = url
             connection.base_url = url
-            done(info, None)
+            ended(info, None)
 
         if keep is None:
             kept(None)
