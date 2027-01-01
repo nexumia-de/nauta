@@ -226,11 +226,14 @@ and reads the certificate and the proxy login:
 - While MeTube's form is being saved, Remove MeTube Server is off: the
   server would be back at the end.
 
-Still on the main thread: the start, Sign Out and Remove MeTube Server
-(#244) and the upload folder's login (#243).
+The upload folder on the same page is kept first, its login in a worker as
+well ([uploads](uploads.md#how), #243).
 
-Tests: `tests/test_keyring_worker.py`, with a keyring that refuses the
-main thread and can be held back like a prompt. Not tried with a real
+Still on the main thread: the start, Sign Out and Remove MeTube Server
+(#244).
+
+Tests: `tests/test_keyring_worker.py` and `tests/test_upload_login.py`,
+with a keyring that refuses the main thread and can be held back like a prompt. Not tried with a real
 prompt or on a phone.
 
 # Verified (2026-11-04, cloud container)
