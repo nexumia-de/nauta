@@ -11,7 +11,6 @@ from phosh_toolkit.router import OFFLINE
 from phosh_toolkit.settings import JsonStore
 
 from conftest import run_until, visible
-from test_closed_pages_ui import wait
 from test_keyring_worker import (account_unwritable, preferences,  # noqa: F401
                                  prompt, start)
 from test_sync_ui import make_link, sync  # noqa: F401
@@ -43,18 +42,18 @@ def toasts_on(overlay, monkeypatch):
 
 
 def test_offline_mode_sends_nothing_more(
-        start, demo, account_unwritable, monkeypatch):  # noqa: F811
+        start, account_unwritable, monkeypatch):  # noqa: F811
     window = online(start)
     conn = window.connection
     told = toasts_on(window.toasts, monkeypatch)
     account_unwritable()
     window.set_offline_mode(True)
     assert conn.state == OFFLINE and conn.silent and window.downloads.silent
-    demo.requests.clear()
-    answers = []
-    conn.call(conn.api.albums, lambda r, e: answers.append(e))
+    # Not the server's list: what the start asked may still arrive there.
+    sent, answers = [], []
+    conn.call(lambda: sent.append(True), lambda r, e: answers.append(e))
     run_until(lambda: answers)
-    assert isinstance(answers[0], HttpError) and not demo.requests
+    assert isinstance(answers[0], HttpError) and not sent
     assert told == [NOT_SAVED]
     assert not saved(settings.Store())["offline_mode"]
     # And off again, the same way.
@@ -191,9 +190,15 @@ def test_only_the_last_toast_stays(
     watch(dialog)
     dialog._on_style("dark")
     assert len(shown) == 4 and gone == shown[:3]
-    wait(0.4)       # libadwaita 1.5 forgets a close while it opens
-    dialog.close()
-    run_until(lambda: window.get_visible_dialog() is None)
+
+    def closed():
+        """libadwaita 1.5 forgets a close while the dialog opens, and how
+        long that takes depends on the load: ask until it is gone."""
+        if window.get_visible_dialog() is None:
+            return True
+        dialog.close()
+        return False
+    run_until(closed)
     window.set_offline_mode(False)
     assert len(shown) == 5 and shown[3] in gone and shown[4] not in gone
 
