@@ -1,0 +1,1 @@
+* **Update**: `.github/dependabot.yml` lets new phosh-toolkit tags through without Dependabot's default wait of three days, which third-party actions keep ([dependencies](../dependencies.md#modules), #262). A Dependabot run with the exception has not been seen yet.

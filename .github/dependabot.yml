@@ -10,6 +10,12 @@ updates:
     groups:
       actions:
         patterns: ['*']
+    # Dependabot skips releases younger than three days by default. The
+    # toolkit is our own and is tagged more often than that, so its
+    # newest tag would wait another week (docs/dependencies.md).
+    cooldown:
+      default-days: 3
+      exclude: ['nexumia-de/phosh-toolkit/*']
   # The sync service's base image (server/Dockerfile) and the BuildKit
   # image its workflow builds with (.github/buildkit/Dockerfile).
   - package-ecosystem: docker
