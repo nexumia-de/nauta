@@ -160,7 +160,7 @@ class AlbumsView(View):
         if sort == account.album_sort or sort not in dict(SORTS):
             return
         account.album_sort = sort
-        self.window.connection.save()
+        self.window.connection.keep()
         self.load()
 
     def fetch(self):

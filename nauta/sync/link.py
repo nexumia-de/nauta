@@ -4,7 +4,6 @@ keeps one WebSocket open, signs in with the music server's credentials
 in the first message, measures the clock and passes the service's
 messages on as signals. No widgets."""
 import json
-import logging
 import socket as host_socket
 import uuid
 
@@ -13,10 +12,9 @@ from phosh_toolkit.http import NETWORK, SERVER, Client, HttpError, origin
 from phosh_toolkit.router import OFFLINE, Router
 
 from nauta import USER_AGENT, settings
+from nauta.keeping import NOT_SAVED, Keeping
 from nauta.sync.clock import Clock
 from nauta.sync.socket import Socket
-
-log = logging.getLogger("nauta.sync")
 
 # Seconds between reconnects: doubled after each failure up to the last.
 RETRY = (2, 4, 8, 16, 32, 60)
@@ -31,8 +29,9 @@ def host_name():
     return host_socket.gethostname().split(".")[0] or "Device"
 
 
-class Link(Router):
+class Link(Keeping, Router):
     __gsignals__ = {
+        "not-saved": NOT_SAVED,
         # Devices, group, link state or an error changed.
         "changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
         # A group message: (group view, role, host?)
@@ -62,10 +61,7 @@ class Link(Router):
         self.account = self.store.load()
         if not self.account.device_id:
             self.account.device_id = uuid.uuid4().hex
-            try:
-                self.save()
-            except OSError as e:    # disk full: another id at the next start
-                log.warning("device id not saved: %s", e.strerror)
+            self.try_save()     # disk full: another id at the next start
         self.http = Client(USER_AGENT)
         self.clock = Clock()
         self.socket = Socket(self._on_text, self._on_closed)
@@ -103,18 +99,19 @@ class Link(Router):
     def device_name(self):
         return self.account.device_name or host_name()
 
-    def save(self):
-        self.store.save(self.account)
-
     def rename(self, name):
+        """Returns whether the name is saved (keep())."""
         self.account.device_name = name.strip()
-        self.save()
+        kept = self.keep()
         self._send(type="rename", name=self.device_name)
+        return kept
 
     def forget(self):
+        """Returns whether the removal is saved (keep())."""
         self.account.remote_url = self.account.local_url = ""
-        self.save()
+        kept = self.keep()
         self.reconnect()
+        return kept
 
     # --- Router ------------------------------------------------------------
 

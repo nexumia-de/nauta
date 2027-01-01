@@ -50,9 +50,6 @@ def offline_page(dialog, window, first=None):
     connection = window.connection
     account = connection.account
 
-    def save():
-        connection.save()
-
     # --- quality --------------------------------------------------------
     quality = Adw.PreferencesGroup(
         title="Download Quality",
@@ -74,7 +71,7 @@ def offline_page(dialog, window, first=None):
         if chosen.key == account.download_quality:
             return
         account.download_quality = chosen.key
-        save()
+        connection.keep()
         other = manager.apply_quality()
         if other:
             offer_again(dialog, manager, other)
@@ -106,7 +103,7 @@ def offline_page(dialog, window, first=None):
         else:
             account.download_on = download_network.WIFI
         mobile.set_sensitive(not home.get_active())
-        save()
+        connection.keep()
         manager.update_network()
     for switch in (mobile, home):
         switch.connect("notify::active", on_network)
@@ -134,7 +131,7 @@ def offline_page(dialog, window, first=None):
 
     def on_limit(row, pspec):
         account.download_limit = offline_quality.LIMITS[row.get_selected()]
-        save()
+        connection.keep()
         manager.apply_limit()
     limit.connect("notify::selected", on_limit)
     space.add(limit)

@@ -11,6 +11,7 @@ from phosh_toolkit.proxy_login import CookieJar, ProxyCredentials
 from phosh_toolkit.router import Router
 
 from nauta import keyring, settings
+from nauta.keeping import NOT_SAVED, Keeping
 from nauta.keyring import CERTIFICATE_PASSWORD, COOKIES, CREDENTIALS
 from nauta.metube import ACTIVE, NO_REASON, YOUTUBE, MeTube, matches
 from nauta.quiet import Quiet
@@ -24,7 +25,7 @@ log = logging.getLogger("nauta.downloads")
 POLL = 2
 
 
-class Downloads(Quiet, RouteLogin, Router):
+class Downloads(Quiet, RouteLogin, Keeping, Router):
     __gsignals__ = {
         # MeTube's list ({"queue", "pending", "done"}) after each look.
         "history": (GObject.SignalFlags.RUN_FIRST, None, (object,)),
@@ -32,6 +33,7 @@ class Downloads(Quiet, RouteLogin, Router):
         # finished (title) or failed (title, message).
         "finished": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
         "failed": (GObject.SignalFlags.RUN_FIRST, None, (str, str)),
+        "not-saved": NOT_SAVED,
     }
 
     # MeTube can't say who it is (no server id), so the local address is
@@ -66,24 +68,22 @@ class Downloads(Quiet, RouteLogin, Router):
     def certificate_file(self):
         return settings.download_certificates()
 
-    def save(self):
-        self.store.save(self.account)
-
     def reconnect(self):
         self.history = None
         super().reconnect()
 
     def forget(self):
         """Remove the download server: addresses, certificate, proxy
-        login."""
+        login. Returns whether that is saved (keep())."""
         self.account = settings.DownloadServer(
             audio_format=self.account.audio_format, source=self.account.source,
             kind=self.account.kind)
-        self.save()
+        kept = self.keep()
         self.certificate_file().path.unlink(missing_ok=True)
         keyring.DOWNLOADS.forget(CERTIFICATE_PASSWORD, COOKIES, CREDENTIALS)
         self.forget_login()
         self.reconnect()
+        return kept
 
     # --- Router ------------------------------------------------------
 

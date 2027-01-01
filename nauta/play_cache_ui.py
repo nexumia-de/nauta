@@ -21,7 +21,7 @@ def cache_group(dialog, window, manager):
 
     def on_size(row, pspec):
         account.play_cache_mb = play_cache.SIZES[row.get_selected()]
-        window.connection.save()
+        window.connection.keep()
         manager.cache.apply_limit()
     row.connect("notify::selected", on_size)
     group.add(row)

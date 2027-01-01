@@ -350,8 +350,32 @@ file that can't be written is logged, and the rest goes on.
 
 What the user saves with a button says why it failed instead, and the old
 settings go on: the connection forms ([saving](#saving)) and the sync
-service's addresses. `tests/test_full_disk.py`; the saves are made to fail
-there, no disk was really full.
+service's addresses.
+
+What the user switches or removes counts at once in the running app, saved
+or not (#259): every setting in the preferences, Offline Mode, the order of
+the albums, the filters of Find New Music, Remove MeTube Server, Remove
+Sync Service, the device name and the use without a server. A toast says
+"Not saved: No space left on device"; the next start has the old setting
+unless a later save of the same file worked. A removed MeTube server is
+then back without its certificate and login, which are gone for good.
+
+One place does it, `nauta/keeping.py` (`Keeping`, for `Connection`,
+`Downloads` and `Link`):
+
+| Method       | The file can't be written | For                                    |
+| ------------ | ------------------------- | -------------------------------------- |
+| `save()`     | raises `OSError`          | a caller that takes the change back    |
+| `keep()`     | signal `not-saved`, False | what the user switched or removed      |
+| `try_save()` | logged                    | what nobody has to know, or waits for  |
+
+The window turns `not-saved` into the toast, in the preferences when they
+are open, as they cover its own; a new one replaces the last. A new setting
+calls `keep()`.
+
+The index of the downloads has its own file and is not part of this (#258).
+`tests/test_full_disk.py`, `tests/test_full_disk_settings.py`; the saves are
+made to fail there, no disk was really full.
 
 # Verified (2026-11-04, cloud container)
 

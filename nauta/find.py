@@ -276,7 +276,7 @@ class FindMusicPage(Adw.NavigationPage):
         if getattr(dl.account, field) == value:
             return
         setattr(dl.account, field, value)
-        dl.save()
+        dl.keep()
         self._update_filters()
         if self.entry.get_text().strip():
             self._on_search(self.entry)
