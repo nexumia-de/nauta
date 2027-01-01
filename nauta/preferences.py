@@ -305,7 +305,11 @@ class PreferencesDialog(Adw.PreferencesDialog):
                 return
             # Still asks the keyring here (#243).
             self.upload_form.apply(conn.account)
-            conn.save()
+            try:
+                conn.save()
+            except OSError as e:
+                saved(e)
+                return
             conn.save_form(self.form, saved)
 
         def saved(error):

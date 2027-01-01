@@ -41,8 +41,8 @@ def show_save_error(page, form, error):
     elif isinstance(error, AddressError):
         # addresses() checks the remote row first and marks the wrong one.
         form.address_message(str(error), not form.remote.has_css_class("error"))
-    else:       # the certificate's file could not be written
-        form.server_message.show(save_error(error), form.cert_row)
+    else:       # a file could not be written
+        form.server_message.show(save_error(error))
 
 
 def _bottom_bar(label, other=None):

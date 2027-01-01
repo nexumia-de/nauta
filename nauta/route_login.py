@@ -5,6 +5,7 @@ download server (downloads.py). A locked keyring answers only after its
 unlock prompt, so apart from the start everything here asks it in a
 worker (#242). No GTK."""
 import copy
+import dataclasses
 import logging
 
 from phosh_toolkit import tasks, tls
@@ -18,7 +19,7 @@ FORM_FIELDS = ("remote_url", "local_url", "home_networks", "certificate",
 
 
 class RouteLogin:
-    """Put before Router in the base classes. Needs `account`, `save()`,
+    """Put before Router in the base classes. Needs `account`, `store`,
     `api.http`, `proxy_cookies` (a CookieJar) and `proxy_credentials`
     (ProxyCredentials)."""
 
@@ -78,15 +79,25 @@ class RouteLogin:
         def read(login, error):
             # Of two forms the newer one counts.
             if error is None and saving == self._saving:
-                for name in FORM_FIELDS:
-                    setattr(self.account, name, getattr(kept, name))
-                self.save()
-                self._use_login(*login)
+                try:
+                    self.change_account(**{name: getattr(kept, name)
+                                           for name in FORM_FIELDS})
+                except OSError as e:
+                    error = e
+                else:
+                    self._use_login(*login)
             done(error)
         try:
             form.apply(kept, written)
         except AddressError as e:       # edited since the check
             done(e)
+
+    def change_account(self, **fields):
+        """Set `fields` of the account, on the disk first: raises OSError
+        when the file can't be written, and then nothing has changed."""
+        self.store.save(dataclasses.replace(self.account, **fields))
+        for name, value in fields.items():
+            setattr(self.account, name, value)
 
     def reconnect(self):
         """After save_form(): look for the route again."""

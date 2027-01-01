@@ -14,6 +14,7 @@ from phosh_toolkit.certificate import CertificateFile  # noqa: E402
 from phosh_toolkit.http import origin  # noqa: E402
 from phosh_toolkit.keyring import Keyring  # noqa: E402
 from phosh_toolkit.proxy_login import ProxyCredentials  # noqa: E402
+from phosh_toolkit.settings import JsonStore  # noqa: E402
 
 from conftest import P12_PASSWORD, run_until, visible  # noqa: E402
 from nauta import connection, downloads, find, keyring, settings, setup  # noqa: E402
@@ -281,6 +282,73 @@ def test_sign_in_tells_why_it_was_not_saved(start, demo, pki, disk_full):
     assert not page.password.has_css_class("error")
     assert not window.connection.signed_in
     assert keyring.lookup(keyring.PASSWORD) is None
+
+
+@pytest.fixture
+def account_unwritable(monkeypatch):
+    """fail(after=0): the account files take `after` more saves."""
+    def fail(after=0):
+        left = [after]
+        save = JsonStore.save
+
+        def saving(store, account):
+            if not left[0]:
+                raise OSError(28, "No space left on device")
+            left[0] -= 1
+            save(store, account)
+        monkeypatch.setattr(JsonStore, "save", saving)
+    return fail
+
+
+# The first save in the preferences is the upload folder's.
+@pytest.mark.parametrize("after", [0, 1])
+def test_preferences_go_on_when_the_account_file_is_not_written(
+        start, demo, pki, account_unwritable, after):
+    window = start()
+    conn = window.connection
+    dialog = preferences(window)
+    fill(dialog.form, other(demo.url), pki)
+    account_unwritable(after)
+    dialog.save.emit("clicked")
+    run_until(lambda: not dialog.waiting)
+    assert dialog.form.server_message.text == NOT_SAVED
+    for account in (conn.account, settings.Store().load()):
+        assert account.remote_url == demo.url and not account.certificate
+    assert conn.api.http.certificate is None
+    dialog.close()
+
+
+def test_metube_goes_on_when_the_account_file_is_not_written(
+        start, metube, pki, account_unwritable):
+    window = start()
+    window.nav.push(find.DownloadSetupPage(window))
+    page = visible(window)
+    fill(page.form, metube.url, pki)
+    account_unwritable()
+    page.button.emit("clicked")
+    run_until(lambda: not page.waiting)
+    assert page.form.server_message.text == NOT_SAVED
+    assert visible(window) is page and not window.downloads.configured
+
+
+# The first save is the form's, the second the user's.
+@pytest.mark.parametrize("after", [0, 1])
+def test_sign_in_goes_on_when_the_account_file_is_not_written(
+        start, demo, account_unwritable, after):
+    window = start(signed_in=False)
+    page = visible(window)
+    page.form.remote.set_text(demo.url)
+    page.button.emit("clicked")
+    run_until(lambda: isinstance(visible(window), setup.SignInPage))
+    page = visible(window)
+    page.user.set_text("robin")
+    page.password.set_text(PASSWORD)
+    account_unwritable(after)
+    page.button.emit("clicked")
+    run_until(lambda: not page.waiting)
+    assert page.message.text == NOT_SAVED
+    assert window.main is None and not window.connection.signed_in
+    assert not settings.Store().load().user_name
 
 
 def test_an_address_broken_during_the_check_is_told(start, demo):

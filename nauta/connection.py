@@ -90,16 +90,14 @@ class Connection(Quiet, RouteLogin, Router):
 
     def signed_in_as(self, user, secret, info, auth=PASSWORD):
         """The account of a sign-in whose password or API key (`auth`) is
-        in the keyring already (_keep_secret)."""
-        self.account.user_name = user
-        self.account.without_server = False
-        self.account.auth = auth
-        self.account.server_type = info.get("type", "")
-        self.account.server_version = info.get("serverVersion", "")
+        in the keyring already (_keep_secret). Raises OSError when the
+        account can't be saved; then nobody is signed in."""
+        self.change_account(user_name=user, without_server=False, auth=auth,
+                            server_type=info.get("type", ""),
+                            server_version=info.get("serverVersion", ""))
         self.api.user = user
         self.api.password, self.api.api_key = ("", secret) if auth == API_KEY \
             else (secret, "")
-        self.save()
 
     def sign_out(self):
         """Forget the password or API key; addresses and certificate stay."""
@@ -205,10 +203,16 @@ def sign_in(connection, url, user, secret, done, auth=PASSWORD, keep=None):
 
         def stored(_result, error):
             if error is None:
-                connection.api.base_url = url
-                connection.base_url = url
-                connection.signed_in_as(user, secret, info, auth)
-            done(info, error)
+                try:
+                    connection.signed_in_as(user, secret, info, auth)
+                except OSError as e:
+                    error = e
+            if error is not None:
+                done(None, error)
+                return
+            connection.api.base_url = url
+            connection.base_url = url
+            done(info, None)
 
         if keep is None:
             kept(None)

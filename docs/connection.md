@@ -213,7 +213,9 @@ and reads the certificate and the proxy login:
   (`ConnectionForm.apply(account, done)`, toolkit v0.30.0), reads them
   back there, and only then changes the account, the account file and the
   login in use, all at once. Until then, and after an error, the old
-  connection goes on. `reconnect()` then looks for the route.
+  connection goes on: the account file is written before the account in
+  memory changes (`change_account()`), and a file that can't be written
+  is an error like any other, so the page does not wait for good. `reconnect()` then looks for the route.
 - The page stays `waiting` until `done`, so closing it loses nothing
   ([closed pages](closed-pages.md)). An error is shown in the form, or as
   the window's toast when the page was closed meanwhile.
