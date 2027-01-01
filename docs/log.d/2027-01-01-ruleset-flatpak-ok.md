@@ -1,0 +1,1 @@
+* **Update**: `.github/rulesets/main.json` requires `flatpak / Flatpak OK` instead of `flatpak / REUSE compliance`, `flatpak / Build (x86_64)` and `flatpak / Build (aarch64)`, as phosh-toolkit's `docs/branch-protection.md` asks of every app; the pinned Flatpak workflow has that job. It takes effect when the owner imports the file again ([owner checks](../owner-checks.md)).
