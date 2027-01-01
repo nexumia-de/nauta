@@ -1,7 +1,6 @@
 """The signed-in account and the route to the server: local address on a
 home network, remote address elsewhere (docs/connection.md). The route
 itself is phosh_toolkit.router.Router."""
-import logging
 
 from gi.repository import GObject
 from phosh_toolkit import tasks
@@ -11,17 +10,16 @@ from phosh_toolkit.router import CONNECTING, OFFLINE, Router  # noqa: F401
 
 from nauta import keyring, settings
 from nauta.api import API_KEY_EXTENSION, Subsonic, extensions
+from nauta.keeping import NOT_SAVED, Keeping
 from nauta.quiet import Quiet
 from nauta.route_login import RouteLogin
-
-log = logging.getLogger("nauta.connection")
 
 # Values of Account.auth: signed in with the password or an API key.
 PASSWORD = "password"
 API_KEY = "api-key"
 
 
-class Connection(Quiet, RouteLogin, Router):
+class Connection(Quiet, RouteLogin, Keeping, Router):
     """state: "connecting", "local", "remote" or "offline" (also while
     Offline Mode is on, `quiet`)."""
     __gsignals__ = {
@@ -31,6 +29,7 @@ class Connection(Quiet, RouteLogin, Router):
         # After a start as `signed_in`: the keyring has answered. Without
         # a password or API key there, nobody is signed in any more.
         "login-read": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "not-saved": NOT_SAVED,
     }
 
     # Subsonic servers can't say who they are without credentials, so the
@@ -82,20 +81,9 @@ class Connection(Quiet, RouteLogin, Router):
     def use_without_server(self):
         """The first start's second choice, kept until a sign-in."""
         self.account.without_server = True
-        self.save()
+        self.keep()
         self.api.base_url = ""
         self._silence()
-
-    def save(self):
-        self.store.save(self.account)
-
-    def _try_save(self):
-        """save() on the way to an answer somebody waits for: a file that
-        can't be written (disk full) is only logged (#255)."""
-        try:
-            self.save()
-        except OSError as e:
-            log.warning("account not saved: %s", e.strerror)
 
     def signed_in_as(self, user, secret, info, auth=PASSWORD):
         """The account of a sign-in whose password or API key (`auth`) is
@@ -115,7 +103,7 @@ class Connection(Quiet, RouteLogin, Router):
         keyring.forget(keyring.PASSWORD, keyring.API_KEY)
         self.api.password = self.api.api_key = ""
         self.account.user_name = ""
-        self._try_save()
+        self.try_save()
         self.drop_start()
 
     # --- RouteLogin --------------------------------------------------
@@ -146,7 +134,7 @@ class Connection(Quiet, RouteLogin, Router):
         version = info.get("serverVersion", "")
         if version and version != self.account.server_version:
             self.account.server_version = version
-            self._try_save()
+            self.try_save()
 
     def unauthorized(self):
         if self.serverless:
