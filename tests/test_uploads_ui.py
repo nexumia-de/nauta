@@ -13,8 +13,11 @@ from conftest import run_until, visible
 if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
     pytest.skip("needs a display", allow_module_level=True)
 
-# The toolkit's own test server, from the same checkout as the package.
-sys.path.append(str(Path(phosh_toolkit.__file__).resolve().parents[2] / "tests/lib"))
+# The toolkit's own test server, from the same checkout as the package; the
+# installed package has none beside it (docs/dev-environment.md, "Tests in
+# the shipped runtime").
+sys.path.append(os.environ.get("PHOSH_TOOLKIT_TESTS") or
+                str(Path(phosh_toolkit.__file__).resolve().parents[2] / "tests/lib"))
 from phosh_toolkit.http import AUTH, PROXY_LOGIN, HttpError  # noqa: E402
 from webdav_server import WebDavServer  # noqa: E402
 

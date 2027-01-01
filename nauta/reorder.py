@@ -3,8 +3,6 @@ the other rows make room while the finger moves, the list scrolls near
 the top or bottom edge, and on_moved(index, to) runs once when the
 finger is lifted. Only the handle starts a drag, so the list still
 scrolls and the row's swipe and menu keep working."""
-import weakref
-
 from gi.repository import Graphene, Gtk
 
 # Distance from the scrolled area's top or bottom edge, in pixels, where
@@ -36,8 +34,10 @@ class Reorder:
 
     @list.setter
     def list(self, box):
-        # Weakly: the handlers of its rows hold this object.
-        self._list = weakref.ref(box)
+        # Weakly: the handlers of its rows hold this object. The widget,
+        # not its Python object, which may go while the list is shown
+        # (PyGObject 3.56, #247).
+        self._list = box.weak_ref()
 
     def handle(self, row):
         """The handle that drags `row`: a 44×44 px target."""
@@ -48,7 +48,7 @@ class Reorder:
         image.add_css_class("dimmed")
         image.update_property([Gtk.AccessibleProperty.LABEL], ["Drag to Move"])
         drag = Gtk.GestureDrag()
-        ref = weakref.ref(row)      # which holds the handle
+        ref = row.weak_ref()        # which holds the handle
         drag.connect("drag-begin", lambda g, x, y: self.begin(g, ref()))
         # Only the finger that started the drag moves the row; a second
         # finger on another handle does nothing.
