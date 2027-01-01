@@ -9,6 +9,7 @@ from phosh_toolkit.router import probe_addresses
 from phosh_toolkit.widgets import weakly
 
 from nauta.offline_button import follow
+from nauta.setup import save_error
 
 
 class DevicesPage(Adw.PreferencesPage):
@@ -109,12 +110,17 @@ class DevicesPage(Adw.PreferencesPage):
 
         def done(answers, error):
             self.save.set_sensitive(True)
+            if error is None:
+                try:
+                    link.save()
+                except OSError as e:    # disk full
+                    error = e
             if error is not None:
                 link.account.remote_url, link.account.local_url = before
                 link.load_login()
-                self.toast(describe_error(error))
+                self.toast(save_error(error) if isinstance(error, OSError)
+                           else describe_error(error))
                 return
-            link.save()
             link.reconnect()
             self.toast("Saved")
         probe_addresses(link.probe, remote, local, done)
