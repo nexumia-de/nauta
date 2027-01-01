@@ -286,12 +286,7 @@ Done on 2026-11-22: the manifest and the three reusable workflows are
 pinned to `v0.7.0` (commit `13275a7`); the toolkit's `run_until` now
 prints all thread stacks when a UI test times out.
 
-- [ ] (owner only: repository settings) The required checks in `.github/rulesets/main.json` still name
-  `flatpak / REUSE compliance`, `flatpak / Build (x86_64)` and
-  `flatpak / Build (aarch64)`; those jobs keep their names in v0.7.0,
-  so nothing breaks. Switching to the aggregate `flatpak / Flatpak OK`
-  (toolkit `docs/branch-protection.md`) is optional and needs the
-  ruleset imported again in the repository settings.
+- [ ] Re-import `.github/rulesets/main.json` (Settings → Rules → Rulesets → Import a ruleset, then delete the older ruleset for `main`), so `flatpak / Flatpak OK` replaces the three Flatpak job checks. (owner only: repository settings)
 
 # Download folder (#117)
 
