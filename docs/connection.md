@@ -228,11 +228,16 @@ and reads the certificate and the proxy login:
 - While MeTube's form is being saved, Remove MeTube Server is off: the
   server would be back at the end.
 
+The upload folder on the same page is kept first, its login in a worker as
+well ([uploads](uploads.md#how), #243).
+
 ## The start (#244)
 
 The window shows at once; `Connection` and `Downloads` read certificate,
 proxy login and password in a worker (`RouteLogin.start_login()`), MeTube's
-after the music server's, so that two prompts do not show side by side.
+after the music server's, so that two prompts do not show side by side. The
+upload folder's login ([uploads](uploads.md#how)) waits for it too, and is
+not asked for when the setup page came instead.
 
 - Until the keyring has answered (`starting`), `signed_in` says what the
   account file says, so the library opens, with the route "connecting".
@@ -260,14 +265,19 @@ every reader, and a worker removes them. A `store()` of the next sign-in
 or form takes the mark away, so a removal that comes late undoes nothing.
 The process ends only after the removal has run.
 
-Still on the main thread: the upload folder's login, at the start too
-(#243).
-
 ## Tests
 
-`tests/test_keyring_worker.py` (saving) and `tests/test_keyring_start.py`
-(the rest), with a keyring that refuses the main thread and can be held
-back like a prompt. Not tried with a real prompt or on a phone.
+`tests/test_keyring_worker.py` (saving), `tests/test_upload_login.py` (the
+upload folder) and `tests/test_keyring_start.py` (the rest), with a keyring
+that refuses the main thread and can be held back like a prompt.
+
+2027-01-01, by hand with gnome-keyring 46 and its real prompt (Xvfb, no
+Flatpak): the secrets v0.7.2 stored open; while the keyring is locked the
+window shows, the main loop runs on and nothing is sent before the prompt
+is answered; a dismissed prompt leads to the setup page and removes
+nothing. Outside a Flatpak a locked keyring keeps the secrets of Sign Out
+and Remove MeTube Server (libsecret does not prompt to remove them); the
+app no longer reads them. Not tried: the Secret portal, a phone.
 
 # Verified (2026-11-04, cloud container)
 

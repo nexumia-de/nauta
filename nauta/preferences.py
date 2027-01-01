@@ -1,6 +1,8 @@
 """Preferences: style and streaming quality, the connection (the setup
 form) and the account, the MeTube server (New Music, docs/downloads.md)
 and the sync service for other devices (docs/connect.md)."""
+import copy
+
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit.closing import closed
 from phosh_toolkit.folder_group import FolderGroup
@@ -303,12 +305,20 @@ class PreferencesDialog(Adw.PreferencesDialog):
             if answers is None or not valid(self.upload_form):
                 self.save.set_sensitive(True)
                 return
-            # Still asks the keyring here (#243).
-            self.upload_form.apply(conn.account)
-            try:
-                conn.save()
-            except OSError as e:
-                saved(e)
+            # The account changes once the login is kept: the new folder
+            # never gets the old login.
+            folder = copy.copy(conn.account)
+            self.upload_form.apply(
+                folder, lambda error: folder_kept(folder.upload_url, error))
+
+        def folder_kept(url, error):
+            if error is None:
+                try:
+                    conn.change_account(upload_url=url)
+                except OSError as e:
+                    error = e
+            if error is not None:
+                ended(error)        # the uploads go on as before
                 return
             conn.save_form(self.form, saved)
 
@@ -318,6 +328,9 @@ class PreferencesDialog(Adw.PreferencesDialog):
             # The upload folder is kept also when the connection is not.
             if self.window.uploads is not None:
                 self.window.uploads.configure()
+            ended(error)
+
+        def ended(error):
             if closed(self):
                 return
             self.save.set_sensitive(True)

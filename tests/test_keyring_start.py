@@ -9,6 +9,7 @@ from phosh_toolkit.http import origin
 from phosh_toolkit.proxy_login import COOKIES, CookieJar, ProxyCredentials
 from phosh_toolkit.route import REMOTE
 from phosh_toolkit.router import CONNECTING, OFFLINE
+from phosh_toolkit.upload_channel import Credentials, Folder
 
 from conftest import P12_PASSWORD, run_until, visible
 from test_keyring_worker import fill, preferences, prompt, start  # noqa: F401
@@ -175,6 +176,33 @@ def test_a_form_saved_during_the_start_is_newer(demo, monkeypatch):
     run_until(lambda: not conn.starting)
     assert conn.api.http.cookies == {origin(demo.url): "s=new"}
     assert conn.api.password == PASSWORD
+
+
+@pytest.mark.parametrize("signed_in", [True, False], ids=["password", "none"])
+def test_the_upload_folder_asks_after_the_start(start, prompt, signed_in):  # noqa: F811
+    def prepare():
+        store = settings.Store()
+        account = store.load()
+        account.upload_url = "https://up.example.org/music"
+        store.save(account)
+        Credentials(keyring.KEYRING).set("robin", "s3cret")
+        if not signed_in:
+            keyring.clear(keyring.PASSWORD)     # or its prompt was dismissed
+    window = start(locked=True, prepare=prepare)
+    uploads = window.uploads
+    run_until(lambda: prompt.calls)
+    pause(0.3)
+    assert len(prompt.calls) == 1
+    assert uploads.waiting_for == "Waiting for the keyring"
+    asked = ("read", keyring.UPLOAD_LOGIN)
+    prompt.answered.set()       # still strict: no call on the main thread
+    if signed_in:
+        run_until(lambda: isinstance(uploads.uploader.send, Folder))
+        assert asked in prompt.calls
+    else:       # the setup page does not need it: no second prompt
+        run_until(lambda: isinstance(visible(window), setup.SetupPage))
+        pause(0.3)
+        assert asked not in prompt.calls
 
 
 # --- Sign Out ------------------------------------------------------------

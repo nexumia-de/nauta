@@ -1,7 +1,7 @@
 """Saving a connection and signing in never ask the keyring on the main
 thread, where its unlock prompt would freeze the window (#242). Needs a
 display. What this does not show: a real keyring's prompt; the stand-in
-only waits like one. The upload folder's login is left out until #243."""
+only waits like one. The upload folder's login: test_upload_login.py."""
 import threading
 
 import gi
@@ -36,7 +36,7 @@ class Prompt:
         self.calls, self.refused = [], []
 
     def ask(self, name, kind):
-        if not self.strict or kind == keyring.UPLOAD_LOGIN:
+        if not self.strict:
             return
         self.calls.append((name, kind))
         if threading.current_thread() is threading.main_thread():
@@ -107,6 +107,7 @@ def preferences(window):
     dialog = PreferencesDialog(window)
     dialog.present(window)
     run_until(lambda: dialog.form.reading.arrived
+              and dialog.upload_form.reading.arrived
               and dialog.download_form.reading.arrived)
     return dialog
 
