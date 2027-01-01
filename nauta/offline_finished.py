@@ -30,6 +30,9 @@ class Finished:
         self.path = Path(path)
         self._lock = threading.Lock()
         self._songs = {}
+        # Jobs whose song the index has, but not on the disk yet: their
+        # records go after the next save that works (main loop only).
+        self.taken = []
         try:
             data = json.loads(self.path.read_text())
             if data["version"] == VERSION:
@@ -110,7 +113,19 @@ class TakeFinished:
         works in their folder."""
         for job, folder in self.finished.songs():
             self._take(job, folder)
-            self.finished.drop(job.id, job.target)
+            self._drop_finished(job)
+
+    def _drop_finished(self, job):
+        """The index has the song; its record goes as soon as the disk
+        says so as well."""
+        self.finished.taken.append(job)
+        self._drop_taken()
+
+    def _drop_taken(self):
+        if not self.store.unsaved:
+            taken, self.finished.taken = self.finished.taken, []
+            for job in taken:
+                self.finished.drop(job.id, job.target)
 
     def _take(self, job, folder):
         entry, path = self.store.songs.get(job.id), Path(folder) / job.target
