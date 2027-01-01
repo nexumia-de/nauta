@@ -74,6 +74,9 @@ class Account:
     # The WebDAV folder on the server songs from this phone are copied to
     # (docs/uploads.md), login in the keyring; "": no uploads.
     upload_url: str = ""
+    # The address has changed since logins name theirs (nauta.upload_login):
+    # one without an address is not for this one.
+    upload_login_named: bool = False
     # Smart downloads (docs/smart-downloads.md): off by default (owner,
     # nexumia-de/nauta#53), how many songs they keep, and whether they
     # make room for the user's own downloads.
