@@ -170,15 +170,13 @@ def probe_with(http):
 
 def _keep_secret(secret, auth):
     """In a worker: keep the password or the API key in the keyring and
-    forget the other one, later if the keyring did not take the first: its
-    prompt was just dismissed."""
+    forget the other one: later if the keyring refuses that, or did not
+    take the first, as its prompt was just dismissed then."""
     kept, dropped = (keyring.API_KEY, keyring.PASSWORD) if auth == API_KEY \
         else (keyring.PASSWORD, keyring.API_KEY)
     keyring.store(kept, secret)
-    if keyring.KEYRING.session_only(kept):
+    if keyring.KEYRING.session_only(kept) or not keyring.clear(dropped):
         keyring.KEYRING.forget_later(dropped)
-    else:
-        keyring.clear(dropped)
 
 
 def sign_in(connection, url, user, secret, done, auth=PASSWORD, keep=None):

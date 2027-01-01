@@ -288,6 +288,11 @@ secret or anything made from one, whose entry must not be used:
   the download server along with the music server's: it is unlocked then,
   or does not prompt for a removal, so there is no prompt just for that. The
   setup page already asks for the proxy login, so that is soon.
+- **Except a `clear()` of what could not be read.** After a dismissed prompt
+  the connection form is empty, and saving it clears the proxy login it
+  never saw (until the toolkit's form leaves it alone, phosh-toolkit#310).
+  Refused, that is not noted: the login is there again at the next start,
+  as before #250.
 - The entries themselves are stored as released versions do, so theirs go
   on working and an older version can read new ones. An old password that
   a version up to v0.7.2 already left beside a new account can't be

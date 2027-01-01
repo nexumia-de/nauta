@@ -6,7 +6,7 @@ import logging
 import threading
 
 from phosh_toolkit import tasks
-from phosh_toolkit.keyring import Keyring
+from phosh_toolkit.keyring import Keyring, KeyringUnavailable
 
 log = logging.getLogger("nauta.forgetting")
 
@@ -30,6 +30,8 @@ class ForgettingKeyring(Keyring):
         self._turns = {}
         # hold(): store() does not make these valid yet.
         self._held = set()
+        # The keyring did not say whether it has these.
+        self._unread = set()
         # Forgotten and neither removed nor stored again: never read, and
         # a worker may remove them.
         self._forgotten = self._noted()
@@ -61,8 +63,14 @@ class ForgettingKeyring(Keyring):
         self._try_note(add=kinds)
 
     def clear(self, kind):
+        """Made up for like forget() when it is refused, unless the secret
+        could not be read either: the connection form clears what it did
+        not get to see, which nobody asked for."""
         with self._turn(kind):
-            return self._clear(kind)
+            gone = self._clear(kind)
+            if not gone and kind not in self._unread:
+                self.forget_later(kind)
+            return gone
 
     def _turn(self, kind):
         return self._turns.setdefault(kind, threading.Lock())
@@ -83,10 +91,9 @@ class ForgettingKeyring(Keyring):
         gone = super().clear(kind)
         if gone:
             self._forgotten.discard(kind)
+            self._unread.discard(kind)
             if kind not in self._held:
                 self._try_note(remove=[kind])
-        else:
-            self.forget_later(kind)
         return gone
 
     def _answered(self):
@@ -101,8 +108,13 @@ class ForgettingKeyring(Keyring):
         if kind in self._forgotten:
             return None
         asks = kind not in self._memory
-        value = super().read(kind)
+        try:
+            value = super().read(kind)
+        except KeyringUnavailable:
+            self._unread.add(kind)
+            raise
         if asks:
+            self._unread.discard(kind)
             self._answered()
         return value
 
@@ -114,6 +126,7 @@ class ForgettingKeyring(Keyring):
             if kind not in self._held:
                 self._settle(kind)
         if not refused:
+            self._unread.discard(kind)
             self._answered()
 
     def hold(self, *kinds):
@@ -140,4 +153,5 @@ class ForgettingKeyring(Keyring):
         """As after a restart."""
         super().forget_memory()
         self._held.clear()
+        self._unread.clear()
         self._forgotten = self._noted()

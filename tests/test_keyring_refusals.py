@@ -23,12 +23,13 @@ SECRETS = {connection.PASSWORD: PASSWORD, connection.API_KEY: API_KEY}
 class Libsecret:
     """One keyring for all schemas. `locked`: everything that needs it
     unlocked prompts (noted in `prompts`) and the prompt is dismissed; as
-    in the Flatpak, a removal prompts too."""
+    in the Flatpak, a removal prompts too. `keeps`: only removals fail."""
     COLLECTION_DEFAULT = "default"
     SearchFlags = SimpleNamespace(ALL=0)
 
     def __init__(self):
         self.entries, self.prompts, self.locked = {}, [], False
+        self.keeps = False
 
     def unlocked(self, what, schema, kind):
         if self.locked:
@@ -46,6 +47,8 @@ class Libsecret:
 
         def clear(_schema, attributes, _cancel):
             self.unlocked("clear", schema, attributes["kind"])
+            if self.keeps:
+                raise RuntimeError("not removed")
             return self.entries.pop((schema, attributes["kind"]), None) is not None
 
         def search(_schema, attributes, _flags, _cancel):
@@ -108,6 +111,11 @@ def form(conn, url):
         conn.change_account(remote_url=url)
         kept(None)
     return keep
+
+
+def proxy_login(url):
+    """What ProxyCredentials stores."""
+    return json.dumps({url: {"user": "phone", "password": "s3cret"}})
 
 
 # --- an old password with a new account --------------------------------
@@ -249,7 +257,7 @@ def test_a_refused_sign_out_is_made_up_for(demo, libsecret):
 
 
 def test_a_refused_removal_of_metube_too(libsecret):
-    login = json.dumps({"https://metube.example.org": ["phone", "s3cret"]})
+    login = proxy_login("https://metube.example.org")
     libsecret.entries[METUBE, CREDENTIALS] = login
     libsecret.entries[SERVER, CREDENTIALS] = login
     libsecret.locked = True
@@ -272,6 +280,48 @@ def test_a_secret_stored_again_is_not_removed(libsecret):
     restart()
     assert keyring.lookup(COOKIES) is None
     assert keyring.lookup(keyring.UPLOAD_LOGIN) == "new"
+
+
+def test_a_login_that_could_not_be_read_is_not_removed(demo, libsecret):
+    """After a dismissed prompt the connection form is empty, and saving it
+    clears what it did not read. Nobody asked for that: the proxy login is
+    there again once the keyring answers."""
+    account(demo.url)
+    login = proxy_login(demo.url)
+    cookies = json.dumps({demo.url: "session=1"})
+    libsecret.entries.update({(SERVER, keyring.PASSWORD): PASSWORD,
+                              (SERVER, CREDENTIALS): login,
+                              (SERVER, COOKIES): cookies})
+    libsecret.locked = True
+    conn = started()
+
+    def keep(kept):
+        conn.proxy_cookies.save({})
+        conn.proxy_credentials.set(demo.url, "", "")
+        kept(None)
+    assert sign_in(conn, demo.url, keep=keep) is None
+    libsecret.locked = False
+    conn = started()
+    assert conn.proxy_credentials.get(demo.url) == ("phone", "s3cret")
+    assert conn.proxy_cookies.load() == {demo.url: "session=1"}
+    assert libsecret.entries[SERVER, CREDENTIALS] == login
+    assert libsecret.entries[SERVER, COOKIES] == cookies
+
+
+@pytest.mark.parametrize("auth", KINDS)
+def test_the_other_secret_goes_when_only_its_removal_is_refused(
+        demo, libsecret, auth):
+    """The old one could not be read at the start, the new one is stored."""
+    other, = set(KINDS) - {auth}
+    account(demo.url, auth=other)
+    libsecret.entries[SERVER, KINDS[other]] = "old secret"
+    libsecret.locked = True
+    conn = started()
+    libsecret.locked, libsecret.keeps = False, True
+    assert sign_in(conn, demo.url, auth) is None
+    libsecret.keeps = False
+    assert secret_of(started()) == SECRETS[auth]
+    assert libsecret.entries == {(SERVER, KINDS[auth]): SECRETS[auth]}
 
 
 def test_the_other_secret_goes_after_a_refusal(demo, libsecret):
