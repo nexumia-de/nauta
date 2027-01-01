@@ -303,6 +303,8 @@ secret or anything made from one, whose entry must not be used:
   recognised.
 - Someone who dismisses the prompt while signing in signs in again at the
   next start, also with the same account as before.
+- The upload folder's login names its address in the entry instead
+  ([uploads](uploads.md#the-login-and-its-address), #254).
 - Changing the address in the preferences keeps the password: that is the
   same server under another address.
 
