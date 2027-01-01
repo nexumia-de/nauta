@@ -1,6 +1,7 @@
 """Shared fixtures: the demo Navidrome stand-in, optionally behind mutual
 TLS with certificates made by openssl for each test session
 (phosh_toolkit.testing)."""
+import faulthandler
 import os
 import sys
 from pathlib import Path
@@ -19,6 +20,16 @@ from phosh_toolkit.testing import P12_PASSWORD, make_pki, run_until  # noqa: E40
 from nauta.demo import DemoMeTube, DemoServer, DemoYouTubeMusic  # noqa: E402
 
 DEMO = Path(__file__).resolve().parent / "data" / "demo"
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_configure(config):
+    """A crash prints the stack of the thread that crashed. pytest's own
+    setting, made just before, prints all threads, newest first, and
+    Python stops after 100: in a whole run the main thread, the oldest,
+    was missing (#253). faulthandler_timeout still prints them all."""
+    # A copy: pytest puts a file in the place of stderr during a test.
+    faulthandler.enable(file=os.dup(sys.__stderr__.fileno()), all_threads=False)
 
 
 @pytest.fixture(autouse=True)

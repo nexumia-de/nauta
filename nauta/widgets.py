@@ -252,6 +252,11 @@ def _add_actions(row, box, song, actions):
     # one of the same widget claims the press, but on a parent the long
     # press's timer would go on during the swipe (#192).
     swipe.add_controller(press)
+    # GTK does not end a press when its widget leaves the screen (Next Up
+    # filled again, the window closed), and a row that something still
+    # holds would open its menu there: GTK crashes on a row without a
+    # window (#253).
+    swipe.connect("unmap", lambda _: press.reset())
     row.set_child(swipe)
 
 
