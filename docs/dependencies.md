@@ -29,6 +29,11 @@ it exists from `v0.29.0` on, so never pin an older tag. The three
 reusable workflows in `.github/workflows` pin the same commit;
 `python3 ../phosh-toolkit/scripts/check_pins.py --strict de.nexumia.Nauta.yml`
 says so.
+Dependabot proposes new toolkit tags for the workflows weekly;
+`.github/dependabot.yml` excludes the toolkit, and only the toolkit, from
+Dependabot's three-day wait for young releases
+([why](../../phosh-toolkit/docs/dependency-updates.md#dependabots-waiting-time)).
+
 GPL-3.0-or-later code may be combined with Nauta's AGPL-3.0-or-later
 (section 13 of both licences).
 
