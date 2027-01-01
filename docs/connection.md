@@ -372,10 +372,11 @@ One place does it, `nauta/keeping.py` (`Keeping`, for `Connection`,
 | `try_save()` | logged                    | what nobody has to know, or waits for  |
 
 The window turns `not-saved` into the toast, in the preferences when they
-are open, as they cover its own; a new one replaces the last. A new setting
-calls `keep()`.
+are open (the topmost, Ctrl+, opens them again), as they cover its own; a
+new one replaces the last. A new setting calls `keep()`.
 
-The index of the downloads has its own file and is not part of this (#258).
+The index of the downloads has its own file and is not part of this (#258); what
+follows a setting there needs that fix.
 `tests/test_full_disk.py`, `tests/test_full_disk_settings.py`; the saves are
 made to fail there, no disk was really full.
 

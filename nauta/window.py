@@ -489,8 +489,9 @@ class Window(Adw.ApplicationWindow):
         if self._not_saved is not None:
             self._not_saved.dismiss()
         self._not_saved = toast
-        next((d for d in self.get_dialogs()
-              if isinstance(d, Adw.PreferencesDialog)), self.toasts).add_toast(toast)
+        over = [d for d in self.get_dialogs() if isinstance(d, Adw.PreferencesDialog)]
+        # The last one is on top (Ctrl+, opens them a second time).
+        (over[-1] if over else self.toasts).add_toast(toast)
 
     def _set_wide(self, wide):
         self._wide = wide

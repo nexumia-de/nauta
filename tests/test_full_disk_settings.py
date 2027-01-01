@@ -196,3 +196,15 @@ def test_only_the_last_toast_stays(
     run_until(lambda: window.get_visible_dialog() is None)
     window.set_offline_mode(False)
     assert len(shown) == 5 and shown[3] in gone and shown[4] not in gone
+
+
+def test_told_in_the_preferences_on_top(
+        start, account_unwritable, monkeypatch):  # noqa: F811
+    """Ctrl+, in the preferences opens them again, over the first ones."""
+    window = online(start)
+    below, above = preferences(window), preferences(window)
+    hidden = toasts_on(below, monkeypatch)
+    shown = toasts_on(above, monkeypatch)
+    account_unwritable()
+    above._on_style("dark")
+    assert shown == [NOT_SAVED] and not hidden
