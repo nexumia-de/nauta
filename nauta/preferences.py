@@ -11,7 +11,7 @@ from nauta import loudness, settings
 from nauta.find import download_form, format_row
 from nauta.offline_list import DownloadedPage
 from nauta.offline_preferences import offline_page
-from nauta.setup import connection_form
+from nauta.setup import connection_form, show_save_error
 from nauta.sync.preferences import DevicesPage
 from nauta.upload_ui import folder_form, upload_all_group, valid
 from nauta.widgets import button_row
@@ -243,17 +243,30 @@ class PreferencesDialog(Adw.PreferencesDialog):
         def done(answers, http):
             if closed(self):    # the proxy's login came through late
                 return
-            self.download_save.set_sensitive(True)
             if answers is None:
+                busy(False)
                 return
-            self.download_form.apply(dl.account)
-            dl.save()
-            dl.reconnect()
+            dl.save_form(self.download_form, saved)
+
+        def saved(error):
+            if error is None:
+                dl.reconnect()
+            if closed(self):
+                return
+            busy(False)
+            if error is not None:
+                show_save_error(self, self.download_form, error)
+                return
             self.download_remove.set_visible(True)
             self.toast("Saved")
 
+        def busy(saving):
+            self.download_save.set_sensitive(not saving)
+            # Removed now, the server would be back once it is saved.
+            self.download_remove.set_sensitive(not saving)
+
         if self.download_form.check(done):
-            self.download_save.set_sensitive(False)
+            busy(True)
 
     def _on_download_remove(self, *_):
         dialog = Adw.AlertDialog(
@@ -286,20 +299,27 @@ class PreferencesDialog(Adw.PreferencesDialog):
         def done(answers, http):
             if closed(self):    # the proxy's login came through late
                 return
-            self.save.set_sensitive(True)
-            if answers is None:
+            # The upload folder may have been edited meanwhile.
+            if answers is None or not valid(self.upload_form):
+                self.save.set_sensitive(True)
                 return
-            if not valid(self.upload_form):     # edited meanwhile
-                return
-            self.form.apply(conn.account)
+            # Still asks the keyring here (#243).
             self.upload_form.apply(conn.account)
             conn.save()
-            conn.load_certificate()
-            conn.load_proxy_login()
+            conn.save_form(self.form, saved)
+
+        def saved(error):
+            if error is None:
+                conn.reconnect()
+            # The upload folder is kept also when the connection is not.
             if self.window.uploads is not None:
                 self.window.uploads.configure()
-            conn.base_url = conn.api.base_url = ""
-            conn.resolve()
+            if closed(self):
+                return
+            self.save.set_sensitive(True)
+            if error is not None:
+                show_save_error(self, self.form, error)
+                return
             self.toast("Saved")
 
         if self.form.check(done):

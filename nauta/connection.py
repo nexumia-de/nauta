@@ -4,7 +4,7 @@ itself is phosh_toolkit.router.Router."""
 import logging
 
 from gi.repository import GObject
-from phosh_toolkit import tasks, tls
+from phosh_toolkit import tasks
 from phosh_toolkit.proxy_login import CookieJar, ProxyCredentials
 from phosh_toolkit.http import NETWORK, SERVER, HttpError
 from phosh_toolkit.router import CONNECTING, OFFLINE, Router  # noqa: F401
@@ -12,6 +12,7 @@ from phosh_toolkit.router import CONNECTING, OFFLINE, Router  # noqa: F401
 from nauta import keyring, settings
 from nauta.api import API_KEY_EXTENSION, Subsonic, extensions
 from nauta.quiet import Quiet
+from nauta.route_login import RouteLogin
 
 log = logging.getLogger("nauta.connection")
 
@@ -20,7 +21,7 @@ PASSWORD = "password"
 API_KEY = "api-key"
 
 
-class Connection(Quiet, Router):
+class Connection(Quiet, RouteLogin, Router):
     """state: "connecting", "local", "remote" or "offline" (also while
     Offline Mode is on, `quiet`)."""
     __gsignals__ = {
@@ -39,27 +40,24 @@ class Connection(Quiet, Router):
         self.store = store or settings.Store()
         self.account = self.store.load()
         self.api = Subsonic()
-        self.certificate_error = None
         if self.account.signed_in:
             self.api.user = self.account.user_name
             if self.account.auth == API_KEY:
                 self.api.api_key = keyring.lookup(keyring.API_KEY) or ""
             else:
                 self.api.password = keyring.lookup(keyring.PASSWORD) or ""
-        self.load_certificate()
         # A reverse proxy's own login (docs/connection.md): its session
         # cookies, or its HTTP Basic user name and password.
         self.proxy_cookies = CookieJar(keyring.KEYRING)
         self.proxy_credentials = ProxyCredentials(keyring.KEYRING)
-        self.load_proxy_login()
+        self.load_login()
         if self.account.offline_mode:
             self.set_quiet(True)
         elif self.serverless:
             self._silence()
 
-    def load_proxy_login(self):
-        self.api.http.cookies = self.proxy_cookies.load()
-        self.api.http.proxy_auth = self.proxy_credentials.headers()
+    def certificate_file(self):
+        return settings.certificates()
 
     # --- account -----------------------------------------------------
 
@@ -87,32 +85,17 @@ class Connection(Quiet, Router):
         self.api.base_url = ""
         self._silence()
 
-    def load_certificate(self):
-        self.certificate_error = None
-        self.api.http.certificate = None
-        if not self.account.certificate:
-            return
-        try:
-            self.api.http.certificate = settings.certificates().load()
-        except (OSError, tls.CertificateError) as e:
-            self.certificate_error = str(e)
-            log.warning("client certificate: %s", e)
-
     def save(self):
         self.store.save(self.account)
 
     def signed_in_as(self, user, secret, info, auth=PASSWORD):
-        """Keep the password or the API key (`auth`) in the keyring and
-        forget the other one."""
+        """The account of a sign-in whose password or API key (`auth`) is
+        in the keyring already (_keep_secret)."""
         self.account.user_name = user
         self.account.without_server = False
         self.account.auth = auth
         self.account.server_type = info.get("type", "")
         self.account.server_version = info.get("serverVersion", "")
-        kept, dropped = (keyring.API_KEY, keyring.PASSWORD) if auth == API_KEY \
-            else (keyring.PASSWORD, keyring.API_KEY)
-        keyring.store(kept, secret)
-        keyring.clear(dropped)
         self.api.user = user
         self.api.password, self.api.api_key = ("", secret) if auth == API_KEY \
             else (secret, "")
@@ -172,10 +155,21 @@ def probe_with(http):
     return probe
 
 
-def sign_in(connection, url, user, secret, done, auth=PASSWORD):
+def _keep_secret(secret, auth):
+    """In a worker: keep the password or the API key in the keyring and
+    forget the other one."""
+    kept, dropped = (keyring.API_KEY, keyring.PASSWORD) if auth == API_KEY \
+        else (keyring.PASSWORD, keyring.API_KEY)
+    keyring.store(kept, secret)
+    keyring.clear(dropped)
+
+
+def sign_in(connection, url, user, secret, done, auth=PASSWORD, keep=None):
     """Check the credentials with ping at `url`; done(info, error) with
     the server's answer. `secret` is the password, or with auth=API_KEY
-    an API key, which must belong to `user` (getUser)."""
+    an API key, which must belong to `user` (getUser). `keep(kept)` saves
+    what belongs to the account once the server has accepted it, and calls
+    kept(error): only then the account is signed in."""
     api = Subsonic(connection.api.http)
     api.user = user
     if auth == API_KEY:
@@ -199,10 +193,26 @@ def sign_in(connection, url, user, secret, done, auth=PASSWORD):
         return info
 
     def finished(info, error):
-        if error is None:
-            connection.api.base_url = url
-            connection.base_url = url
-            connection.signed_in_as(user, secret, info, auth)
-        done(info, error)
+        if error is not None:
+            done(None, error)
+            return
+
+        def kept(error):
+            if error is not None:
+                done(None, error)
+                return
+            tasks.run(_keep_secret, stored, secret, auth)
+
+        def stored(_result, error):
+            if error is None:
+                connection.api.base_url = url
+                connection.base_url = url
+                connection.signed_in_as(user, secret, info, auth)
+            done(info, error)
+
+        if keep is None:
+            kept(None)
+        else:
+            keep(kept)
 
     tasks.run(work, finished)

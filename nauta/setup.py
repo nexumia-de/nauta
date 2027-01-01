@@ -7,6 +7,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 from phosh_toolkit.connection_form import ConnectionForm, describe_error
 from phosh_toolkit.form_message import FormMessage
 from phosh_toolkit.http import AUTH
+from phosh_toolkit.route import AddressError
 from phosh_toolkit.widgets import weakly
 
 from nauta import NAME, USER_AGENT, connection, settings
@@ -21,6 +22,27 @@ def connection_form(window, account):
                          "directly. The local address is used only on the "
                          "networks listed here.",
         proxy_basic=True)
+
+
+def save_error(error):
+    """Why RouteLogin.save_form() could not keep the form, for the person."""
+    if isinstance(error, AddressError):
+        return str(error)
+    reason = getattr(error, "strerror", None) or str(error)
+    return f"Can't save the connection: {reason}" if reason \
+        else "Can't save the connection"
+
+
+def show_save_error(page, form, error):
+    """Under the form on `page` (a page or dialog with a `window`), or as
+    the window's toast when it was closed meanwhile."""
+    if page.get_parent() is None:
+        page.window.toast(save_error(error))
+    elif isinstance(error, AddressError):
+        # addresses() checks the remote row first and marks the wrong one.
+        form.address_message(str(error), not form.remote.has_css_class("error"))
+    else:       # the certificate's file could not be written
+        form.server_message.show(save_error(error), form.cert_row)
 
 
 def _bottom_bar(label, other=None):
@@ -228,6 +250,9 @@ class SignInPage(Adw.NavigationPage):
 
         def done(info, error):
             self.button.set_sensitive(True)
+            if isinstance(error, (OSError, AddressError)):  # from keep()
+                self.message.show(save_error(error))
+                return
             if error is not None:
                 if auth == connection.API_KEY and getattr(error, "kind", None) == AUTH:
                     text = "Wrong API key"
@@ -238,16 +263,17 @@ class SignInPage(Adw.NavigationPage):
                 self.password.grab_focus()
                 self.password.select_region(0, -1)
                 return
-            self.form.apply(conn.account)
-            conn.save()
-            conn.load_certificate()
-            conn.load_proxy_login()
             conn.resolve()
             self.window.show_library()
             if not conn.account.local_url:
                 _offer_home_network(self.window)
 
+        def keep(kept):
+            """The address, certificate and proxy login, once the server
+            has accepted the user."""
+            conn.save_form(self.form, kept)
+
         secret = self.password.get_text()
         if auth == connection.API_KEY:
             secret = secret.strip()     # pasted keys often bring a newline
-        connection.sign_in(conn, self.url, user, secret, done, auth)
+        connection.sign_in(conn, self.url, user, secret, done, auth, keep)

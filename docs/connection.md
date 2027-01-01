@@ -202,6 +202,35 @@ row into an "API Key" row. Navidrome makes keys per player under
   longer "The server didn't accept the … Sign in again." was cut to
   "The server didn't accept the API …" on the phone.
 
+# Saving and the keyring's prompt
+
+A locked keyring answers only after its unlock prompt, and a call on the
+main thread freezes the window until then (#242). `RouteLogin`
+(`nauta/route_login.py`), shared by `Connection` and `Downloads`, keeps
+and reads the certificate and the proxy login:
+
+- `save_form(form, done)` writes the form's secrets in a worker
+  (`ConnectionForm.apply(account, done)`, toolkit v0.30.0), reads them
+  back there, and only then changes the account, the account file and the
+  login in use, all at once. Until then, and after an error, the old
+  connection goes on. `reconnect()` then looks for the route.
+- The page stays `waiting` until `done`, so closing it loses nothing
+  ([closed pages](closed-pages.md)). An error is shown in the form, or as
+  the window's toast when the page was closed meanwhile.
+- Signing in: once the server has accepted the user, the form is saved,
+  then the password goes into the keyring, then the account is signed in.
+  An app that is killed in between starts on the setup page with the
+  address filled in.
+- While MeTube's form is being saved, Remove MeTube Server is off: the
+  server would be back at the end.
+
+Still on the main thread: the start, Sign Out and Remove MeTube Server
+(#244) and the upload folder's login (#243).
+
+Tests: `tests/test_keyring_worker.py`, with a keyring that refuses the
+main thread and can be held back like a prompt. Not tried with a real
+prompt or on a phone.
+
 # Verified (2026-11-04, cloud container)
 
 `tests/test_api.py` and `tests/test_ui.py` against `nauta/demo.py`,
