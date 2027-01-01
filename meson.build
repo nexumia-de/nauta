@@ -71,6 +71,7 @@ python.install_sources(
   'nauta/offline_preferences.py',
   'nauta/offline_quality.py',
   'nauta/offline_requality.py',
+  'nauta/offline_saving.py',
   'nauta/offline_store.py',
   'nauta/offline_sync.py',
   'nauta/offline_updates.py',

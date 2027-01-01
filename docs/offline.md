@@ -248,7 +248,8 @@ no song is fetched twice.
 
 | Module | Job |
 |---|---|
-| `offline_store` | The index: reference counts, snapshots, undo, stray files. Pure |
+| `offline_store` | The index: reference counts, undo, stray files. Pure |
+| `offline_saving` | The index and the page snapshots on the disk: read, written, kept for the next try when a write fails ([a full disk](#a-full-disk)). A mixin of the store |
 | `offline_entries` | Where an entry's file is (also in another quality), what it takes, what a removal or a change of quality keeps for undo. Pure |
 | `offline_requality` | The index's sizes (what a collection frees) and Download Again with undo. Pure; a mixin of the store |
 | `offline_quality` | The quality presets and the space limits. Pure |
@@ -415,6 +416,33 @@ with the last one.
 - Signing out (also from the preferences) closes `Offline`; the next
   sign-in opens the downloads of the account signed in.
 
+# A full disk
+
+`Store.save()` never raises (#258, `offline_saving.py`): what is in memory
+counts, `Store.unsaved` says why the disk does not have it, and the next
+save writes everything that is missing, page snapshots before the index.
+A file is replaced whole or stays as it was.
+
+- **A sync** goes on to the next collection and ends. Before, the error
+  left `Updates.running` set, and no sync ran until a restart.
+- **Removing** works at once: when Undo is over the files are deleted, and
+  then the index is saved in the room they leave.
+- **Tried again** after files were deleted, every 10 s (`_on_check`) and
+  when the downloads close. The first check that still fails says "Can't
+  save the list of downloads: No space left on device", once per full disk.
+- **Files left behind** (`Store.take_stale()`: the old quality, a replaced
+  song) stay until the index is saved: the one on the disk still names
+  them. So does the record of a song that finished in the user's folder.
+- **Move Downloads** is the exception that does need the index on the disk:
+  `commit_move()` raises, the copy goes, the song stays at its old place
+  and the move ends, saying how many songs could not be moved. Before, the
+  copy was deleted and the old file after it.
+
+Closed while the disk is still full, the app starts with the index of
+before: a removed collection is listed again, without the files that were
+deleted, e.g. when they were on a card and the full disk is the app's.
+Removing it again is enough.
+
 # Network
 
 `download_network.allowed(policy, available, metered, route)`:
@@ -526,6 +554,9 @@ screenshots (`release.toml` shot `downloaded-album`); `app.offline-mode` switche
 Offline Mode, `app.go-offline-with('<album id>')` downloads an album and
 then switches it on (shot `offline`).
 
+- `tests/test_offline_full_disk.py`: a sync, removing, Remove All with Undo,
+  Download Again, closing and Move Downloads while writes below the
+  downloads directory fail half way.
 - `tests/test_offline_finished.py`: closed or killed as a song finishes
   (the files as they are at every write of the queue file, copied and
   started again; no real kill, no power cut), the user's file at the name,

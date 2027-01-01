@@ -13,6 +13,8 @@ import threading
 from gi.repository import GLib
 from phosh_toolkit import download_publish
 
+from nauta.offline_jobs import unlink
+
 NAME_TRIES = 20
 
 # One move at a time, also after the account was opened again: a stopped
@@ -76,8 +78,11 @@ class Move:
                 result.failed += 1
                 result.problem = str(e)
                 log.info("move %s: %s", song_id, e)
-                if self.store.folder and not os.path.isdir(self.store.folder):
-                    break       # the card went away: the rest waits
+                if self.store.unsaved or self.store.folder \
+                        and not os.path.isdir(self.store.folder):
+                    # The disk of the index is full, or the card went
+                    # away: the rest waits.
+                    break
             GLib.idle_add(progress, result.moved + result.failed, total,
                           priority=GLib.PRIORITY_DEFAULT)
         GLib.idle_add(self._moved, result, finished,
@@ -109,13 +114,16 @@ class Move:
     def _commit(self, song_id, source, target, folder, rel):
         """The copy is on the disk: the index gets its place and the old
         file goes, or the copy if the song changed meanwhile."""
-        kept = self._on_main(
-            lambda: self.store.commit_move(song_id, source, folder, rel))
-        if not kept:
+        def commit():
             try:
-                target.unlink()
+                return self.store.commit_move(song_id, source, folder, rel)
             except OSError:
-                pass
+                # Here, not in the worker: it gives up waiting when the
+                # account closes, and the index may still take the copy.
+                unlink(target)
+                raise
+        if not self._on_main(commit):
+            unlink(target)
             return False
         self._on_main(self._unlink_stale)
         return True
@@ -128,12 +136,14 @@ class Move:
 
     def _on_main(self, call):
         """Run `call` on the main loop and wait for its result (from a
-        worker thread)."""
-        done, box = threading.Event(), []
+        worker thread), which may be its OSError."""
+        done, box, failed = threading.Event(), [], []
 
         def run():
             try:
                 box.append(call())
+            except OSError as e:
+                failed.append(e)
             finally:
                 done.set()
             return GLib.SOURCE_REMOVE
@@ -141,4 +151,6 @@ class Move:
         while not done.wait(0.5):
             if self._closed:
                 raise OSError("closed")
+        if failed:
+            raise failed[0]
         return box[0] if box else None

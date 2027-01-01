@@ -163,6 +163,14 @@ class Jobs:
             for target in entry_targets(song_id, entry):
                 remove(self.root, target)
         self.extras.discard(dropped)
+        # There may be room for the index now.
+        self._save_again()
+
+    def _save_again(self):
+        """Save the index if that failed before (a full disk), and then
+        delete the files that waited for it."""
+        if self.store.unsaved and self.store.save():
+            self._unlink_stale()
 
     def _unlink_stale(self):
         """Delete the files the index has left behind."""

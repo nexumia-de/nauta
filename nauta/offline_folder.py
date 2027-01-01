@@ -145,7 +145,17 @@ class Folder:
     def _on_check(self):
         if not self._closed:
             self.check_folders()
+            self._save_again()
+            self._report_unsaved()
         return GLib.SOURCE_CONTINUE
+
+    def _report_unsaved(self):
+        """Say once that the index can't be saved: closing the app now
+        would lose the last changes."""
+        reason = self.store.unsaved
+        if reason and not self._unsaved_reported:
+            self.emit("problem", f"Can't save the list of downloads: {reason}")
+        self._unsaved_reported = bool(reason)
 
     def folder_problem(self):
         """Why downloads wait for their folder (the card is out, the

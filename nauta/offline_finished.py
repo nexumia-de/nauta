@@ -110,6 +110,12 @@ class TakeFinished:
         works in their folder."""
         for job, folder in self.finished.songs():
             self._take(job, folder)
+            self._drop_finished(job)
+
+    def _drop_finished(self, job):
+        """The index has the song; not before the disk says so as well.
+        A record that stays for that is dropped by the next start."""
+        if not self.store.unsaved:
             self.finished.drop(job.id, job.target)
 
     def _take(self, job, folder):
