@@ -1,0 +1,1 @@
+* **Fix**: #253, a song row's long press ends when the row leaves the screen ([swipe](../library.md#swipe-swipepy)): on an old row of Next Up that something still held, its menu crashed GTK. Two new tests in `tests/test_swipe_pointer.py` fail at 5bc20ca. A crash in the tests prints the crashed thread's stack ([dev environment](../dev-environment.md)).

@@ -99,6 +99,12 @@ longer than 120 s prints the stack of every thread
 (`faulthandler_timeout` in `pyproject.toml`), also when it hangs outside
 `run_until`.
 
+A crash (segmentation fault) prints the stack of the thread that
+crashed, not of all: Python stops after 100 threads, newest first, and a
+whole run has more, so the main thread was missing (`pytest_configure`
+in `tests/conftest.py`, #253). For GTK's side of it run the test under
+`gdb -batch -ex run -ex bt --args`.
+
 `NAUTA_DEBUG=1` logs the route, proxy requests and playback.
 `NAUTA_KEYRING=memory` keeps secrets in memory (tests, screenshots).
 Screenshots of other states: `-a "app.show-view(1)"` (Artists),
