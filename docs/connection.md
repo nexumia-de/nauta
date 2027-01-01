@@ -4,7 +4,7 @@ title: Connection, home network, client certificates and the password
 description: How Nauta picks the local address on a listed home Wi-Fi and the remote address elsewhere, presents a client certificate, keeps the password in the keyring and sends it only in request bodies.
 tags: [connection, network, mtls, tls, keyring, security, subsonic]
 resource: ../nauta/connection.py
-generated: { by: claude-code/2.1.317, at: 2027-01-01T16:40:00Z }
+generated: { by: claude-code/2.1.317, at: 2027-01-01T17:00:00Z }
 ---
 
 The route, client certificates, connection form, keyring and media
@@ -225,6 +225,10 @@ and reads the certificate and the proxy login:
   then the password goes into the keyring, then the account is signed in.
   An app that is killed in between starts on the setup page with the
   address filled in.
+- After a dismissed prompt the form can't show the proxy login and its
+  cookies. Saving then leaves them in the keyring, unless a new login was
+  typed or signed in with (toolkit v0.32.0,
+  `tests/test_keyring_dismissed.py`).
 - While MeTube's form is being saved, Remove MeTube Server is off: the
   server would be back at the end.
 
@@ -288,11 +292,11 @@ secret or anything made from one, whose entry must not be used:
   the download server along with the music server's: it is unlocked then,
   or does not prompt for a removal, so there is no prompt just for that. The
   setup page already asks for the proxy login, so that is soon.
-- **Except a `clear()` of what could not be read.** After a dismissed prompt
-  the connection form is empty, and saving it clears the proxy login it
-  never saw (until the toolkit's form leaves it alone, phosh-toolkit#310).
-  Refused, that is not noted: the login is there again at the next start,
-  as before #250.
+- **Except a `clear()` of what could not be read.** Nobody asked for the
+  removal of a secret the app never saw, so a refused one is not noted and
+  the secret is there again at the next start, as before #250. The
+  connection form leaves such a proxy login alone by itself since toolkit
+  v0.32.0 ([saving](#saving)).
 - The entries themselves are stored as released versions do, so theirs go
   on working and an older version can read new ones. An old password that
   a version up to v0.7.2 already left beside a new account can't be

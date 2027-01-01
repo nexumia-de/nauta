@@ -3,7 +3,7 @@ type: Reference
 title: Bundled dependencies
 description: Nauta bundles phosh-toolkit's shared package and the Noto Sans CJK font; everything else comes from the GNOME runtime.
 tags: [dependencies, licensing, flatpak]
-generated: { by: claude-code/2.1.317, at: 2026-11-04T20:10:00Z }
+generated: { by: claude-code/2.1.317, at: 2027-01-01T16:05:00Z }
 ---
 
 # Rules
@@ -17,11 +17,18 @@ installs no licence files.
 
 | Module | Version | Licence | Licence files |
 |---|---|---|---|
-| `phosh-toolkit` | tag `v0.31.0` (commit `328bcc8`) | GPL-3.0-or-later (own code, same author) | `LICENSE` → `/app/share/licenses/<app id>/phosh-toolkit/` |
+| `phosh-toolkit` | tag `v0.32.0` (commit `f6b4e2d`) | GPL-3.0-or-later (own code, same author) | `LICENSE` → `/app/share/licenses/<app id>/phosh-toolkit/` |
 | `noto-cjk` | tag `Sans2.004`, `Sans/Variable/OTC/NotoSansCJK-VF.otf.ttc` | OFL-1.1 (read from the tag's `LICENSE`) | `LICENSE` → `/app/share/licenses/<app id>/noto-cjk/` |
 
 Only `lib/phosh_toolkit/` is installed: the shared connection and
 playback code ([shared connection](../../phosh-toolkit/docs/shared-connection.md)).
+The toolkit's own `scripts/install-lib.sh` does it, which knows the files
+of the package
+([toolkit usage](../../phosh-toolkit/docs/toolkit-usage.md#3c-shared-python-package));
+it exists from `v0.29.0` on, so never pin an older tag. The three
+reusable workflows in `.github/workflows` pin the same commit;
+`python3 ../phosh-toolkit/scripts/check_pins.py --strict de.nexumia.Nauta.yml`
+says so.
 GPL-3.0-or-later code may be combined with Nauta's AGPL-3.0-or-later
 (section 13 of both licences).
 

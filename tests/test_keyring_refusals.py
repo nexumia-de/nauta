@@ -283,9 +283,9 @@ def test_a_secret_stored_again_is_not_removed(libsecret):
 
 
 def test_a_login_that_could_not_be_read_is_not_removed(demo, libsecret):
-    """After a dismissed prompt the connection form is empty, and saving it
-    clears what it did not read. Nobody asked for that: the proxy login is
-    there again once the keyring answers."""
+    """Something clears a proxy login that a dismissed prompt kept from the
+    app, as the connection form did before toolkit v0.32.0. Nobody asked
+    for that: the login is there again once the keyring answers."""
     account(demo.url)
     login = proxy_login(demo.url)
     cookies = json.dumps({demo.url: "session=1"})
