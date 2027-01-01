@@ -11,7 +11,7 @@ from phosh_toolkit.proxy_login import CookieJar, ProxyCredentials
 from phosh_toolkit.router import Router
 
 from nauta import keyring, settings
-from nauta.keyring import CREDENTIALS
+from nauta.keyring import CERTIFICATE_PASSWORD, COOKIES, CREDENTIALS
 from nauta.metube import ACTIVE, NO_REASON, YOUTUBE, MeTube, matches
 from nauta.quiet import Quiet
 from nauta.route_login import RouteLogin
@@ -38,7 +38,8 @@ class Downloads(Quiet, RouteLogin, Router):
     # used only on a listed home Wi-Fi, as for the music server.
     strict_local = True
 
-    def __init__(self, store=None, watch=True):
+    def __init__(self, store=None, watch=True, after=None):
+        """`after`: the Connection, which asks the keyring first."""
         super().__init__(watch=watch)
         self.store = store or settings.DownloadStore()
         self.account = self.store.load()
@@ -48,7 +49,8 @@ class Downloads(Quiet, RouteLogin, Router):
         self.youtube_music = YouTubeMusic()
         self.proxy_cookies = CookieJar(keyring.DOWNLOADS)
         self.proxy_credentials = ProxyCredentials(keyring.DOWNLOADS)
-        self.load_login()
+        if self.configured:
+            self.start_login(after)
         self.history = None
         self._watchers = 0
         # url -> [(title, timestamps of older items, _Group or None)]: a
@@ -74,13 +76,12 @@ class Downloads(Quiet, RouteLogin, Router):
     def forget(self):
         """Remove the download server: addresses, certificate, proxy
         login."""
-        settings.download_certificates().delete()
-        self.proxy_cookies.save({})
-        keyring.DOWNLOADS.clear(CREDENTIALS)
         self.account = settings.DownloadServer(
             audio_format=self.account.audio_format, source=self.account.source,
             kind=self.account.kind)
         self.save()
+        self.certificate_file().path.unlink(missing_ok=True)
+        keyring.DOWNLOADS.forget(CERTIFICATE_PASSWORD, COOKIES, CREDENTIALS)
         self.forget_login()
         self.reconnect()
 

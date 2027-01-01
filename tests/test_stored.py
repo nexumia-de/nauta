@@ -7,7 +7,8 @@ from phosh_toolkit.http import HttpError
 from phosh_toolkit.router import OFFLINE
 
 from conftest import run_until
-from nauta import connection, offline_extras, settings
+from nauta import connection, keyring, offline_extras, settings
+from nauta.demo import PASSWORD
 from nauta.offline_store import ALBUM, LIKED, LIKED_ID, PLAYLIST, Store
 from nauta.stored import Stored
 
@@ -117,6 +118,7 @@ def test_offline_mode_sends_nothing_and_is_kept(demo, monkeypatch):
     account.remote_url, account.user_name = demo.url, "robin"
     account.offline_mode = True
     store.save(account)
+    keyring.store(keyring.PASSWORD, PASSWORD)
     conn = connection.Connection(store, watch=False)
     assert conn.state == OFFLINE and conn.quiet
     answers = []
@@ -141,7 +143,9 @@ def test_offline_mode_begun_during_a_route_search_keeps_the_route_away(demo, mon
     account = store.load()
     account.remote_url, account.user_name = demo.url, "robin"
     store.save(account)
+    keyring.store(keyring.PASSWORD, PASSWORD)
     conn = connection.Connection(store, watch=False)
+    run_until(lambda: not conn.starting)
     states, answers, called = [], [], []
     conn.connect("state-changed", lambda c: states.append(c.state))
     # A call waits for the route search; Offline Mode begins meanwhile.
@@ -164,6 +168,7 @@ def test_offline_mode_begun_while_offline_is_announced(demo, monkeypatch):
     account = store.load()
     account.remote_url, account.user_name = demo.url, "robin"
     store.save(account)
+    keyring.store(keyring.PASSWORD, PASSWORD)
     conn = connection.Connection(store, watch=False)
     conn._set_state(OFFLINE)       # no address answered
     told = []

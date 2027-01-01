@@ -164,7 +164,8 @@ class Uploads(GObject.Object):
         """The upload folder is new (start, Preferences): what stopped
         the uploads may be repaired. Its login is read in a worker, since
         a locked keyring prompts first (#243); until then nothing is sent
-        at the start, and later the folder before goes on."""
+        at the start, and later the folder before goes on. The music
+        server's login is asked for first (#244): one prompt at a time."""
         self._configuring += 1
         if not self.configured:
             self._use_folder(self._no_folder, False)
@@ -172,6 +173,12 @@ class Uploads(GObject.Object):
         configuring = self._configuring
         http = self.connection.api.http
         url = self.connection.account.upload_url
+
+        def ask():
+            # Closed by a dismissed prompt of the start: no second one.
+            if self._closed.is_set():
+                return "", ""
+            return upload_channel.Credentials(keyring.KEYRING).get()
 
         def read(login, error):
             # Of two folders the newer one counts.
@@ -181,7 +188,7 @@ class Uploads(GObject.Object):
             user, password = login if error is None else ("", "")
             self._use_folder(
                 upload_channel.Folder(http, url, user, password), True)
-        tasks.run(upload_channel.Credentials(keyring.KEYRING).get, read)
+        tasks.Answer(ask, read, after=self.connection.start)
 
     def _use_folder(self, send, known):
         self.uploader.send = send

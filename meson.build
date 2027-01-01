@@ -30,6 +30,7 @@ python.install_sources(
   'nauta/downloads.py',
   'nauta/favourites.py',
   'nauta/find.py',
+  'nauta/forgetting.py',
   'nauta/images.py',
   'nauta/keyring.py',
   'nauta/layout_focus.py',

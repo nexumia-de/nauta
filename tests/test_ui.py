@@ -289,6 +289,7 @@ def test_proxy_login_opens_the_login_page(app, demo, monkeypatch):
     store.save(account)
     keyring.store(keyring.PASSWORD, PASSWORD)
     conn = connection.Connection(store, watch=False)
+    run_until(lambda: not conn.starting)
     assert conn.api.http.cookies == {origin(demo.url): "s=1"}
     calls = []
     monkeypatch.setattr(proxy_login, "sign_in", lambda *a, **kw: calls.append((a, kw)))
@@ -490,6 +491,7 @@ def test_setup_with_the_proxy_basic_auth(app, demo, monkeypatch):
     run_until(lambda: window.main is not None)
     assert ProxyCredentials(keyring.KEYRING).get(demo.url) == ("phone", "s3cret")
     again = connection.Connection(watch=False)
+    run_until(lambda: not again.starting)
     assert origin(demo.url) in again.api.http.proxy_auth
     window.destroy()
 

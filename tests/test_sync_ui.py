@@ -311,6 +311,7 @@ def test_proxy_login_goes_only_to_the_remote_address(demo, tmp_path):
     account.local_url = "http://192.168.1.2:8080"
     store.save(account)
     link = Link(conn, store, watch=False)
+    run_until(lambda: not conn.starting)
     link.load_login()
     assert list(link.http.proxy_auth) == [origin("https://sync.example.org")]
 

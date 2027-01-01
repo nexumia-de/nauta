@@ -4,7 +4,7 @@ title: Connection, home network, client certificates and the password
 description: How Nauta picks the local address on a listed home Wi-Fi and the remote address elsewhere, presents a client certificate, keeps the password in the keyring and sends it only in request bodies.
 tags: [connection, network, mtls, tls, keyring, security, subsonic]
 resource: ../nauta/connection.py
-generated: { by: claude-code/2.1.317, at: 2026-11-17T00:30:00Z }
+generated: { by: claude-code/2.1.317, at: 2027-01-01T15:30:00Z }
 ---
 
 The route, client certificates, connection form, keyring and media
@@ -202,7 +202,9 @@ row into an "API Key" row. Navidrome makes keys per player under
   longer "The server didn't accept the … Sign in again." was cut to
   "The server didn't accept the API …" on the phone.
 
-# Saving and the keyring's prompt
+# The keyring's prompt
+
+## Saving
 
 A locked keyring answers only after its unlock prompt, and a call on the
 main thread freezes the window until then (#242). `RouteLogin`
@@ -229,12 +231,53 @@ and reads the certificate and the proxy login:
 The upload folder on the same page is kept first, its login in a worker as
 well ([uploads](uploads.md#how), #243).
 
-Still on the main thread: the start, Sign Out and Remove MeTube Server
-(#244).
+## The start (#244)
 
-Tests: `tests/test_keyring_worker.py` and `tests/test_upload_login.py`,
-with a keyring that refuses the main thread and can be held back like a prompt. Not tried with a real
-prompt or on a phone.
+The window shows at once; `Connection` and `Downloads` read certificate,
+proxy login and password in a worker (`RouteLogin.start_login()`), MeTube's
+after the music server's, so that two prompts do not show side by side. The
+upload folder's login ([uploads](uploads.md#how)) waits for it too, and is
+not asked for when the setup page came instead.
+
+- Until the keyring has answered (`starting`), `signed_in` says what the
+  account file says, so the library opens, with the route "connecting".
+  `resolve()` is held back, and with it every `call()`: no request goes out
+  without the password. Downloaded songs play meanwhile, and in Offline
+  Mode the phone's library is there as always.
+- Then `login-read` is emitted and the route is looked for. Without a
+  password in the keyring, or after a dismissed prompt, the setup page
+  shows, as before #244: without a toast, and the user name and the saved
+  queue are kept for the next sign-in. Who waited for the route gets an
+  error.
+- The sync service's link waits for `login-read` too. It takes the proxy
+  login from the music server's HTTP client and never asks the keyring.
+- A form saved or a sign-out during the start wins over its late answer.
+
+While the prompt is open the server's pages stay on "Connecting…" and do
+not switch to the phone's library: with an unlocked keyring, the usual
+case, that would flash at every start.
+
+## Sign Out and Remove MeTube Server (#244)
+
+Both stop using the secrets at once and call `forget()` of the app's
+keyring (`nauta/forgetting.py`): from then on the kinds count as gone for
+every reader, and a worker removes them. A `store()` of the next sign-in
+or form takes the mark away, so a removal that comes late undoes nothing.
+The process ends only after the removal has run.
+
+## Tests
+
+`tests/test_keyring_worker.py` (saving), `tests/test_upload_login.py` (the
+upload folder) and `tests/test_keyring_start.py` (the rest), with a keyring
+that refuses the main thread and can be held back like a prompt.
+
+2027-01-01, by hand with gnome-keyring 46 and its real prompt (Xvfb, no
+Flatpak): the secrets v0.7.2 stored open; while the keyring is locked the
+window shows, the main loop runs on and nothing is sent before the prompt
+is answered; a dismissed prompt leads to the setup page and removes
+nothing. Outside a Flatpak a locked keyring keeps the secrets of Sign Out
+and Remove MeTube Server (libsecret does not prompt to remove them); the
+app no longer reads them. Not tried: the Secret portal, a phone.
 
 # Verified (2026-11-04, cloud container)
 
