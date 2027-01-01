@@ -375,10 +375,11 @@ The window turns `not-saved` into the toast, in the preferences when they
 are open (the topmost, Ctrl+, opens them again), as they cover its own; a
 new one replaces the last. A new setting calls `keep()`.
 
-The index of the downloads has its own file and is not part of this (#258); what
-follows a setting there needs that fix.
+The index of the downloads has its own file and its own toast
+([offline](offline.md#a-full-disk)), so what follows a setting there goes on too.
 `tests/test_full_disk.py`, `tests/test_full_disk_settings.py`; the saves are
-made to fail there, no disk was really full.
+made to fail there. Tried by hand with the demo library on a full tmpfs
+(2027-01-01), not on a phone.
 
 # Verified (2026-11-04, cloud container)
 
