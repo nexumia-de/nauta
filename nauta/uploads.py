@@ -15,7 +15,7 @@ from phosh_toolkit.http import AUTH, NETWORK, PROXY_LOGIN, HttpError
 from phosh_toolkit.route import LOCAL, REMOTE
 from phosh_toolkit.uploads import EXISTS, SOURCE, Uploader, UploadJob
 
-from nauta import upload_login, upload_scan
+from nauta import keyring, upload_scan
 from nauta.local_library import UNKNOWN, is_local
 from nauta.upload_store import Sent
 
@@ -173,13 +173,14 @@ class Uploads(GObject.Object):
         configuring = self._configuring
         http = self.connection.api.http
         url = self.connection.account.upload_url
-        login_keyring = upload_login.of(self.connection.account)
+        credentials = upload_channel.Credentials.of(
+            keyring.KEYRING, self.connection.account)
 
         def ask():
             # Closed by a dismissed prompt of the start: no second one.
             if self._closed.is_set():
                 return "", ""
-            return upload_channel.Credentials(login_keyring).get()
+            return credentials.get()
 
         def read(login, error):
             # Of two folders the newer one counts.

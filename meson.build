@@ -113,7 +113,6 @@ python.install_sources(
   'nauta/text.py',
   'nauta/transfer_row.py',
   'nauta/upload_list.py',
-  'nauta/upload_login.py',
   'nauta/upload_scan.py',
   'nauta/upload_store.py',
   'nauta/upload_ui.py',

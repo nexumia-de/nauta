@@ -49,7 +49,6 @@ sources:
 | `uploads` | `Uploads`: the toolkit's `Uploader`[^toolkit-uploads] joined to the account; `target()`, `batches()` (state per album) |
 | `upload_store` | `Sent`: songs uploaded that the library does not show yet (`uploaded.json`) |
 | `upload_scan` | `wait()`: until the server scanned its folder |
-| `upload_login` | the login in the keyring, for [its address](#the-login-and-its-address) only |
 | `upload_ui` | the menu item, the toasts, the groups in Preferences |
 | `upload_list`, `transfer_row` | the rows in the list, shared with the downloads |
 
@@ -65,7 +64,7 @@ sources:
   keyring"); after a change in Preferences the folder before goes on until
   then. Of two folders the newer one counts, and closed uploads ignore the
   answer. Save and Reconnect writes the login in a worker
-  (`UploadForm.apply(account, done)`, toolkit v0.31.0) and changes the
+  (`UploadForm.apply(copy, done)`, on a copy of the account) and changes the
   account only afterwards, so the new address never gets the old login
   ([also after a restart](#the-login-and-its-address)). If
   the login or the account file can't be written, the form says so and the
@@ -98,9 +97,12 @@ sources:
 A keyring whose unlock prompt is dismissed refuses to store: a new login is
 then kept in memory until the app quits, and the keyring still has the one
 from before. The account file, too, can fail to be written after the login
-was stored. So that no login goes to another address (#254,
-`nauta/upload_login.py`), its entry in the keyring names the address it was
-stored for, next to user name and password:
+was stored. So that no login goes to another address (#254), its entry in
+the keyring names the address it was stored for, next to user name and
+password. The rule is the toolkit's
+([the login and its address](../../phosh-toolkit/docs/uploads.md#the-login-and-its-address),
+v0.34.0, #265): `Uploads` reads with `Credentials.of(keyring, account)`,
+`UploadForm` stores the address with the login. What it means here:
 
 - **A login with another address than the account's is not used**, by the
   uploads or on the page. Uploads then go out without a login, which the
@@ -121,8 +123,7 @@ stored for, next to user name and password:
 Why not a note in `keyring-leftovers.json`, as for the
 [password](connection.md#what-the-keyring-refuses): the login is JSON, so
 older versions can read it with an address in it, and a read that is late
-or runs beside a save is checked too. Ephyra writes the same entry with code
-of its own; one version of both for the toolkit: nexumia-de/phosh-toolkit#321.
+or runs beside a save is checked too.
 
 # After the upload
 

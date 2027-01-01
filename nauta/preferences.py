@@ -1,13 +1,15 @@
 """Preferences: style and streaming quality, the connection (the setup
 form) and the account, the MeTube server (New Music, docs/downloads.md)
 and the sync service for other devices (docs/connect.md)."""
+import copy
+
 from gi.repository import Adw, GLib, Gtk
 from phosh_toolkit.closing import closed
 from phosh_toolkit.folder_group import FolderGroup
 from phosh_toolkit.style import style_row
 from phosh_toolkit.widgets import weakly
 
-from nauta import loudness, settings, upload_login
+from nauta import loudness, settings
 from nauta.find import download_form, format_row
 from nauta.offline_list import DownloadedPage
 from nauta.offline_preferences import offline_page
@@ -306,12 +308,15 @@ class PreferencesDialog(Adw.PreferencesDialog):
                 return
             # The account changes once the login is kept: the new folder
             # never gets the old login.
-            upload_login.keep(self.upload_form, conn.account, folder_kept)
+            folder = copy.copy(conn.account)
+            self.upload_form.apply(folder, lambda e: folder_kept(folder, e))
 
         def folder_kept(folder, error):
             if error is None:
                 try:
-                    conn.change_account(**folder)
+                    conn.change_account(
+                        upload_url=folder.upload_url,
+                        upload_login_named=folder.upload_login_named)
                 except OSError as e:
                     error = e
             if error is not None:
