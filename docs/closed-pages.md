@@ -9,6 +9,9 @@ sources:
   - id: nauta-180
     resource: https://github.com/nexumia-de/nauta/issues/180
     title: Nauta, closed pages are never freed
+  - id: nauta-247
+    resource: https://github.com/nexumia-de/nauta/issues/247
+    title: Nauta, run the tests in the shipped GNOME runtime in CI
 ---
 
 Why a closed page stays in memory, how `phosh_toolkit.closing` frees it
@@ -26,8 +29,19 @@ and what every app has to observe (late answers, `waiting`,
   `closer.when_out()` when it is hidden.
 * **Widgets inside a page** whose own children call them (song rows, the
   swipe, drag handles, Next Up, the discography) connect those handlers
-  with the toolkit's `widgets.weakly()` or a weak reference. Rows that a
+  with the toolkit's `widgets.weakly()` or `widget.weak_ref()`. Rows that a
   reload replaces are freed for the same reason.
+* **Never Python's `weakref.ref(widget)`.** The PyGObject of the GNOME 51
+  runtime (3.58.1) drops a widget's Python object as soon as no Python
+  code refers to it, while the widget is still shown; the reference is
+  then dead. With it the "⋮" menu, the swipe and the drag handle of the
+  song rows did nothing in the Flatpak (v0.7.0 to v0.7.2), although every
+  test passed on Ubuntu's PyGObject.[^nauta-247] The same in a test proves
+  nothing: watch `widget.weak_ref()`.
+* **The handlers of an `Adw.Breakpoint`** in a page go through `weakly()`:
+  with libadwaita 1.10.0 a breakpoint stays when its `AdwBreakpointBin` is
+  gone (tried in a bare window; not so with 1.5.0), and its handlers kept
+  every closed Now Playing page.[^nauta-247]
 * Handlers on objects that outlive the page (likes, downloads) go through
   `offline_button.follow()`, or are disconnected when the page's parent
   is gone.
@@ -58,3 +72,4 @@ one after another in one process:
 Not measured on the phone, nor with the GTK of the GNOME runtime.
 
 [^nauta-180]: nexumia-de/nauta#180 and its pull request nexumia-de/nauta#188.
+[^nauta-247]: nexumia-de/nauta#247 and its pull request.

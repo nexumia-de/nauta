@@ -4,7 +4,6 @@ What this does not show: the memory of a phone. Needs a display."""
 import gc
 import os
 import time
-import weakref
 from collections import Counter
 
 import pytest
@@ -209,8 +208,9 @@ def tree(widget):
 
 def parts(widget):
     """Weak references to `widget` and those in it that hold Python data
-    (a song row, a cover); the others have no Python object to watch."""
-    return [weakref.ref(part) for part in tree(widget) if vars(part)]
+    (a song row, a cover). To the widgets, not their Python objects: with
+    PyGObject 3.56 those go while the widget is still there (#247)."""
+    return [part.weak_ref() for part in tree(widget) if vars(part)]
 
 
 def left(refs):
@@ -357,7 +357,7 @@ def test_a_menu_may_remove_its_own_row(window):
     songs = len(window.player.upcoming)
     entry = next(w for w in tree(menu) if w.find_property("text") is not None
                  and w.get_property("text") == "Remove from Queue")
-    refs = [weakref.ref(list(queue.list)[0])]
+    refs = [list(queue.list)[0].weak_ref()]
     entry.emit("clicked")
     assert len(window.player.upcoming) == songs - 1
     del entry
@@ -369,7 +369,7 @@ def test_a_menu_may_remove_its_own_row(window):
 def test_a_row_may_go_while_its_menu_is_open(window):
     """The song ends: Next Up fills its rows anew."""
     queue, menu = next_up_menu(window)
-    refs = [weakref.ref(list(queue.list)[0])]
+    refs = [list(queue.list)[0].weak_ref()]
     queue.fill()
     assert not left(refs)
     assert menu.get_parent() is None
