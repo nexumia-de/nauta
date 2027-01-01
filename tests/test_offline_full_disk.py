@@ -79,7 +79,9 @@ def test_a_sync_that_cannot_save_ends_and_a_later_one_works(
     # Done in this run of the app, the file is gone, nothing half written.
     assert manager.store.get(PLAYLIST, PLAYLIST_ID)["songs"] == before[1:]
     assert not gone.exists() and manager.store.unsaved == NO_SPACE
-    assert not list(manager.root.rglob("*.tmp"))
+    # (covers/ may hold a file the worker is still writing.)
+    assert not list(manager.root.glob("*.tmp"))
+    assert not list((manager.root / "collections").glob("*.tmp"))
     page = manager.store.snapshot(f"playlist:{PLAYLIST_ID}")
     assert [s["id"] for s in page["entry"]] == before[1:]
     assert saved(manager).get(PLAYLIST, PLAYLIST_ID)["songs"] == before
@@ -183,6 +185,68 @@ def test_a_file_left_behind_goes_after_any_save_that_works(manager, disk):
     assert not manager.store.unsaved
     manager.close()
     assert not set(old) & set(songs_on_disk(manager))
+
+
+def test_undo_keeps_files_that_waited_and_are_in_use_again(manager, disk):
+    """Download Again, undone and done again: its files waited to be
+    deleted, and now belong to a removal the user may undo."""
+    download(manager, ALBUM, ALBUM_ID)
+    manager.connection.account.download_quality = "opus-160"
+    change = manager.download_again()
+    run_until(finished(manager, ALBUM, ALBUM_ID), 30)
+    disk.full = lambda path: True
+    manager.undo_again(change)
+    change = manager.download_again()
+    run_until(finished(manager, ALBUM, ALBUM_ID), 30)
+    manager.finish_again(change)
+    removal = manager.remove(ALBUM, ALBUM_ID)
+    disk.full = None
+    manager._on_check()
+    assert not manager.store.unsaved
+    manager.undo(removal)
+    assert manager.status(ALBUM, ALBUM_ID)[0] == offline.FINISHED
+
+
+def test_a_closed_manager_leaves_the_index_to_the_next(conn, disk):  # noqa: F811
+    """The toast with Undo outlives the account's manager."""
+    first = offline.Offline(conn)
+    download(first, ALBUM, ALBUM_ID)
+    disk.full = lambda path: True
+    removal = first.remove(ALBUM, ALBUM_ID)
+    first.close()
+    disk.full = None
+    second = offline.Offline(conn)
+    try:
+        download(second, PLAYLIST, PLAYLIST_ID)
+        first.finish_removal(removal)
+        assert f"playlist:{PLAYLIST_ID}" in saved(second).collections
+    finally:
+        second.close()
+
+
+def test_a_finished_songs_record_goes_once_the_index_is_saved(
+        conn, disk, tmp_path):  # noqa: F811
+    """A record that stayed would take a file the user puts at the name
+    of a removed song for the app's, and delete it at the next start."""
+    card = tmp_path / "card"
+    card.mkdir()
+    conn.account.download_folder = str(card)
+    manager = offline.Offline(conn)
+    try:
+        disk.full = lambda path: True
+        download(manager, ALBUM, ALBUM_ID)
+        assert len(manager.finished.songs()) == 6
+        path = manager.path(next(iter(manager.store.songs)))
+        data = path.read_bytes()
+        disk.full = None
+        manager.finish_removal(manager.remove(ALBUM, ALBUM_ID))
+        assert manager.finished.songs() == [] and not path.exists()
+    finally:
+        manager.close()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)      # the user's own copy
+    offline.Offline(conn).close()
+    assert path.read_bytes() == data
 
 
 def test_moving_on_a_full_disk_keeps_every_song(manager, disk, tmp_path):

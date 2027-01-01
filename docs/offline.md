@@ -432,8 +432,12 @@ A file is replaced whole or stays as it was.
   "Downloads not saved: No space left on device", once per full disk.
 - **Files left behind** (`Store.take_stale()`: the old quality, a replaced
   song) stay until the index is saved, by the retry or with any other
-  change: the one on the disk still names them. So does the record of a
-  song that finished in the user's folder.
+  change: the one on the disk still names them. One that is in use again
+  by then, or belongs to a removal that can be undone, is not deleted.
+  The records of songs that finished in the user's folder
+  (`finished.json`) wait and go in the same way.
+- **After closing** (a toast with Undo outlives its account) a manager no
+  longer tries again: the index is the next manager's.
 - **Move Downloads** is the exception that does need the index on the disk:
   `commit_move()` raises, the copy goes, the song stays at its old place
   and the move ends, saying how many songs could not be moved. Before, the
@@ -556,8 +560,9 @@ Offline Mode, `app.go-offline-with('<album id>')` downloads an album and
 then switches it on (shot `offline`).
 
 - `tests/test_offline_full_disk.py`: a sync, removing, Remove All with Undo,
-  Download Again, closing and Move Downloads while writes below the
-  downloads directory fail half way.
+  Download Again, closing, a closed manager's toast, the records of
+  finished songs and Move Downloads while writes below the downloads
+  directory fail half way.
 - `tests/test_offline_finished.py`: closed or killed as a song finishes
   (the files as they are at every write of the queue file, copied and
   started again; no real kill, no power cut), the user's file at the name,

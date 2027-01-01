@@ -184,11 +184,13 @@ class Store(Places, Requality, Saving):
         """The files (paths below the root) left behind since the last
         call; the caller deletes them. None while the index is not saved:
         the one on the disk, which the next start reads, still names them.
-        A file that is in use again by then stays."""
+        A file that is in use again by then stays, also one of a removal
+        that can be undone (finishing that deletes it)."""
         if self.unsaved or not self.stale:
             return []
         stale, self.stale = self.stale, []
         used = {t for i, e in self.songs.items() for t in entry_targets(i, e)}
+        used.update(t for r in self._removals for t in r.targets())
         return [t for t in stale if t not in used]
 
     def remove_collection(self, kind, item_id):

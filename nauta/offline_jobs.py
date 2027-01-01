@@ -163,15 +163,18 @@ class Jobs:
             for target in entry_targets(song_id, entry):
                 remove(self.root, target)
         self.extras.discard(dropped)
-        # There may be room for the index now.
-        self._save_again()
+        # There may be room for the index now. Once closed (a toast with
+        # Undo outlives its account), the index is the next manager's.
+        if not self._closed:
+            self._save_again()
 
     def _save_again(self):
         """Save the index if that failed before (a full disk), and then
-        delete the files that waited for it, also when another change was
-        saved first."""
+        delete the files and the records that waited for it, also when
+        another change was saved first."""
         if self.store.unsaved:
             self.store.save()
+        self._drop_taken()
         self._unlink_stale()
 
     def _unlink_stale(self):
