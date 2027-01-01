@@ -58,6 +58,16 @@ sources:
   unchanged), the login a keyring secret of its own. Both stay after Sign
   Out, as the server's address and the proxy login do: signing in to
   another server needs another upload address.
+- **The login never blocks the window** (#243): a locked keyring answers
+  only after its unlock prompt. `Uploads.configure()` reads the login in a
+  worker. At the start nothing is sent until it is there ("Waiting for the
+  keyring"); after a change in Preferences the folder before goes on until
+  then. Of two folders the newer one counts, and closed uploads ignore the
+  answer. Save and Reconnect writes the login in a worker
+  (`UploadForm.apply(account, done)`, toolkit v0.31.0) and changes the
+  account only afterwards, so the new address never gets the old login. If
+  the login or the account file can't be written, the form says so and the
+  uploads go on as before.
 - **Which songs**: the menu leaves out songs known to be on the server
   (`LocalMusic.aliases`), queued or sent. Before queueing,
   `Online.absent()` reads the server's album and artist lists again (the
@@ -121,7 +131,9 @@ the toolkit's WebDAV stand-in (`tests/lib/webdav_server.py` of the
 checkout the shared package comes from): an album with a like, a play and
 a playlist entry, a song the server has, a user who may not scan, networks,
 a read-only folder and Try Again, cancel and Undo, a wrong login repaired in
-Preferences, another start.
+Preferences, another start. `tests/test_upload_login.py`: saving and the
+start with a keyring that refuses the main thread and can be held back
+like a prompt.
 
 **Not tested**: a real Navidrome with rclone or nginx, a real proxy with a
 client certificate, the phone ([owner checks](owner-checks.md#uploads-118)).

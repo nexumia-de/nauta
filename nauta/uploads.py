@@ -7,7 +7,7 @@ import threading
 from dataclasses import dataclass
 
 from gi.repository import GLib, GObject
-from phosh_toolkit import upload_channel
+from phosh_toolkit import tasks, upload_channel
 from phosh_toolkit.download_queue import (DONE, FAILED, PAUSED, QUEUED,
                                           RUNNING, Queue)
 from phosh_toolkit.download_storage import safe_name
@@ -137,6 +137,8 @@ class Uploads(GObject.Object):
         self._fresh = False         # songs were sent since it looked last
         self._change_pending = False
         self._block_reported = False
+        self._folder_known = False  # the folder's login has been read
+        self._configuring = 0       # counts the calls of configure()
         self.uploader = Uploader(root, self._no_folder, self._notify,
                                  Queue(root / "uploads.json", job_type=UploadJob))
         self._handlers = [
@@ -160,14 +162,30 @@ class Uploads(GObject.Object):
 
     def configure(self):
         """The upload folder is new (start, Preferences): what stopped
-        the uploads may be repaired."""
-        if self.configured:
-            user, password = upload_channel.Credentials(keyring.KEYRING).get()
-            self.uploader.send = upload_channel.Folder(
-                self.connection.api.http, self.connection.account.upload_url,
-                user, password)
-        else:
-            self.uploader.send = self._no_folder
+        the uploads may be repaired. Its login is read in a worker, since
+        a locked keyring prompts first (#243); until then nothing is sent
+        at the start, and later the folder before goes on."""
+        self._configuring += 1
+        if not self.configured:
+            self._use_folder(self._no_folder, False)
+            return
+        configuring = self._configuring
+        http = self.connection.api.http
+        url = self.connection.account.upload_url
+
+        def read(login, error):
+            # Of two folders the newer one counts.
+            if self._closed.is_set() or configuring != self._configuring:
+                return
+            # get() raises nothing for a keyring that does not answer.
+            user, password = login if error is None else ("", "")
+            self._use_folder(
+                upload_channel.Folder(http, url, user, password), True)
+        tasks.run(upload_channel.Credentials(keyring.KEYRING).get, read)
+
+    def _use_folder(self, send, known):
+        self.uploader.send = send
+        self._folder_known = known
         self._update()
         if self.uploader.blocked is not None:
             self.resume_unpaused()
@@ -178,7 +196,7 @@ class Uploads(GObject.Object):
         raise HttpError(AUTH, "No upload folder")
 
     def _update(self):
-        self.uploader.set_allowed(self.configured and self.offline.downloader.allowed)
+        self.uploader.set_allowed(self._folder_known and self.offline.downloader.allowed)
 
     def _on_state(self, connection, *_):
         self._update()
@@ -193,8 +211,11 @@ class Uploads(GObject.Object):
 
     @property
     def waiting_for(self):
-        return self.offline.waiting_for if self.configured \
-            else "Waiting for an upload folder"
+        if not self.configured:
+            return "Waiting for an upload folder"
+        if not self._folder_known:
+            return "Waiting for the keyring"
+        return self.offline.waiting_for
 
     # --- what can be sent -------------------------------------------------
 

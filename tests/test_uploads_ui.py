@@ -48,11 +48,18 @@ def dav(tmp_path):
 def ready(window, dav, folder):  # noqa: F811
     """Signed in, with an upload folder and an album only on the phone."""
     window.connection.account.upload_url = dav.url
-    window.uploads.configure()
+    configure(window)
     add_folder(window, folder)
     window.adw_toasts = []
     window.toasts.add_toast = window.adw_toasts.append
     return window
+
+
+def configure(window):
+    """Use the account's upload folder; its login is read in a worker."""
+    send = window.uploads.uploader.send
+    window.uploads.configure()
+    run_until(lambda: window.uploads.uploader.send is not send)
 
 
 def local_songs(window):
@@ -243,7 +250,7 @@ def test_trying_one_album_again_leaves_the_other_paused(ready):
 
 
 def new_folder(window):
-    window.uploads.configure()
+    configure(window)
 
 
 def proxy_login_renewed(window):
@@ -285,7 +292,7 @@ def test_after_the_repair_only_the_album_not_paused_is_sent(ready, dav, tmp_path
     uploader.pause("two")
     run_until(lambda: uploader.blocked is not None, 15)
     dav.auth = None
-    window.uploads.configure()
+    configure(window)
     run_until(lambda: "one" in window.uploads.sent.songs, 15)
     run_until(lambda: not window.uploads._busy(), 15)
     assert [(j.id, j.state) for j in uploader.jobs()] == [("two", "paused")]
