@@ -3,13 +3,8 @@ index of downloaded albums, playlists and Liked Songs and of the song
 files they hold. A song is stored once however many collections hold
 it; it goes when the last one lets go. Pure bookkeeping over one
 directory, no network, no GTK."""
-import json
-import logging
-import os
 import weakref
 from pathlib import Path
-
-from phosh_toolkit import download_storage
 
 from nauta.offline_entries import (Removal, entry_target,  # noqa: F401
                                    entry_targets, job_target, old_target,
@@ -18,13 +13,11 @@ from nauta import offline_names, outbox
 from nauta.offline_places import Places
 from nauta.offline_quality import ORIGINAL
 from nauta.offline_requality import Requality, forget_place
-
-log = logging.getLogger("nauta.offline")
+from nauta.offline_saving import Saving
 
 ALBUM, PLAYLIST, LIKED = "album", "playlist", "liked"
 # The smart downloads (nauta.smart): chosen by the app, not the user.
 SMART = "smart"
-VERSION = 1
 # The one Liked Songs collection has no server id, nor the smart downloads.
 LIKED_ID = "liked"
 SMART_ID = "smart"
@@ -54,7 +47,7 @@ def edited(record, data, ops):
     return data
 
 
-class Store(Places, Requality):
+class Store(Places, Requality, Saving):
     """`root` is the directory of one account's downloads; the index is
     root/offline.json, song files are below root/songs, snapshots of
     the collections (what the pages show) below root/collections."""
@@ -75,57 +68,9 @@ class Store(Places, Requality):
         self.stale = []
         # The Removals someone still holds: Undo may restore them.
         self._removals = weakref.WeakSet()
-        # False when the index could not be read, in this run or an
-        # earlier one (offline.bad is there): song files not in the
-        # index may still be wanted, so none is deleted as stray.
-        self.readable = True
-        self.load()
-        if self.index_file.with_suffix(".bad").exists():
-            self.readable = False
+        super().__init__()      # reads the index
 
-    # --- disk ---------------------------------------------------------
-
-    def load(self):
-        try:
-            data = json.loads(self.index_file.read_text())
-            collections, songs = data["collections"], data["songs"]
-            if data.get("version") != VERSION or not isinstance(collections, dict) \
-                    or not isinstance(songs, dict):
-                raise ValueError("unknown layout")
-        except FileNotFoundError:
-            return
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
-            # Keep the broken index for a look; the next sync downloads
-            # again what is missing (files that are complete are found).
-            log.warning("offline index: %s", e)
-            self.readable = False
-            try:
-                os.replace(self.index_file, self.index_file.with_suffix(".bad"))
-            except OSError:
-                pass
-            return
-        self.collections, self.songs = collections, songs
-
-    def save(self):
-        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        temporary = self.index_file.with_suffix(".tmp")
-        data = {"version": VERSION, "collections": self.collections,
-                "songs": self.songs}
-        temporary.write_text(json.dumps(data, separators=(",", ":")))
-        os.replace(temporary, self.index_file)
-
-    def _snapshot_path(self, collection_key):
-        return self.root / "collections" / (
-            download_storage.file_name(collection_key, "json"))
-
-    def snapshot(self, collection_key):
-        """The page data saved with a collection (an album with its
-        "song" list, a playlist with "entry", Liked Songs as
-        {"song": […], "album": […], "artist": […]}), or None."""
-        try:
-            return json.loads(self._snapshot_path(collection_key).read_text())
-        except (OSError, ValueError):
-            return None
+    # --- songs of the server ------------------------------------------
 
     def described(self, ids):
         """{song id: the server's song} for songs of the index, from the
@@ -188,7 +133,7 @@ class Store(Places, Requality):
                          discs[song.get("albumId")])
         dropped = self._forget_unreferenced(before - set(ids))
         if snapshot is not None:
-            self._write_snapshot(collection_key, snapshot)
+            self._set_snapshot(collection_key, snapshot)
         self.save()
         return [i for i in ids if not self.songs[i]["done"]], dropped
 
@@ -205,12 +150,10 @@ class Store(Places, Requality):
         record = self.get(PLAYLIST, playlist_id)
         if record is None:
             return False
-        before = record["changed"], record["name"]
         data = edited(record, self.snapshot(collection_key), ops)
-        if (record["changed"], record["name"]) != before:
-            self.save()
         if data is not None:
-            self._write_snapshot(collection_key, data)
+            self._set_snapshot(collection_key, data)
+        self.save()
         return True
 
     def _update(self, song_id, entry, song, quality, discs=1):
@@ -239,9 +182,16 @@ class Store(Places, Requality):
 
     def take_stale(self):
         """The files (paths below the root) left behind since the last
-        call; the caller deletes them."""
+        call; the caller deletes them. None while the index is not saved:
+        the one on the disk, which the next start reads, still names them.
+        A file that is in use again by then stays, also one of a removal
+        that can be undone (finishing that deletes it)."""
+        if self.unsaved or not self.stale:
+            return []
         stale, self.stale = self.stale, []
-        return stale
+        used = {t for i, e in self.songs.items() for t in entry_targets(i, e)}
+        used.update(t for r in self._removals for t in r.targets())
+        return [t for t in stale if t not in used]
 
     def remove_collection(self, kind, item_id):
         """Drop a collection. Returns a Removal (what restore() needs,
@@ -254,10 +204,7 @@ class Store(Places, Requality):
         entries = {i: dict(self.songs[i]) for i in record["songs"]}
         del self.collections[collection_key]
         dropped = self._forget_unreferenced(set(record["songs"]))
-        try:
-            self._snapshot_path(collection_key).unlink()
-        except OSError:
-            pass
+        self._set_snapshot(collection_key, None)
         self.save()
         removal = Removal(record, dropped, snapshot, entries)
         self._removals.add(removal)
@@ -285,7 +232,7 @@ class Store(Places, Requality):
                     del entry["old"]
                 self.songs[song_id] = entry
         if removal.snapshot is not None:
-            self._write_snapshot(collection_key, removal.snapshot)
+            self._set_snapshot(collection_key, removal.snapshot)
         self.save()
 
     def clear(self):
@@ -297,13 +244,6 @@ class Store(Places, Requality):
         held = {i for c in self.collections.values() for i in c["songs"]}
         return {i: self.songs.pop(i) for i in candidates
                 if i not in held and i in self.songs}
-
-    def _write_snapshot(self, collection_key, snapshot):
-        path = self._snapshot_path(collection_key)
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        temporary = path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(snapshot, separators=(",", ":")))
-        os.replace(temporary, path)
 
     # --- songs ----------------------------------------------------------
 

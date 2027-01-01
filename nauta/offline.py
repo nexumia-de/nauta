@@ -90,6 +90,7 @@ class Offline(Manage, Jobs, Folder, TakeFinished, Move, GObject.Object):
         self.waiting_for = "Waiting for Wi-Fi"
         self._synced_once = False
         self._block_reported = False
+        self._unsaved_reported = False
         self._closed = False
         # nauta.local_music.LocalMusic, set by the window: songs from
         # folders on the phone.
@@ -155,6 +156,7 @@ class Offline(Manage, Jobs, Folder, TakeFinished, Move, GObject.Object):
             self._checker = 0
         self.smart.close()
         self.downloader.stop()
+        self._save_again()
 
     # --- what is on the phone -----------------------------------------
 
@@ -364,7 +366,7 @@ class Offline(Manage, Jobs, Folder, TakeFinished, Move, GObject.Object):
                 self._unlink_stale()
                 # Not kept twice.
                 self.cache.forget(job.id)
-            self.finished.drop(job.id, job.target)
+            self._drop_finished(job)
         elif job is not None and job.state == FAILED and job.error == SPACE:
             self.failed_for_space(job.id)
         elif job is not None and job.state == FAILED and job.error == EXISTS:

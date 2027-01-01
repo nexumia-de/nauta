@@ -119,18 +119,23 @@ class Places:
         """The file now also exists at its new place: the index says so
         and the old file is left for the caller to delete. False when
         the song changed meanwhile (removed, downloaded again); the
-        copy is then the caller's to delete."""
+        copy is then the caller's to delete, as after the OSError when the
+        index can't be saved: the song then stays at its old place."""
         entry = self.songs.get(song_id)
         if entry is None or not entry["done"] \
                 or str(self.path(song_id)) != str(source):
             return False
-        was = entry_target(song_id, entry)
-        forget_place(entry)
+        moved = dict(entry)
+        forget_place(moved)
         if folder:
-            entry["dir"], entry["path"] = folder, rel
+            moved["dir"], moved["path"] = folder, rel
+        self.songs[song_id] = moved
+        if not self.save():
+            self.songs[song_id] = entry
+            raise OSError(self.unsaved)
+        was = entry_target(song_id, entry)
         if was is not None:
             self.stale.append(was)
-        self.save()
         return True
 
     # --- sizes ------------------------------------------------------------------
