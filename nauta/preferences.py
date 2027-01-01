@@ -162,7 +162,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
     def _on_folders(self, local):
         local.folders_changed()
-        self.window.connection.save()
+        self.window.connection.keep()
         if self.window.main is not None:
             self.window.main.phone_scanned()
 
@@ -180,14 +180,14 @@ class PreferencesDialog(Adw.PreferencesDialog):
     def _on_loudness(self, row, pspec, modes):
         account = self.window.connection.account
         account.replay_gain = modes[row.get_selected()]
-        self.window.connection.save()
+        self.window.connection.keep()
 
     def _on_offline(self, row, pspec):
         self.window.set_offline_mode(row.get_active())
 
     def _on_background(self, row, pspec):
         self.window.connection.account.play_in_background = row.get_active()
-        self.window.connection.save()
+        self.window.connection.keep()
 
     def _downloads_page(self):
         """MeTube: where it is and what it makes."""
@@ -226,16 +226,16 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
     def _on_style(self, style):
         self.window.connection.account.style = style
-        self.window.connection.save()
+        self.window.connection.keep()
 
     def _on_quality(self, row, pspec, attr, values):
         setattr(self.window.connection.account, attr, values[row.get_selected()])
-        self.window.connection.save()
+        self.window.connection.keep()
 
     def _on_format(self, value):
         dl = self.window.downloads
         dl.account.audio_format = value
-        dl.save()
+        dl.keep()
 
     def _on_download_save(self, *_):
         dl = self.window.downloads
@@ -282,13 +282,14 @@ class PreferencesDialog(Adw.PreferencesDialog):
     def _on_download_remove_response(self, dialog, response):
         if response != "remove":
             return
-        self.window.downloads.forget()
+        kept = self.window.downloads.forget()
         # A fresh, empty form.
         self.remove(self.downloads_page)
         self.downloads_page = self._downloads_page()
         self.add(self.downloads_page)
         self.set_visible_page(self.downloads_page)
-        self.toast("MeTube server removed")
+        if kept:
+            self.toast("MeTube server removed")
 
     def _on_save(self, *_):
         conn = self.window.connection

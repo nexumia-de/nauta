@@ -35,7 +35,7 @@ def smart_group(window):
             return
         account.smart_downloads = row.get_active()
         sizes.set_sensitive(row.get_active())
-        connection.save()
+        connection.keep()
         manager.smart.refresh(full=row.get_active())
         window.playlists_changed()
 
@@ -44,12 +44,12 @@ def smart_group(window):
         if count == account.smart_songs:
             return
         account.smart_songs = count
-        connection.save()
+        connection.keep()
         manager.smart.refresh()
 
     def on_free(row, pspec):
         account.free_up_space = row.get_active()
-        connection.save()
+        connection.keep()
         if row.get_active():
             manager.retry_space()     # what waited for room may get it now
 

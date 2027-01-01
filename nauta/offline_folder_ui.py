@@ -18,7 +18,7 @@ def folder_group(dialog, window, manager):
 
     def changed(row):
         account.download_folder = row.path or ""
-        window.connection.save()
+        window.connection.keep()
         if manager.apply_folder():
             offer_move(dialog, manager)
     row.connect("changed", changed)

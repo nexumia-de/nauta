@@ -155,6 +155,9 @@ class Window(Adw.ApplicationWindow):
             f"Added to Library: “{title}”"))
         self.downloads.connect("failed", lambda d, title, message: self.toast(
             f"Can't add “{title}”: {message}"))
+        self._not_saved = None      # the toast that says so
+        for keeping in (connection, self.downloads, self.link):
+            keeping.connect("not-saved", self._on_not_saved)
         self.connect("close-request", self._on_close)
         self._quiet_others()
         connection.connect("state-changed", self._on_route)
@@ -352,7 +355,7 @@ class Window(Adw.ApplicationWindow):
         if on == account.offline_mode:
             return
         account.offline_mode = on
-        self.connection.save()
+        self.connection.keep()
         self.connection.set_quiet(on)
         self._quiet_others()
         self.link.reconnect()
@@ -475,6 +478,20 @@ class Window(Adw.ApplicationWindow):
             toast.connect("button-clicked", lambda t: undo())
         self.toasts.add_toast(toast)
         return toast
+
+    def _on_not_saved(self, _keeping, reason):
+        """A change counts, but the next start won't know it
+        (nauta.keeping). Said in the preferences when they are open: they
+        cover the window's toasts. Only the last one shows: each would
+        wait for the one before."""
+        # Short: a toast is cut off at 360 px.
+        toast = Adw.Toast(title=GLib.markup_escape_text(f"Not saved: {reason}"))
+        if self._not_saved is not None:
+            self._not_saved.dismiss()
+        self._not_saved = toast
+        over = [d for d in self.get_dialogs() if isinstance(d, Adw.PreferencesDialog)]
+        # The last one is on top (Ctrl+, opens them a second time).
+        (over[-1] if over else self.toasts).add_toast(toast)
 
     def _set_wide(self, wide):
         self._wide = wide
