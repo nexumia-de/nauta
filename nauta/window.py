@@ -60,7 +60,7 @@ class Window(Adw.ApplicationWindow):
         self.connection = connection
         # The download server for new music (docs/downloads.md).
         self.downloads = downloads or downloads_module.Downloads(
-            watch=connection.watcher is not None)
+            watch=connection.watcher is not None, after=connection)
         self.covers = Covers(connection)
         # Artists' discographies (docs/discography.md).
         self.musicbrainz = musicbrainz or MusicBrainz()
@@ -148,6 +148,7 @@ class Window(Adw.ApplicationWindow):
 
         self.connect("notify::is-active", self._on_active)
         connection.connect("signed-out", self._on_signed_out)
+        connection.connect("login-read", self._on_login_read)
         connection.connect("proxy-login", self._on_proxy_login)
         self.downloads.connect("proxy-login", self._on_downloads_proxy_login)
         self.downloads.connect("finished", lambda d, title: self.toast(
@@ -526,6 +527,20 @@ class Window(Adw.ApplicationWindow):
             for page in self.nav.get_navigation_stack():
                 if isinstance(page, PlaylistPage):
                     page.reconnected()
+
+    def _on_login_read(self, connection):
+        """The keyring has answered after the start, maybe only once its
+        unlock prompt was (#244)."""
+        if connection.signed_in:
+            return
+        # No password there. The queue is kept as it is for the next
+        # sign-in: the keyring may only have stayed locked.
+        if self.queue_memory is not None:
+            self.queue_memory.close()
+            self.queue_memory = None
+        self.player.clear()
+        self.sleep_timer.cancel()
+        self.show_setup()
 
     def _on_signed_out(self, *_):
         self.player.clear()

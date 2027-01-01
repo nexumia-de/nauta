@@ -7,7 +7,7 @@ from phosh_toolkit.media import Media, init
 from phosh_toolkit.proxy import MediaProxy
 
 from conftest import run_until
-from nauta import connection, settings
+from nauta import connection, keyring, settings
 from nauta.demo import PASSWORD
 from nauta.player import Player
 
@@ -36,8 +36,8 @@ def player(demo, monkeypatch):
     account = store.load()
     account.remote_url, account.user_name = demo.url, "robin"
     store.save(account)
+    keyring.store(keyring.PASSWORD, PASSWORD)
     conn = connection.Connection(store, watch=False)
-    conn.api.user, conn.api.password = "robin", PASSWORD
     proxy = MediaProxy(conn.forward)
     p = Player(conn, proxy, make_media=media)
     yield p

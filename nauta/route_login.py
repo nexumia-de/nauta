@@ -2,14 +2,16 @@
 client certificate and the login of a proxy in front of the server
 (docs/connection.md). Shared by the music server (connection.py) and the
 download server (downloads.py). A locked keyring answers only after its
-unlock prompt, so apart from the start everything here asks it in a
-worker (#242). No GTK."""
+unlock prompt, so everything here asks it in a worker (#242, #244). No
+GTK."""
 import copy
 import dataclasses
 import logging
 
 from phosh_toolkit import tasks, tls
+from phosh_toolkit.http import NETWORK, HttpError
 from phosh_toolkit.route import AddressError
+from phosh_toolkit.router import CONNECTING
 
 log = logging.getLogger("nauta.route_login")
 
@@ -24,22 +26,88 @@ class RouteLogin:
     (ProxyCredentials)."""
 
     certificate_error = None
+    start = None        # the tasks.Answer of start_login()
+    _starting = None    # its token until it has arrived or is dropped
+    _held = ()          # the callbacks of resolve() until then
     _saving = 0         # counts the calls of save_form()
+    _used = 0           # counts the logins put to use
 
     def certificate_file(self):
         """The certificate.CertificateFile of this server."""
         raise NotImplementedError
 
-    def load_login(self):
-        """Read certificate and proxy login now, for the start: blocks on
-        the keyring's prompt."""
-        self._use_login(*self._read_login(self.account.certificate))
+    # --- the start ---------------------------------------------------
+
+    @property
+    def starting(self):
+        """The keyring has not answered yet since the start: the route is
+        looked for only then, so resolve() and call() wait for it."""
+        return self._starting is not None
+
+    def start_login(self, after=None):
+        """Read certificate, proxy login and _read_secret() in a worker.
+        `after`, another RouteLogin, asks the keyring first: two prompts
+        do not show side by side."""
+        token = self._starting = object()
+        self._held = []
+        used = self._used
+
+        def arrived(answer, error):
+            if self._starting is not token:     # signed out meanwhile
+                return
+            self._starting = None
+            login, secret = answer if error is None else (None, None)
+            # A form saved meanwhile is newer.
+            if login is not None and used == self._used:
+                self._use_login(*login)
+            self._release(self._started(secret))
+        self.start = tasks.Answer(self._read_start, arrived,
+                                  self.account.certificate,
+                                  after=after and after.start)
+
+    def _read_start(self, has_certificate):
+        return self._read_login(has_certificate), self._read_secret()
+
+    def _read_secret(self):
+        """In a worker: what else the start needs from the keyring."""
+
+    def _started(self, secret):
+        """The keyring has answered. Returns the error for those who wait
+        for the route when there is no use in looking for it."""
+
+    def _release(self, error):
+        held, self._held = self._held, ()
+
+        def resolved(error):
+            for done in held:
+                if done is not None:
+                    done(error)
+        if error is not None:
+            resolved(error)
+        elif held:
+            self.resolve(resolved)
+
+    def drop_start(self):
+        """What the start still reads is not wanted any more."""
+        if self._starting is not None:
+            self._starting = None
+            self._release(HttpError(NETWORK, "Not connected"))
+
+    def resolve(self, done=None):
+        if self._starting is not None:
+            self._held.append(done)
+            self._set_state(CONNECTING)
+            return
+        super().resolve(done)
+
+    # --- the login in use --------------------------------------------
 
     def forget_login(self):
-        """Use none of them any more; a form still being saved is dropped.
-        Does not touch the keyring."""
+        """Use none of them any more; the start's reading and a form still
+        being saved are dropped. Does not touch the keyring."""
         self._saving += 1
         self._use_login(None, None, {}, {})
+        self.drop_start()
 
     def _read_login(self, has_certificate):
         """(certificate, why it can't be used, cookies, proxy_auth)."""
@@ -54,6 +122,7 @@ class RouteLogin:
                 self.proxy_credentials.headers())
 
     def _use_login(self, certificate, problem, cookies, proxy_auth):
+        self._used += 1
         self.certificate_error = problem
         http = self.api.http
         http.certificate = certificate

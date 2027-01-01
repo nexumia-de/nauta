@@ -198,7 +198,7 @@ class Application(Adw.Application):
             from nauta.connection import Connection
             from nauta.downloads import Downloads
             self.connection = Connection()
-            self.downloads = Downloads()
+            self.downloads = Downloads(after=self.connection)
         # Offline Mode (docs/offline.md): a checkmark in the main menu.
         action = Gio.SimpleAction.new_stateful(
             "offline-mode", None,

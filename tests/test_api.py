@@ -139,6 +139,7 @@ def test_sign_in_keeps_the_password_in_the_keyring(demo, monkeypatch):
     assert keyring.lookup(keyring.PASSWORD) == PASSWORD
     assert f'"{PASSWORD}"' not in conn.store.path.read_text()
     again = connection.Connection(conn.store, watch=False)
+    run_until(lambda: not again.starting)
     assert again.signed_in and again.account.server_type == "navidrome"
 
 
@@ -168,6 +169,7 @@ def test_sign_in_with_an_api_key(demo, monkeypatch):
     assert keyring.lookup(keyring.PASSWORD) is None
     assert API_KEY not in conn.store.path.read_text()
     again = connection.Connection(conn.store, watch=False)
+    run_until(lambda: not again.starting)
     assert again.signed_in and again.account.auth == connection.API_KEY
     again.api.base_url = demo.url
     assert again.api.artists()
@@ -242,7 +244,8 @@ def test_proxy_basic_auth_reaches_navidrome(demo, monkeypatch):
     error = _resolve(conn)
     assert error.kind == "proxy-login" and error.wants_basic
     ProxyCredentials(keyring.KEYRING).set(demo.url, "phone", "s3cret")
-    conn.load_login()
+    keyring.store(keyring.PASSWORD, PASSWORD)
+    conn.start_login()
     assert _resolve(conn) is None
     assert conn.api.artists()
     song = demo.library["songs"][0]

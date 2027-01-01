@@ -70,22 +70,27 @@ def prompt(monkeypatch):
 
 @pytest.fixture
 def start(app, demo, metube, youtube_music, prompt, monkeypatch):
-    """start(signed_in) -> a window; its keyring is still unlocked."""
+    """start(signed_in, locked, prepare) -> a window; its keyring is
+    unlocked unless `locked`. prepare() runs before the app starts."""
     from nauta.window import Window
     monkeypatch.setattr(router.network, "current_ssids", lambda: None)
     monkeypatch.setattr(connection_form.network, "current_ssids", lambda: None)
     windows = []
 
-    def make(signed_in=True):
+    def make(signed_in=True, locked=False, prepare=lambda: None):
         store = settings.Store()
         if signed_in:
             account = store.load()
             account.remote_url, account.user_name = demo.url, "robin"
             store.save(account)
             keyring.store(keyring.PASSWORD, PASSWORD)
-        dl = downloads.Downloads(watch=False)
+        prepare()
+        if locked:
+            prompt.lock()
+        conn = connection.Connection(store, watch=False)
+        dl = downloads.Downloads(watch=False, after=conn)
         dl.youtube_music.base_url = youtube_music.url
-        window = Window(app, connection.Connection(store, watch=False), dl)
+        window = Window(app, conn, dl)
         window.toasted = []
         monkeypatch.setattr(window, "toast", window.toasted.append)
         window.present()

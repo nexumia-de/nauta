@@ -9,7 +9,7 @@ from phosh_toolkit.http import NETWORK, SERVER, HttpError
 from phosh_toolkit.route import REMOTE
 
 from conftest import run_until
-from nauta import connection, outbox, outbox_sender, settings
+from nauta import connection, keyring, outbox, outbox_sender, settings
 from nauta.api import SubsonicError
 from nauta.demo import PASSWORD
 from nauta.favourites import Favourites
@@ -121,8 +121,8 @@ def conn(demo, monkeypatch):
     account = store.load()
     account.remote_url, account.user_name = demo.url, "robin"
     store.save(account)
+    keyring.store(keyring.PASSWORD, PASSWORD)
     c = connection.Connection(store, watch=False)
-    c.api.user, c.api.password = "robin", PASSWORD
     done = []
     c.resolve(lambda error: done.append(error))
     run_until(lambda: done, 10)

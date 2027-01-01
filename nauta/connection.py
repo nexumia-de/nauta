@@ -28,6 +28,9 @@ class Connection(Quiet, RouteLogin, Router):
         # The server refused the password or API key: the UI shows the
         # setup page.
         "signed-out": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        # After a start as `signed_in`: the keyring has answered. Without
+        # a password or API key there, nobody is signed in any more.
+        "login-read": (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
     # Subsonic servers can't say who they are without credentials, so the
@@ -40,17 +43,13 @@ class Connection(Quiet, RouteLogin, Router):
         self.store = store or settings.Store()
         self.account = self.store.load()
         self.api = Subsonic()
-        if self.account.signed_in:
-            self.api.user = self.account.user_name
-            if self.account.auth == API_KEY:
-                self.api.api_key = keyring.lookup(keyring.API_KEY) or ""
-            else:
-                self.api.password = keyring.lookup(keyring.PASSWORD) or ""
         # A reverse proxy's own login (docs/connection.md): its session
         # cookies, or its HTTP Basic user name and password.
         self.proxy_cookies = CookieJar(keyring.KEYRING)
         self.proxy_credentials = ProxyCredentials(keyring.KEYRING)
-        self.load_login()
+        if self.account.signed_in and not self.serverless:
+            self.api.user = self.account.user_name
+            self.start_login()
         if self.account.offline_mode:
             self.set_quiet(True)
         elif self.serverless:
@@ -65,8 +64,10 @@ class Connection(Quiet, RouteLogin, Router):
     def signed_in(self):
         # Not while used without a server, also when an earlier account's
         # password is still in the keyring (locked when the choice was made).
+        # At the start the account file says it until the keyring has
+        # answered ("login-read"): the window does not wait for its prompt.
         return not self.serverless and self.account.signed_in \
-            and bool(self.api.password or self.api.api_key)
+            and (self.starting or bool(self.api.password or self.api.api_key))
 
     @property
     def serverless(self):
@@ -101,11 +102,25 @@ class Connection(Quiet, RouteLogin, Router):
 
     def sign_out(self):
         """Forget the password or API key; addresses and certificate stay."""
-        keyring.clear(keyring.PASSWORD)
-        keyring.clear(keyring.API_KEY)
+        keyring.forget(keyring.PASSWORD, keyring.API_KEY)
         self.api.password = self.api.api_key = ""
         self.account.user_name = ""
         self.save()
+        self.drop_start()
+
+    # --- RouteLogin --------------------------------------------------
+
+    def _read_secret(self):
+        return keyring.lookup(keyring.API_KEY if self.account.auth == API_KEY
+                              else keyring.PASSWORD)
+
+    def _started(self, secret):
+        if self.account.auth == API_KEY:
+            self.api.api_key = secret or ""
+        else:
+            self.api.password = secret or ""
+        self.emit("login-read")
+        return None if secret else HttpError(NETWORK, "Not signed in")
 
     # --- Router ------------------------------------------------------
 

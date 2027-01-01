@@ -9,7 +9,7 @@ import socket as host_socket
 import uuid
 
 from gi.repository import GLib, GObject
-from phosh_toolkit.http import NETWORK, SERVER, Client, HttpError, basic_auth, origin
+from phosh_toolkit.http import NETWORK, SERVER, Client, HttpError, origin
 from phosh_toolkit.router import OFFLINE, Router
 
 from nauta import USER_AGENT, settings
@@ -55,6 +55,9 @@ class Link(Router):
     def __init__(self, connection, store=None, watch=True):
         super().__init__(watch=watch)
         self.connection = connection
+        # Reached with the music server's login, which comes later.
+        self._login_read = connection.connect("login-read",
+                                              lambda *_: self.reconnect())
         self.store = store or settings.SyncStore()
         self.account = self.store.load()
         if not self.account.device_id:
@@ -139,6 +142,7 @@ class Link(Router):
 
     def _may_connect(self):
         return not self._closed and self.configured and self.connection.signed_in \
+            and not self.connection.starting \
             and not self.connection.account.offline_mode
 
     # --- connection ----------------------------------------------------------
@@ -153,11 +157,10 @@ class Link(Router):
         self.http.cookies = dict(music.cookies)
         # Only to the remote address, like the music server's: the local
         # one is reached without the proxy, often over plain HTTP.
-        user, password = self.connection.proxy_credentials.get(
-            self.connection.account.remote_url)
-        remote = self.account.remote_url
-        self.http.proxy_auth = {origin(remote): basic_auth(user, password)} \
-            if remote and user else {}
+        account, remote = self.connection.account, self.account.remote_url
+        login = music.proxy_auth.get(origin(account.remote_url)) \
+            if account.remote_url else None
+        self.http.proxy_auth = {origin(remote): login} if remote and login else {}
 
     def reconnect(self):
         """After the addresses changed, the sign-in, or Offline Mode."""
@@ -197,6 +200,8 @@ class Link(Router):
             self.emit("changed")
 
     def close(self):
+        if not self._closed:
+            self.connection.disconnect(self._login_read)
         self._closed = True
         self._stop()
 
