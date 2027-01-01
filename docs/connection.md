@@ -4,7 +4,7 @@ title: Connection, home network, client certificates and the password
 description: How Nauta picks the local address on a listed home Wi-Fi and the remote address elsewhere, presents a client certificate, keeps the password in the keyring and sends it only in request bodies.
 tags: [connection, network, mtls, tls, keyring, security, subsonic]
 resource: ../nauta/connection.py
-generated: { by: claude-code/2.1.317, at: 2027-01-01T17:00:00Z }
+generated: { by: claude-code/2.1.317, at: 2027-01-01T19:00:00Z }
 ---
 
 The route, client certificates, connection form, keyring and media
@@ -333,6 +333,27 @@ app no longer reads them. Not tried: the Secret portal, a phone.
 Flatpak, no window): a password v0.7.2's code stored is read; forgotten
 while the keyring is locked, it stays there, is noted and not read after a
 restart; the first start with the keyring unlocked removes entry and note.
+
+# A full disk
+
+What is saved on the way to an answer must not stop the answer (#255): a
+file that can't be written is logged, and the rest goes on.
+
+- **The server's version** (`Connection.resolved()`): the connection comes
+  up; the new version is used at once and goes into the file with the next
+  save. `Downloads.resolved()` saves nothing.
+- **A refused password and Sign Out** (`sign_out()`): the setup page shows.
+  The file still names the user, but the next start finds no password and
+  shows the setup page again.
+- **The play queue** (`QueueMemory.save()`), saved before the setup page
+  shows at a start without a password, and when the app closes.
+- **The sync service's device id** at the first start: another one is made
+  at the next.
+
+What the user saves with a button says why it failed instead, and the old
+settings go on: the connection forms ([saving](#saving)) and the sync
+service's addresses. `tests/test_full_disk.py`; the saves are made to fail
+there, no disk was really full.
 
 # Verified (2026-11-04, cloud container)
 

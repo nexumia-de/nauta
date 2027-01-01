@@ -62,7 +62,10 @@ class Link(Router):
         self.account = self.store.load()
         if not self.account.device_id:
             self.account.device_id = uuid.uuid4().hex
-            self.store.save(self.account)
+            try:
+                self.save()
+            except OSError as e:    # disk full: another id at the next start
+                log.warning("device id not saved: %s", e.strerror)
         self.http = Client(USER_AGENT)
         self.clock = Clock()
         self.socket = Socket(self._on_text, self._on_closed)
