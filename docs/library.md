@@ -113,6 +113,14 @@ real pointer events (`xdotool` on Xvfb, a mouse, GTK 4.14); the other
 tests feed the gestures' handlers and cannot. Not tried with a finger
 or on the phone ([owner checks](owner-checks.md#drag-to-reorder-72)).
 
+The long press also ends when the row leaves the screen ("unmap" in
+`widgets.py`, #253). GTK does not do that itself: Next Up is filled
+again when the song changes, and an old row that something still refers
+to kept its timer. Half a second after the press its menu opened on a
+row without a window, a segmentation fault in `gtk_widget_realize()`.
+With the window closed while music plays (it is only hidden), the menu
+opened there.
+
 # Reordering (`reorder.py`)
 
 Own playlists and Next Up have a drag handle
