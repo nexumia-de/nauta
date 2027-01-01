@@ -4,7 +4,7 @@ title: Connection, home network, client certificates and the password
 description: How Nauta picks the local address on a listed home Wi-Fi and the remote address elsewhere, presents a client certificate, keeps the password in the keyring and sends it only in request bodies.
 tags: [connection, network, mtls, tls, keyring, security, subsonic]
 resource: ../nauta/connection.py
-generated: { by: claude-code/2.1.317, at: 2027-01-01T15:30:00Z }
+generated: { by: claude-code/2.1.317, at: 2027-01-01T16:05:00Z }
 ---
 
 The route, client certificates, connection form, keyring and media
@@ -225,6 +225,10 @@ and reads the certificate and the proxy login:
   then the password goes into the keyring, then the account is signed in.
   An app that is killed in between starts on the setup page with the
   address filled in.
+- After a dismissed prompt the form can't show the proxy login and its
+  cookies. Saving then leaves them in the keyring, unless a new login was
+  typed or signed in with (toolkit v0.32.0,
+  `tests/test_keyring_dismissed.py`).
 - While MeTube's form is being saved, Remove MeTube Server is off: the
   server would be back at the end.
 
