@@ -242,7 +242,7 @@ def test_proxy_basic_auth_reaches_navidrome(demo, monkeypatch):
     error = _resolve(conn)
     assert error.kind == "proxy-login" and error.wants_basic
     ProxyCredentials(keyring.KEYRING).set(demo.url, "phone", "s3cret")
-    conn.load_proxy_login()
+    conn.load_login()
     assert _resolve(conn) is None
     assert conn.api.artists()
     song = demo.library["songs"][0]

@@ -93,6 +93,7 @@ python.install_sources(
   'nauta/reader.py',
   'nauta/reorder.py',
   'nauta/resume.py',
+  'nauta/route_login.py',
   'nauta/search_view.py',
   'nauta/selection.py',
   'nauta/server_order.py',

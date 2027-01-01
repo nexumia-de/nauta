@@ -10,6 +10,7 @@ from phosh_toolkit.connection_form import ConnectionForm, describe_error
 from phosh_toolkit.widgets import weakly
 
 from nauta import USER_AGENT, downloads, metube, settings, text, widgets
+from nauta.setup import show_save_error
 from nauta.ytmusic import ALBUMS, PLAYLISTS
 
 
@@ -162,13 +163,23 @@ class DownloadSetupPage(Adw.NavigationPage):
         dl = self.window.downloads
 
         def done(answers, http):
-            self.button.set_sensitive(True)
             if answers is None:
+                self.button.set_sensitive(True)
                 return
-            self.form.apply(dl.account)
-            dl.save()
-            dl.reconnect()
+            dl.save_form(self.form, saved)
+
+        def saved(error):
+            if error is None:
+                dl.reconnect()
+            if closed(self):
+                return
+            self.button.set_sensitive(True)
+            if error is not None:
+                show_save_error(self, self.form, error)
+                return
             nav = self.window.nav
+            if nav.get_visible_page() is not self:
+                return      # the person went back meanwhile
             # Search replaces this page, so the swipe back goes to where
             # the user came from.
             nav.pop()

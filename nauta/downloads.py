@@ -5,7 +5,7 @@ certificate, the proxy's own login), and the downloads Nauta started
 import logging
 
 from gi.repository import GLib, GObject
-from phosh_toolkit import tasks, tls
+from phosh_toolkit import tasks
 from phosh_toolkit.http import NETWORK, HttpError
 from phosh_toolkit.proxy_login import CookieJar, ProxyCredentials
 from phosh_toolkit.router import Router
@@ -14,6 +14,7 @@ from nauta import keyring, settings
 from nauta.keyring import CREDENTIALS
 from nauta.metube import ACTIVE, NO_REASON, YOUTUBE, MeTube, matches
 from nauta.quiet import Quiet
+from nauta.route_login import RouteLogin
 from nauta.ytmusic import YouTubeMusic
 
 log = logging.getLogger("nauta.downloads")
@@ -23,7 +24,7 @@ log = logging.getLogger("nauta.downloads")
 POLL = 2
 
 
-class Downloads(Quiet, Router):
+class Downloads(Quiet, RouteLogin, Router):
     __gsignals__ = {
         # MeTube's list ({"queue", "pending", "done"}) after each look.
         "history": (GObject.SignalFlags.RUN_FIRST, None, (object,)),
@@ -45,11 +46,9 @@ class Downloads(Quiet, Router):
         # YouTube Music is searched from the phone, with its own HTTP
         # client: nothing of the download server's login goes there.
         self.youtube_music = YouTubeMusic()
-        self.certificate_error = None
-        self.load_certificate()
         self.proxy_cookies = CookieJar(keyring.DOWNLOADS)
         self.proxy_credentials = ProxyCredentials(keyring.DOWNLOADS)
-        self.load_proxy_login()
+        self.load_login()
         self.history = None
         self._watchers = 0
         # url -> [(title, timestamps of older items, _Group or None)]: a
@@ -62,32 +61,15 @@ class Downloads(Quiet, Router):
     def configured(self):
         return self.account.configured
 
-    def load_certificate(self):
-        self.certificate_error = None
-        self.api.http.certificate = None
-        if not self.account.certificate:
-            return
-        try:
-            self.api.http.certificate = settings.download_certificates().load()
-        except (OSError, tls.CertificateError) as e:
-            self.certificate_error = str(e)
-            log.warning("download server certificate: %s", e)
+    def certificate_file(self):
+        return settings.download_certificates()
 
     def save(self):
         self.store.save(self.account)
 
-    def load_proxy_login(self):
-        self.api.http.cookies = self.proxy_cookies.load()
-        self.api.http.proxy_auth = self.proxy_credentials.headers()
-
     def reconnect(self):
-        """After the address or certificate changed."""
-        self.load_certificate()
-        self.load_proxy_login()
-        self.base_url = self.api.base_url = ""
         self.history = None
-        if self.configured:
-            self.resolve()
+        super().reconnect()
 
     def forget(self):
         """Remove the download server: addresses, certificate, proxy
@@ -99,6 +81,7 @@ class Downloads(Quiet, Router):
             audio_format=self.account.audio_format, source=self.account.source,
             kind=self.account.kind)
         self.save()
+        self.forget_login()
         self.reconnect()
 
     # --- Router ------------------------------------------------------

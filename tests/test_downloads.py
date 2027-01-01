@@ -371,6 +371,7 @@ def test_proxy_basic_auth(metube, monkeypatch):
     assert dl.proxy_error is error
     ProxyCredentials(keyring.DOWNLOADS).set(metube.url, "phone", "s3cret")
     assert ProxyCredentials(keyring.KEYRING).load() == {}
+    dl.load_login()
     dl.reconnect()
     run_until(lambda: dl.state == REMOTE)
     assert metube.requests[-1][1] == "version"
