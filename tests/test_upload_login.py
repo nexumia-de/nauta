@@ -39,7 +39,7 @@ def use(window, url, user="", password=""):
 
 
 def stored():
-    return tuple(json.loads(keyring.lookup(keyring.UPLOAD_LOGIN) or "{}").values())
+    return json.loads(keyring.lookup(keyring.UPLOAD_LOGIN) or "{}")
 
 
 def type_folder(dialog, url, user, password):
@@ -72,7 +72,7 @@ def test_a_folder_is_saved_while_the_keyring_prompts(
     uploads.uploader.add(song)
     run_until(lambda: "one" in uploads.sent.songs, 15)
     prompt.strict = False
-    assert stored() == ("robin", "s3cret")
+    assert stored() == {"user": "robin", "password": "s3cret", "address": dav.url}
     dialog.close()
 
 
